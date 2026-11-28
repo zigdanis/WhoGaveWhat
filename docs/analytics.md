@@ -120,7 +120,7 @@ PostHog: `scripts/posthog-cli.sh` wraps [posthog-cli](https://github.com/PostHog
 (`npm install -g @posthog/cli`, or the script falls back to `npx`). It uses a personal API key
 (PostHog → Settings → User → Personal API keys, preset "MCP Server", scoped to the WhoGaveWhat
 project; the value starts with `phx_`) that lives only in Danis's SOPS vault,
-`~/myai/secrets/whogavewhat/posthog-cli.env` (MacPro, MacAir and Raspi open it; no plaintext
+`~/workspace/home/secrets/whogavewhat/posthog-cli.env` (MacPro, MacAir and Raspi open it; no plaintext
 copies since 2026-11-15). The script decrypts it with `sops` into the CLI's environment; the script
 header shows the three lines of that file, with project id `320692` and host `https://eu.posthog.com`.
 To rotate the key: `sops edit` that file, then commit and push in `secrets`.

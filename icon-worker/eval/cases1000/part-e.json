@@ -1102,7 +1102,7 @@
   "tag": "brand"
  },
  {
-  "name": "car",
+  "name": "workspace/life/car",
   "accept": [
    "🚗"
   ],
