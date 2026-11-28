@@ -6,7 +6,8 @@ Remotion project that builds the WhoGaveWhat App Store app previews (886×1920, 
 
 | Composition | Style | Length |
 |---|---|---|
-| `E-Kinetic-en/ru` | **Chosen.** Big kinetic headlines on navy/emerald cards alternate with full-bleed app footage; a real row from the screen lifts off at each payoff. Cut on the 112.5 bpm beat. | 27.6 s |
+| `G-Editorial-en/ru` | **Airy light-mode editorial.** Pure white canvas, glowing aurora horizon dome below, uniform sans + italic serif typography with inline pills, minimal 1–4 progress stepper, real light-mode app footage in a sleek floating device frame, warm Rhodes groove + tactile UI SFX. | ~25.3 s |
+| `E-Kinetic-en/ru` | Big kinetic headlines on navy/emerald cards alternate with full-bleed dark app footage; a real row from the screen lifts off at each payoff. Cut on the 112.5 bpm beat. | 27.6 s |
 | `F-Calm-en/ru` | Calm alternative: title card, app footage with crossfades, end card. No headlines. | 23.1 s |
 | `D-StoryMotion-en/ru` | Story with drawn schematic interludes (rejected: reads as an explainer). | |
 | `A-Clean`, `B-Showcase`, `C-Story` | First drafts. | |
@@ -27,7 +28,7 @@ Large and generated inputs are not in git (see `.gitignore`):
 | `public/footage/` | Record with `capture/record.sh` on an iPhone 17 Pro Simulator (follow the Fleet simulator-queue skill). Variants D–F use `story/` (`STORY=1`, slow animations, `SLOW≈6`); A–C use `light/` and `dark/`; `slow/` is an earlier slow-motion take that `scripts/motion-spans.py` reads by default. An archived copy of the footage used for the current renders is on MacPro in `~/.t3/userdata/attachments/whogavewhat-promo/source/footage/`. |
 | `public/lift/` | `scripts/lift-crops.sh` (needs the footage). |
 | `public/music-*.wav` | `node scripts/make-music.mjs` (writes `music-bright.wav` for C–E and `music-warm.wav` for A, B, F) |
-| `public/sfx-*.wav` | `node scripts/make-sfx.mjs` |
+| `public/sfx-*.wav` | `node scripts/make-sfx.mjs` (for D–E) and `node scripts/make-audio-editorial.mjs` (writes `music-editorial.wav` and `sfx-{whoosh,tick,bubble,sparkle}.wav` for G) |
 | `.agents/`, `.claude/` | Remotion agent skills, pinned in `skills-lock.json`: `npx skills add remotion-dev/skills`. |
 
 ## Render

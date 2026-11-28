@@ -5,6 +5,7 @@ import {Clean} from './variants/Clean';
 import {Showcase} from './variants/Showcase';
 import {Story} from './variants/Story';
 import {Calm, calmPlan} from './variants/Calm';
+import {Editorial, editorialPlan} from './variants/Editorial';
 import {Kinetic, kineticPlan} from './variants/Kinetic';
 import {motionPlan, StoryMotion} from './variants/StoryMotion';
 
@@ -54,6 +55,9 @@ export const RemotionRoot = () => (
     ))}
     {(['en', 'ru'] as Locale[]).map((locale) => (
       <Composition key={`calm-${locale}`} id={`F-Calm-${locale}`} component={Calm} defaultProps={{locale}} durationInFrames={calmPlan(locale).total} fps={FPS} width={WIDTH} height={HEIGHT} />
+    ))}
+    {(['en', 'ru'] as Locale[]).map((locale) => (
+      <Composition key={`editorial-${locale}`} id={`G-Editorial-${locale}`} component={Editorial} defaultProps={{locale}} durationInFrames={editorialPlan(locale).total} fps={FPS} width={WIDTH} height={HEIGHT} />
     ))}
   </Folder>
 );
