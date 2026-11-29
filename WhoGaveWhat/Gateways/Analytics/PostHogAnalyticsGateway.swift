@@ -16,10 +16,19 @@ final class PostHogAnalyticsGateway: AnalyticsGateway {
         // Feature flags are not used, so the app never calls the flags endpoint.
         config.preloadFeatureFlags = false
         config.sendFeatureFlagEvent = false
+        // Every event names the build it came from, the lifecycle events setup itself captures included.
+        config.setBeforeSend(Self.tagging(environment: environment))
         PostHogSDK.shared.setup(config)
         // The SDK keeps an opt-out from the Settings switch of earlier versions; that switch is gone.
         if PostHogSDK.shared.isOptOut() { PostHogSDK.shared.optIn() }
-        PostHogSDK.shared.register(["app_environment": environment])
+    }
+
+    /// Adds `app_environment` to an event; PostHog calls it before an event is stored or sent.
+    nonisolated static func tagging(environment: String) -> BeforeSendBlock {
+        { event in
+            event.properties["app_environment"] = environment
+            return event
+        }
     }
 
     func track(_ event: AnalyticsEvent) {

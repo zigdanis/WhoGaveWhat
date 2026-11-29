@@ -45,8 +45,9 @@ outside the cases listed under "When nothing is sent". The full list lives in
 | `app_opened_from_spotlight` | – | The Spotlight launcher opened the app |
 | `review_prompt_requested` | `active_days`, `days_since_first_launch`, `gifts_count`, `people_count`, `request_number` | The app asked iOS for the App Store rating sheet (see [rating prompt](rating-prompt.md)); iOS may not show it |
 
-PostHog adds its own `Application Installed / Opened / Updated / Backgrounded` events and attaches
-these super properties to everything: `app_environment` (testflight/appstore), `gifts_count`,
+PostHog adds its own `Application Installed / Opened / Updated / Backgrounded` events. Every event,
+those captured during SDK setup included, gets `app_environment` (appstore/testflight/debug) from a
+before-send hook, and these super properties: `gifts_count`,
 `people_count`, `has_viewpoint`, `currency` (the default currency for new gifts). The same values travel to Sentry as the
 `app_state` context, and every product event becomes a Sentry breadcrumb.
 
