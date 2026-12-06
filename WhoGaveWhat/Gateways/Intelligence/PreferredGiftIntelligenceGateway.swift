@@ -27,10 +27,13 @@ final class PreferredGiftIntelligenceGateway: GiftIntelligenceGateway {
         guard !Task.isCancelled, onDevice.isAvailable,
             let result = await onDevice.suggestGift(named: name, currency: currency)
         else { return cloudResult }
+        // The cloud lists its candidates by score; the on-device pick leads them, as it is the icon shown.
+        let cloudIcons = cloudResult?.alternatives ?? []
         return GiftIntelligenceResult(
             emoji: result.emoji,
             value: result.value,
-            alternatives: result.alternatives + (cloudResult?.alternatives ?? []),
+            alternatives: cloudIcons.isEmpty
+                ? result.alternatives : (result.emoji.map { [$0] } ?? []) + result.alternatives + cloudIcons,
             provider: .onDevice
         )
     }

@@ -2359,23 +2359,6 @@
         }
       }
     },
-    "Pick one below, or type your own — any single emoji or letter fits." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pick one below, or type your own — any single emoji or letter fits."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выберите ниже или введите своё — подойдёт любой эмодзи или буква."
-          }
-        }
-      }
-    },
     "Potted plant" : {
       "extractionState" : "manual",
       "localizations" : {

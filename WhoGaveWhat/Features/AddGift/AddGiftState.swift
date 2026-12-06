@@ -27,10 +27,12 @@ final class AddGiftState {
     /// True while the inferred icon is still the one the edited gift was stored with: nothing in this sheet
     /// replaced it. Saving then keeps whatever icon the stored gift has by then, including a late one.
     private var inheritsStoredEmoji = false
-    /// The icons a tap on the gift's icon cycles through, best first, from the answer for the current name.
-    /// Empty until an answer with icons arrives; a rename clears it.
+    /// The icons a tap on the gift's icon cycles through, best first, from the answer for the current name,
+    /// never the default gift. Empty until an answer with icons arrives; a later answer without icons (after a
+    /// currency switch) keeps them, and a rename clears them.
     private(set) var iconAlternatives: [String] = []
-    /// The trimmed name the model has answered for, with or without icons.
+    /// The trimmed name the model has answered for, with or without icons. A failed request (offline, rate
+    /// limited, timed out) is no answer, so the next tap asks again.
     private var answeredName: String?
     /// The icon shown when the icon was tapped before any answer had arrived; the answer moves on from it.
     private var iconTappedBeforeAnswer: String?
@@ -245,8 +247,9 @@ final class AddGiftState {
                     hasPrice: result?.value != nil,
                     latencyMilliseconds: Int(Date().timeIntervalSince(started) * 1_000)))
             aiLoading = false
-            answeredName = trimmed
-            iconAlternatives = Self.iconChoices(for: result)
+            if result != nil { answeredName = trimmed }
+            let choices = Self.iconChoices(for: result)
+            if !choices.isEmpty { iconAlternatives = choices }
             if let emoji = result?.emoji, draft.emoji == nil {
                 draft.aiEmoji = emoji
                 inheritsStoredEmoji = false
@@ -370,17 +373,32 @@ final class AddGiftState {
         analytics.track(.giftIconCycled(position: position, fromAI: fromAI))
     }
 
-    /// The answer's icons to cycle through: its shown emoji first, then the alternatives, without repeats.
+    /// The answer's icons to cycle through, in its own order (the cloud ranks by score, so its shown emoji may sit
+    /// anywhere; a tap moves on from wherever the shown icon is). A shown emoji the list lacks comes last. The
+    /// default gift is left out: the cycle always ends with it.
     private static func iconChoices(for result: GiftIntelligenceResult?) -> [String] {
         guard let result else { return [] }
-        var seen = Set<String>()
-        return ((result.emoji.map { [$0] } ?? []) + result.alternatives).filter { seen.insert($0).inserted }
+        var seen: Set<String> = [defaultEmoji]
+        return (result.alternatives + (result.emoji.map { [$0] } ?? [])).filter { seen.insert($0).inserted }
+    }
+
+    /// Save while a tap still waits for its icons: the tap asked for another icon, so it must not be lost, and
+    /// the answer must not replace the icon after the sheet closes. The tap moves on as if the answer had brought
+    /// no icons (from the shown icon to the default gift, usually), and when that cycle has nowhere to go (the
+    /// shown icon already is the gift), the shown icon is kept. Either way it is the user's pick, so nothing
+    /// is handed over to follow after Save.
+    private func commitWaitingTap() {
+        guard let tapped = iconTappedBeforeAnswer else { return }
+        iconTappedBeforeAnswer = nil
+        showIcon(after: tapped)
+        if draft.emoji == nil { selectEmoji(tapped) }
     }
 
     /// Closes the sheet only once the gift is stored. After a failure everything entered stays in the draft
     /// and the error is shown, so Save can simply be tapped again.
     func save(using composition: AppComposition) {
         guard input.canSave else { return }
+        commitWaitingTap()
         let iconRequest = pendingIconRequest
         switch composition.saveGift(input, iconRequest: iconRequest) {
         case .saved:

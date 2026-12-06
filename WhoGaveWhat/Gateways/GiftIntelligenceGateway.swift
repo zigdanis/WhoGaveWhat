@@ -3,7 +3,7 @@ struct GiftIntelligenceResult: Equatable {
     /// Approximate price in the requested currency; nil when there is no estimate.
     let value: Int?
     /// Icons to cycle through when the gift's icon is tapped, best first: valid single emoji without repeats.
-    /// The cloud service puts its shown emoji first; the on-device model suggests none.
+    /// The cloud service lists them by score, so its shown emoji need not be first; the on-device model suggests none.
     let alternatives: [String]
     /// Which service answered; set by the gateway that routes between them, nil for a single service.
     var provider: SuggestionProvider?

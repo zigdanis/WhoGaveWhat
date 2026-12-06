@@ -362,7 +362,7 @@ struct PreferredGiftIntelligenceTests {
 
         let result = await gateway.suggestGift(named: "guitar", currency: .usd)
 
-        #expect(result == GiftIntelligenceResult(emoji: "🎵", value: 1_000, alternatives: ["🎻", "🎵"], provider: .onDevice))
+        #expect(result == GiftIntelligenceResult(emoji: "🎵", value: 1_000, alternatives: ["🎵", "🎻"], provider: .onDevice))
         #expect(onDevice.requests == ["guitar"])
 
         onDevice.isAvailable = false

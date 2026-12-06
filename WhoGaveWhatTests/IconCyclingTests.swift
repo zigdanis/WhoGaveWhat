@@ -116,8 +116,9 @@ struct IconCyclingTests {
         #expect(state.draft.emoji == "🎸")
     }
 
-    @Test func withoutAnyAnswerTapsSwitchBetweenTheShownIconAndTheGift() async throws {
+    @Test func anAnswerWithoutIconsSwitchesBetweenTheShownIconAndTheGift() async throws {
         let gateway = ScriptedIntelligenceGateway()
+        gateway.results["headphones"] = GiftIntelligenceResult(emoji: nil, value: 100)
         let state = try makeState(gateway, debounce: .seconds(60))
         state.setName("headphones")
 
@@ -131,6 +132,91 @@ struct IconCyclingTests {
         #expect(state.effectiveEmoji == "🎁")
         #expect(gateway.requests == ["headphones"])
         #expect(state.iconAlternatives.isEmpty)
+    }
+
+    @Test func aFailedRequestLetsTheNextTapAskAgain() async throws {
+        let gateway = ScriptedIntelligenceGateway()
+        let state = try makeState(gateway, debounce: .seconds(60))
+        state.setName("headphones")
+
+        // Offline, rate limited or timed out: no answer, so the tap moves on to the gift without one.
+        state.cycleIcon()
+        await state.suggestionTask?.value
+        #expect(state.effectiveEmoji == "🎁")
+
+        gateway.results["headphones"] = GiftIntelligenceResult(emoji: "🎧", value: nil, alternatives: ["🎧", "🎤"])
+        state.cycleIcon()
+        await state.suggestionTask?.value
+
+        #expect(gateway.requests == ["headphones", "headphones"])
+        #expect(state.iconAlternatives == ["🎧", "🎤"])
+        // The tap saw the gift, the last icon of the cycle, so the answer wraps around to its first icon.
+        #expect(state.effectiveEmoji == "🎧")
+    }
+
+    @Test func aFollowUpAnswerWithoutIconsKeepsTheKnownOnes() async throws {
+        let gateway = ScriptedIntelligenceGateway()
+        gateway.results["гитара"] = guitar()
+        let state = try makeState(gateway)
+        state.setName("гитара")
+        await state.suggestionTask?.value
+        #expect(state.iconAlternatives == ["🎸", "🎻", "🎹"])
+
+        // Switching the currency asks again; neither a failure nor an answer without icons wipes the list.
+        gateway.results["гитара"] = nil
+        state.selectCurrency(.rub)
+        await state.suggestionTask?.value
+        #expect(state.iconAlternatives == ["🎸", "🎻", "🎹"])
+        gateway.results["гитара"] = GiftIntelligenceResult(emoji: nil, value: 9_000)
+        state.selectCurrency(.usd)
+        await state.suggestionTask?.value
+
+        #expect(gateway.requests.count == 3)
+        #expect(state.iconAlternatives == ["🎸", "🎻", "🎹"])
+        #expect(state.effectiveEmoji == "🎸")
+        state.cycleIcon()
+        #expect(state.effectiveEmoji == "🎻")
+    }
+
+    @Test func theGiftAlwaysEndsTheCycleEvenWhenTheAnswerListsIt() async throws {
+        let gateway = ScriptedIntelligenceGateway()
+        gateway.results["праздник"] = GiftIntelligenceResult(emoji: "🎂", value: nil, alternatives: ["🎂", "🎁", "🎈"])
+        let state = try makeState(gateway)
+        state.setName("праздник")
+        await state.suggestionTask?.value
+        #expect(state.iconAlternatives == ["🎂", "🎈"])
+
+        var shown: [String] = []
+        for _ in 0..<3 {
+            state.cycleIcon()
+            shown.append(state.effectiveEmoji)
+        }
+
+        #expect(shown == ["🎈", "🎁", "🎂"])
+    }
+
+    @Test func theCycleKeepsTheScoreOrderAndStartsFromTheShownIcon() async throws {
+        let gateway = ScriptedIntelligenceGateway()
+        // A runner-up subgroup's icon outscored the shown one, so the shown icon is second.
+        gateway.results["гитара"] = GiftIntelligenceResult(emoji: "🎸", value: nil, alternatives: ["🎤", "🎸", "🎻"])
+        // A shown icon the ranking left out comes last.
+        gateway.results["скрипка"] = GiftIntelligenceResult(emoji: "🎻", value: nil, alternatives: ["🎤", "🎸"])
+        let state = try makeState(gateway)
+        state.setName("гитара")
+        await state.suggestionTask?.value
+        #expect(state.iconAlternatives == ["🎤", "🎸", "🎻"])
+        #expect(state.effectiveEmoji == "🎸")
+
+        var shown: [String] = []
+        for _ in 0..<4 {
+            state.cycleIcon()
+            shown.append(state.effectiveEmoji)
+        }
+        #expect(shown == ["🎻", "🎁", "🎤", "🎸"])
+
+        state.setName("скрипка")
+        await state.suggestionTask?.value
+        #expect(state.iconAlternatives == ["🎤", "🎸", "🎻"])
     }
 
     @Test func withoutAModelTapsSwitchAtOnce() throws {

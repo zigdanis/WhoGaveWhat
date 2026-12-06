@@ -132,6 +132,67 @@ struct LateGiftIconTests {
         #expect(fixture.gift(named: "Skateboard")?.emoji == "🛹")
     }
 
+    @Test func saveWhileATapWaitsPinsTheNextIconInsteadOfFollowingTheAnswer() async throws {
+        let fixture = try makeFixture()
+        fixture.cloud.holdsRequests = true
+        fixture.cloud.results["bouquet"] = GiftIntelligenceResult(emoji: "🌹", value: nil, alternatives: ["🌹", "🌷"])
+        let sheet = fixture.makeSheet()
+        fill(sheet, name: "bouquet")
+        await fixture.cloud.waitForRequests(1)
+        sheet.cycleIcon()
+        #expect(sheet.effectiveEmoji == "💐")
+
+        #expect(sheet.pendingIconRequest != nil)
+        saveAndClose(sheet, in: fixture.composition)
+        fixture.cloud.releaseRequests()
+
+        // The tap wanted another icon than 💐: it moves on to the gift and keeps it as the user's pick.
+        let saved = try #require(fixture.gift(named: "bouquet"))
+        #expect(saved.emoji == "🎁")
+        #expect(saved.emojiPickedByUser)
+        #expect(fixture.composition.pendingGiftIcons.giftIDs.isEmpty)
+        #expect(fixture.cloud.requests == ["bouquet"])
+    }
+
+    @Test func saveWhileATapWaitsOnTheGiftKeepsTheGift() async throws {
+        let fixture = try makeFixture()
+        fixture.cloud.holdsRequests = true
+        let sheet = fixture.makeSheet()
+        fill(sheet, name: "Skateboard")
+        await fixture.cloud.waitForRequests(1)
+        sheet.cycleIcon()
+        #expect(sheet.effectiveEmoji == "🎁")
+
+        saveAndClose(sheet, in: fixture.composition)
+        fixture.cloud.releaseRequests()
+
+        // The cycle without icons has nowhere to go from the gift, so the shown gift is the pick.
+        let saved = try #require(fixture.gift(named: "Skateboard"))
+        #expect(saved.emoji == "🎁")
+        #expect(saved.emojiPickedByUser)
+        #expect(fixture.composition.pendingGiftIcons.giftIDs.isEmpty)
+    }
+
+    @Test func saveWhileATapWaitsKeepsTheLateAnswerOffAnUnrenamedEditedGift() async throws {
+        let fixture = try makeFixture()
+        let gift = try #require(fixture.composition.data.gifts.first { !$0.emojiPickedByUser && $0.emoji != "🎁" })
+        fixture.cloud.holdsRequests = true
+        fixture.cloud.results[gift.name] = GiftIntelligenceResult(emoji: "🧩", value: nil, alternatives: ["🧩", "🎲"])
+        let sheet = fixture.makeSheet(route: .edit(giftID: gift.id))
+        sheet.cycleIcon()
+        await fixture.cloud.waitForRequests(1)
+        #expect(sheet.effectiveEmoji == gift.emoji)
+
+        saveAndClose(sheet, in: fixture.composition)
+        fixture.cloud.releaseRequests()
+
+        let saved = try #require(fixture.composition.data.gifts.first { $0.id == gift.id })
+        #expect(saved.emoji == "🎁")
+        #expect(saved.emojiPickedByUser)
+        #expect(fixture.composition.pendingGiftIcons.giftIDs.isEmpty)
+        #expect(fixture.cloud.requests == [gift.name])
+    }
+
     @Test func aHandPickedIconIsNotFollowed() async throws {
         let fixture = try makeFixture()
         fixture.cloud.holdsRequests = true
