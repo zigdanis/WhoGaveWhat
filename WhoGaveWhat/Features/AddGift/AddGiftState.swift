@@ -27,12 +27,13 @@ final class AddGiftState {
     /// True while the inferred icon is still the one the edited gift was stored with: nothing in this sheet
     /// replaced it. Saving then keeps whatever icon the stored gift has by then, including a late one.
     private var inheritsStoredEmoji = false
-    /// The icons a tap on the gift's icon cycles through, best first, from the answer for the current name,
-    /// never the default gift. Empty until an answer with icons arrives; a later answer without icons (after a
-    /// currency switch) keeps them, and a rename clears them.
+    /// The icons a tap on the gift's icon cycles through, from the answer for the current name: its shown icon
+    /// first, then the other candidates in score order, never the default gift. Empty until an answer with icons
+    /// arrives; a later answer without ranked candidates (after a currency switch, say) keeps them, and a rename
+    /// clears them.
     private(set) var iconAlternatives: [String] = []
-    /// The trimmed name the model has answered for, with or without icons. A failed request (offline, rate
-    /// limited, timed out) is no answer, so the next tap asks again.
+    /// The trimmed name the model has answered for, with or without icons or a price. A failed request (offline,
+    /// rate limited, timed out) is no answer, so the next tap asks again.
     private var answeredName: String?
     /// The icon shown when the icon was tapped before any answer had arrived; the answer moves on from it.
     private var iconTappedBeforeAnswer: String?
@@ -248,8 +249,12 @@ final class AddGiftState {
                     latencyMilliseconds: Int(Date().timeIntervalSince(started) * 1_000)))
             aiLoading = false
             if result != nil { answeredName = trimmed }
-            let choices = Self.iconChoices(for: result)
-            if !choices.isEmpty { iconAlternatives = choices }
+            // A known ranked list stays unless the new answer ranks candidates too: an answer with only an icon
+            // (the on-device model's, after a currency switch) would shorten the cycle to that icon.
+            if let result, !result.alternatives.isEmpty || iconAlternatives.isEmpty {
+                let choices = Self.iconChoices(for: result)
+                if !choices.isEmpty { iconAlternatives = choices }
+            }
             if let emoji = result?.emoji, draft.emoji == nil {
                 draft.aiEmoji = emoji
                 inheritsStoredEmoji = false
@@ -373,13 +378,13 @@ final class AddGiftState {
         analytics.track(.giftIconCycled(position: position, fromAI: fromAI))
     }
 
-    /// The answer's icons to cycle through, in its own order (the cloud ranks by score, so its shown emoji may sit
-    /// anywhere; a tap moves on from wherever the shown icon is). A shown emoji the list lacks comes last. The
-    /// default gift is left out: the cycle always ends with it.
-    private static func iconChoices(for result: GiftIntelligenceResult?) -> [String] {
-        guard let result else { return [] }
+    /// The answer's icons to cycle through: the shown emoji first, then the other candidates in the answer's own
+    /// order (the cloud ranks by score and may list the shown emoji anywhere, even after better runners-up), so a
+    /// tap from the shown icon reaches every candidate before the default gift. The gift is left out: the cycle
+    /// always ends with it.
+    private static func iconChoices(for result: GiftIntelligenceResult) -> [String] {
         var seen: Set<String> = [defaultEmoji]
-        return (result.alternatives + (result.emoji.map { [$0] } ?? [])).filter { seen.insert($0).inserted }
+        return ((result.emoji.map { [$0] } ?? []) + result.alternatives).filter { seen.insert($0).inserted }
     }
 
     /// Save while a tap still waits for its icons: the tap asked for another icon, so it must not be lost, and

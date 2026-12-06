@@ -178,6 +178,51 @@ struct IconCyclingTests {
         #expect(state.effectiveEmoji == "🎻")
     }
 
+    @Test func aFollowUpAnswerWithOnlyAnIconKeepsTheRankedList() async throws {
+        let gateway = ScriptedIntelligenceGateway()
+        gateway.results["гитара"] = guitar()
+        let state = try makeState(gateway)
+        state.setName("гитара")
+        await state.suggestionTask?.value
+
+        // After a currency switch the on-device model may answer with an icon and a price but no ranking.
+        gateway.results["гитара"] = GiftIntelligenceResult(emoji: "🎸", value: 9_000)
+        state.selectCurrency(.rub)
+        await state.suggestionTask?.value
+        #expect(state.iconAlternatives == ["🎸", "🎻", "🎹"])
+        #expect(state.draft.estimatedValue == 9_000)
+
+        // A new ranking replaces the old one.
+        gateway.results["гитара"] = GiftIntelligenceResult(emoji: "🎸", value: 150, alternatives: ["🎸", "🪕"])
+        state.selectCurrency(.usd)
+        await state.suggestionTask?.value
+        #expect(state.iconAlternatives == ["🎸", "🪕"])
+    }
+
+    @Test func anEmptyAnswerIsAnAnswerSoTapsCycleWithoutAskingAgain() async throws {
+        let gateway = ScriptedIntelligenceGateway()
+        // The service answered but found no icon, price or candidates.
+        gateway.results["headphones"] = GiftIntelligenceResult(emoji: nil, value: nil)
+        let analytics = RecordingAnalyticsGateway()
+        let state = try makeState(gateway, debounce: .seconds(60), analytics: analytics)
+        state.setName("headphones")
+
+        state.cycleIcon()
+        await state.suggestionTask?.value
+        #expect(state.effectiveEmoji == "🎁")
+        state.cycleIcon()
+        #expect(state.effectiveEmoji == "🎧")
+        #expect(state.aiLoading == false)
+        state.cycleIcon()
+        #expect(state.effectiveEmoji == "🎁")
+
+        #expect(gateway.requests == ["headphones"])
+        let completed = analytics.events.filter {
+            if case .giftSuggestionCompleted = $0 { true } else { false }
+        }
+        #expect(completed.count == 1)
+    }
+
     @Test func theGiftAlwaysEndsTheCycleEvenWhenTheAnswerListsIt() async throws {
         let gateway = ScriptedIntelligenceGateway()
         gateway.results["праздник"] = GiftIntelligenceResult(emoji: "🎂", value: nil, alternatives: ["🎂", "🎁", "🎈"])
@@ -195,16 +240,16 @@ struct IconCyclingTests {
         #expect(shown == ["🎈", "🎁", "🎂"])
     }
 
-    @Test func theCycleKeepsTheScoreOrderAndStartsFromTheShownIcon() async throws {
+    @Test func theCycleStartsWithTheShownIconThenFollowsTheScoreOrder() async throws {
         let gateway = ScriptedIntelligenceGateway()
-        // A runner-up subgroup's icon outscored the shown one, so the shown icon is second.
+        // A runner-up subgroup's icon outscored the shown one, so the shown icon is second in the ranking.
         gateway.results["гитара"] = GiftIntelligenceResult(emoji: "🎸", value: nil, alternatives: ["🎤", "🎸", "🎻"])
-        // A shown icon the ranking left out comes last.
+        // A shown icon the ranking left out still leads.
         gateway.results["скрипка"] = GiftIntelligenceResult(emoji: "🎻", value: nil, alternatives: ["🎤", "🎸"])
         let state = try makeState(gateway)
         state.setName("гитара")
         await state.suggestionTask?.value
-        #expect(state.iconAlternatives == ["🎤", "🎸", "🎻"])
+        #expect(state.iconAlternatives == ["🎸", "🎤", "🎻"])
         #expect(state.effectiveEmoji == "🎸")
 
         var shown: [String] = []
@@ -212,11 +257,12 @@ struct IconCyclingTests {
             state.cycleIcon()
             shown.append(state.effectiveEmoji)
         }
-        #expect(shown == ["🎻", "🎁", "🎤", "🎸"])
+        // Every candidate comes before the gift, the better one first.
+        #expect(shown == ["🎤", "🎻", "🎁", "🎸"])
 
         state.setName("скрипка")
         await state.suggestionTask?.value
-        #expect(state.iconAlternatives == ["🎤", "🎸", "🎻"])
+        #expect(state.iconAlternatives == ["🎻", "🎤", "🎸"])
     }
 
     @Test func withoutAModelTapsSwitchAtOnce() throws {

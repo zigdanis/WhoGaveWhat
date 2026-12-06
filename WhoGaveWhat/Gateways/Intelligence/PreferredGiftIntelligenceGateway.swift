@@ -1,6 +1,7 @@
 /// Asks the cloud service first; when it has no icon or price (offline, rate limited, low confidence) and the
 /// on-device model is available, that model gets the same question. Results are stamped with who answered.
-/// Icons the cloud still listed follow the on-device pick, so tapping the icon can show them.
+/// Icons the cloud still listed follow the on-device pick, so tapping the icon can show them. When the on-device
+/// model has nothing either, the cloud's answer, however empty, still tells the caller the name was answered.
 @MainActor
 final class PreferredGiftIntelligenceGateway: GiftIntelligenceGateway {
     private let cloud: GiftIntelligenceGateway

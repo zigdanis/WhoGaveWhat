@@ -136,7 +136,7 @@ struct CloudGiftIconTests {
         // A bad price never discards a good icon.
         #expect(await gateway.suggestGift(named: "guitar", currency: .usd) == GiftIntelligenceResult(emoji: "🎸", value: nil))
         transport.body = #"{"emoji":null,"confidence":0.2,"price":"# + price + "}"
-        #expect(await gateway.suggestGift(named: "guitar two", currency: .usd) == nil)
+        #expect(await gateway.suggestGift(named: "guitar two", currency: .usd) == GiftIntelligenceResult(emoji: nil, value: nil))
     }
 
     @Test func cacheSeparatesCurrencies() async {
@@ -170,16 +170,41 @@ struct CloudGiftIconTests {
 
     @Test(arguments: [
         #"{"emoji":null,"confidence":0.31}"#,
+        #"{"emoji":null,"confidence":0.31,"price":null,"alternatives":[]}"#,
         #"{"emoji":"not an emoji","confidence":0.93}"#,
-        #"{"emoji":"🎸🎁","confidence":0.93}"#,
-        "not json"
+        #"{"emoji":"🎸🎁","confidence":0.93}"#
     ])
-    func unusableResponsesReturnNil(_ body: String) async {
+    func answersWithNothingUsableAreEmptyAnswersAndCached(_ body: String) async {
         let transport = IconTransportStub()
         transport.body = body
         let gateway = makeGateway(transport: transport)
 
+        // The name was answered, so the caller must not treat it as a failure and ask again.
+        #expect(await gateway.suggestGift(named: "guitar", currency: .usd) == GiftIntelligenceResult(emoji: nil, value: nil))
+        #expect(await gateway.suggestGift(named: "guitar", currency: .usd) == GiftIntelligenceResult(emoji: nil, value: nil))
+        #expect(transport.requests.count == 1)
+    }
+
+    @Test func unreadableBodyReturnsNil() async {
+        let transport = IconTransportStub()
+        transport.body = "not json"
+        let gateway = makeGateway(transport: transport)
+
         #expect(await gateway.suggestGift(named: "guitar", currency: .usd) == nil)
+    }
+
+    @Test(arguments: [500, 0])
+    func failuresAreNeverCached(_ status: Int) async {
+        let transport = IconTransportStub()
+        // A server error, or (0) a body the app cannot read.
+        if status == 0 { transport.body = "not json" } else { transport.status = status }
+        let gateway = makeGateway(transport: transport)
+        #expect(await gateway.suggestGift(named: "guitar", currency: .usd) == nil)
+
+        transport.status = 200
+        transport.body = #"{"emoji":"🎸","confidence":0.93}"#
+        #expect(await gateway.suggestGift(named: "guitar", currency: .usd)?.emoji == "🎸")
+        #expect(transport.requests.count == 2)
     }
 
     @Test(arguments: [400, 401, 429, 500, 503])
@@ -267,7 +292,7 @@ struct CloudGiftIconTests {
         #expect(await gateway.suggestGift(named: "guitar", currency: .usd)?.emoji == "🎸")
     }
 
-    @Test func cacheUsesNormalizedNamesAndCachesNullAnswers() async {
+    @Test func cacheUsesNormalizedNamesAndCachesEmptyAnswers() async {
         let transport = IconTransportStub()
         let gateway = makeGateway(transport: transport)
 
@@ -277,7 +302,7 @@ struct CloudGiftIconTests {
 
         transport.body = #"{"emoji":null,"confidence":0.31}"#
         _ = await gateway.suggestGift(named: "unknown gift", currency: .usd)
-        #expect(await gateway.suggestGift(named: "unknown gift", currency: .usd) == nil)
+        #expect(await gateway.suggestGift(named: "unknown gift", currency: .usd) == GiftIntelligenceResult(emoji: nil, value: nil))
         #expect(transport.requests.count == 2)
     }
 
@@ -301,6 +326,27 @@ struct CloudGiftIconTests {
         #expect(transport.requests.isEmpty)
         #expect(await gateway.suggestGift(named: "guitar", currency: .usd) != nil)
         #expect(transport.requests.count == 1)
+    }
+
+    @Test(arguments: [true, false])
+    func aSheetAsksAgainAfterAFailureButNotAfterAnEmptyAnswer(_ answers: Bool) async throws {
+        let transport = IconTransportStub()
+        if answers { transport.body = #"{"emoji":null,"confidence":0.2,"alternatives":[]}"# } else { transport.status = 500 }
+        let onDevice = ScriptedIntelligenceGateway()
+        let gateway = PreferredGiftIntelligenceGateway(cloud: makeGateway(transport: transport), onDevice: onDevice)
+        let composition = try makeTestComposition()
+        let state = AddGiftState(
+            route: .create, data: composition.data, suggestGift: SuggestGiftUseCase(intelligenceGateway: gateway),
+            debounce: .seconds(60))
+        state.setName("headphones")
+
+        state.cycleIcon()
+        await state.suggestionTask?.value
+        state.cycleIcon()
+        await state.suggestionTask?.value
+
+        #expect(transport.requests.count == (answers ? 1 : 2))
+        #expect(onDevice.requests.count == (answers ? 1 : 2))
     }
 
     @Test func cancelledAnswerIsNotPublishedOrCached() async {
@@ -369,6 +415,24 @@ struct PreferredGiftIntelligenceTests {
         #expect(
             await gateway.suggestGift(named: "guitar", currency: .usd)
                 == GiftIntelligenceResult(emoji: nil, value: nil, alternatives: ["🎻", "🎵"], provider: .cloud))
+    }
+
+    @Test func anEmptyCloudAnswerStillAsksOnDeviceAndIsReturnedWhenThatHasNothing() async {
+        let cloud = ScriptedIntelligenceGateway()
+        let onDevice = ScriptedIntelligenceGateway()
+        cloud.results["guitar"] = GiftIntelligenceResult(emoji: nil, value: nil)
+        let gateway = PreferredGiftIntelligenceGateway(cloud: cloud, onDevice: onDevice)
+
+        // The caller learns the name was answered, so it does not ask again.
+        #expect(
+            await gateway.suggestGift(named: "guitar", currency: .usd)
+                == GiftIntelligenceResult(emoji: nil, value: nil, provider: .cloud))
+        #expect(onDevice.requests == ["guitar"])
+
+        onDevice.results["guitar"] = GiftIntelligenceResult(emoji: "🎵", value: nil)
+        #expect(
+            await gateway.suggestGift(named: "guitar", currency: .usd)
+                == GiftIntelligenceResult(emoji: "🎵", value: nil, provider: .onDevice))
     }
 
     @Test func unavailableOnDeviceModelLeavesTheHeuristicWhenTheCloudHasNothing() async {

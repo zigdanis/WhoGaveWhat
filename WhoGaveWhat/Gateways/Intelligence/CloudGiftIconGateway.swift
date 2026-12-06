@@ -1,6 +1,8 @@
 import Foundation
 
-/// Best-effort icon and price inference. The request body is the gift name and the currency.
+/// Best-effort icon and price inference. The request body is the gift name and the currency. A successful answer
+/// is never nil, even with no icon, price or candidates: the name was answered. Nil means the request failed
+/// (offline, rate limited, a server error, an unreadable body), and a failure is never cached, so it is asked again.
 @MainActor
 final class CloudGiftIconGateway: GiftIntelligenceGateway {
     nonisolated static let endpoint = URL(string: "https://whogavewhat-icons.zigdanis.workers.dev")!
@@ -25,17 +27,13 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
     /// The largest amount the app accepts as an estimate; the server never returns more.
     private static let maximumPrice = 10_000_000.0
 
-    private struct CacheEntry {
-        let result: GiftIntelligenceResult?
-    }
-
     private let preferences: PreferencesGateway
     private let baseURL: URL
     private let transport: Transport
     private let now: @MainActor () -> Date
     private let analytics: AnalyticsGateway
     private var backoffUntil = Date.distantPast
-    private var cache: [String: CacheEntry] = [:]
+    private var cache: [String: GiftIntelligenceResult] = [:]
     private var cacheOrder: [String] = []
 
     init(
@@ -78,7 +76,7 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
         let installID = preferences.installID
         // The estimate is in the requested currency, so each currency has its own entry.
         let cacheKey = "\(currency.code)\n\(normalized)"
-        if let entry = cache[cacheKey] { return entry.result }
+        if let cached = cache[cacheKey] { return cached }
         guard now() >= backoffUntil else { return nil }
 
         var request = URLRequest(url: baseURL.appendingPathComponent("v1/gift-icon"), timeoutInterval: 8)
@@ -111,9 +109,9 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
             // The price is not snapped: for money it can be an amount written in the name.
             let emoji = decoded.emoji.flatMap(GiftEmoji.validated)
             let value = decoded.price.flatMap(Self.validatedPrice)
-            let suggestion = GiftIntelligenceResult(emoji: emoji, value: value, alternatives: decoded.alternatives)
-            let result = emoji == nil && value == nil && suggestion.alternatives.isEmpty ? nil : suggestion
-            cache[cacheKey] = CacheEntry(result: result)
+            // Nothing usable is still an answer, so asking again would only repeat it.
+            let result = GiftIntelligenceResult(emoji: emoji, value: value, alternatives: decoded.alternatives)
+            cache[cacheKey] = result
             cacheOrder.append(cacheKey)
             if cacheOrder.count > 100 {
                 cache.removeValue(forKey: cacheOrder.removeFirst())
