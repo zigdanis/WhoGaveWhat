@@ -10,7 +10,7 @@ on:
         default: preflight
         required: true
       source_sha:
-        description: Exact source commit (must belong to master)
+        description: Exact source commit on a branch of this repository
         type: string
         required: true
       marketing_version:
@@ -80,15 +80,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'source_sha must be a full commit SHA'; exit 1; }
-          git merge-base --is-ancestor "$SOURCE_SHA" origin/master
+          # Any branch of this repository may be released (a PR build before merge, too); the workflow and
+          # its secrets still come from master.
+          on_branch() {
+            git branch -r --contains "$SOURCE_SHA" | grep -q . || { echo 'source_sha must be on a branch of this repository'; exit 1; }
+          }
           case "$OPERATION" in
             deploy)
               test -z "$RESUME_RUN_ID"
-              CI=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow tests.yml --commit "$SOURCE_SHA" --limit 1 --json status,conclusion)
-              jq -e '.[0].status == "completed" and .[0].conclusion == "success"' <<< "$CI" >/dev/null
+              on_branch
+              # Any green Tests run of this exact commit counts (master push, pull request or manual run).
+              CI=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow tests.yml --commit "$SOURCE_SHA" --status success --limit 1 --json conclusion)
+              jq -e 'length == 1' <<< "$CI" >/dev/null || { echo 'source_sha needs a successful Tests run'; exit 1; }
               ;;
-            resume|status|notes) [[ "$RESUME_RUN_ID" =~ ^[0-9]+$ ]] ;;
-            preflight) test -z "$RESUME_RUN_ID" ;;
+            # A receipt's source was checked when it was reserved; its branch may be gone since, so fetch it by SHA.
+            resume|status|notes)
+              [[ "$RESUME_RUN_ID" =~ ^[0-9]+$ ]]
+              git cat-file -e "$SOURCE_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$SOURCE_SHA"
+              ;;
+            preflight) test -z "$RESUME_RUN_ID"; on_branch ;;
             *) exit 1 ;;
           esac
           DIRECTORY=$(mktemp -d "$RUNNER_TEMP/whogavewhat-release.XXXXXX")

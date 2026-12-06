@@ -31,7 +31,7 @@ def readiness():
         raise RuntimeError('The testflight environment must allow only the master branch')
     names = {s['name'] for s in api(f'environments/{ENVIRONMENT}/secrets')['secrets']}
     missing = sorted(REQUIRED_SECRETS - names)
-    print('Release environment: master only')
+    print('Release environment: master only (the workflow runs from master; the source can be any pushed branch)')
     print('Required secret names present: ' + ', '.join(sorted(REQUIRED_SECRETS & names)))
     if missing:
         raise RuntimeError('Missing environment secrets: ' + ', '.join(missing))
@@ -70,7 +70,7 @@ def main():
     sub.add_parser('preflight')
     deploy = sub.add_parser('deploy')
     deploy.add_argument('version', help='next, or a new marketing version')
-    deploy.add_argument('source', help='source ref or full SHA on master')
+    deploy.add_argument('source', help='source ref or full SHA on a pushed branch of this repository')
     deploy.add_argument('notes', help='JSON file with en and ru changes/testing strings; no credentials')
     for name in ('resume', 'status'):
         sub.add_parser(name).add_argument('run_id')
@@ -105,9 +105,9 @@ def main():
         if args.operation == 'deploy':
             payload.update(read_notes(args.notes))
             ci = json.loads(gh('run', 'list', '--repo', REPO, '--workflow', 'tests.yml', '--commit', source,
-                               '--limit', '1', '--json', 'status,conclusion'))
-            if not ci or ci[0]['status'] != 'completed' or ci[0]['conclusion'] != 'success':
-                raise RuntimeError('The latest CI run for the selected source must pass before deployment')
+                               '--status', 'success', '--limit', '1', '--json', 'conclusion'))
+            if not ci:
+                raise RuntimeError('The selected source needs a successful Tests run before deployment')
             payload['marketing_version'] = args.version
     # The current REST API returns the exact run ID/URL, avoiding polling races.
     result = gh('api', f'repos/{REPO}/actions/workflows/testflight.yml/dispatches', '--method', 'POST', '--input', '-',
