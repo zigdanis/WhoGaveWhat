@@ -272,7 +272,7 @@ describe("ranked alternatives", () => {
     expect(Object.keys(JSON.parse(jev.calls[1].init.body as string).questions)).toEqual(["icon"]);
   });
 
-  it("puts the shown emoji first, caps the list at five and drops candidates under 2%", async () => {
+  it("keeps score order, caps the list at five, drops candidates under 2% and keeps a dropped shown emoji last", async () => {
     const instruments = ["🎷", "🪗", "🎸", "🎹", "🎺", "🎻", "🪕"].map(key);
     const probabilities = Object.fromEntries(instruments.map((k, i) => [k, [0.3, 0.2, 0.15, 0.12, 0.1, 0.1, 0.03][i]]));
     const jev = fakeJev(
@@ -282,10 +282,26 @@ describe("ranked alternatives", () => {
         icon2: { choice: key("🎤"), confidence: 0.9, probabilities: { [key("🎤")]: 0.03 } },
       }),
     );
+    // 🎷 .15, 🪗 .10, 🎸 .075, 🎹 .06, 🎺 .05, 🎻 .05: the shown 🎻 ranks sixth and replaces 🎺.
     expect(await body(await handle(request({ name: "скрипка" }), testEnv(), deps(jev.fetcher)))).toEqual({
       emoji: "🎻",
       confidence: 0.7,
-      alternatives: ["🎻", "🎷", "🪗", "🎸", "🎹"],
+      alternatives: ["🎷", "🪗", "🎸", "🎹", "🎻"],
+    });
+  });
+
+  it("does not move the shown emoji ahead of a runner-up candidate with a higher score", async () => {
+    const jev = fakeJev(
+      firstStage({ [instrumentGroup]: 0.5, [musicGroup]: 0.5 }),
+      replyWith({
+        icon: { choice: key("🎸"), confidence: 0.5, probabilities: { [key("🎸")]: 0.5, [key("🎻")]: 0.5 } },
+        icon2: { choice: key("🎤"), confidence: 0.9, probabilities: { [key("🎤")]: 0.9, [key("🎧")]: 0.1 } },
+      }),
+    );
+    expect(await body(await handle(request({ name: "гитара" }), testEnv(), deps(jev.fetcher)))).toEqual({
+      emoji: "🎸",
+      confidence: 0.5,
+      alternatives: ["🎤", "🎸", "🎻", "🎧"],
     });
   });
 
@@ -339,7 +355,7 @@ describe("ranked alternatives", () => {
     expect(parseProbabilities({ a: 0.6, b: 0.3, none: 0.1 }, options)).toEqual({ a: 0.6, b: 0.3, none: 0.1 });
     expect(parseProbabilities({ a: 0.6, other: 0.4, toString: 1 }, options)).toEqual({ a: 0.6 });
     expect(parseProbabilities({ a: 0.52, b: 0.53 }, options)).toEqual({ a: 0.52, b: 0.53 });
-    for (const bad of [undefined, null, "a", [0.5], {}, { other: 1 }, { a: -0.1 }, { a: "0.5" }, { a: 0.9, b: 0.9 }]) {
+    for (const bad of [undefined, null, "a", [0.5], {}, { other: 1 }, { a: -0.1 }, { a: "0.5" }, { a: 0.9, b: 0.9 }, { a: 0, b: 0 }]) {
       expect(parseProbabilities(bad, options)).toBeNull();
     }
     expect(parseProbabilities(Object.create({ a: 1 }), options)).toBeNull();

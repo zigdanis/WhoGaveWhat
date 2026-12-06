@@ -16,7 +16,7 @@ import {
   parseEmojiTest,
   sha256,
   sortLetter,
-  spread,
+  exampleIcons,
   subgroupKey,
   type Annotations,
   type Sources,
@@ -287,8 +287,9 @@ describe("subgroup descriptions", () => {
         /^Includes: [^;|]+; excludes: [^;|]+; examples: [^|]+ \| Включает: [^;|]+; не включает: [^;|]+; примеры: [^|]+$/,
       );
       const note = SUBGROUP_NOTES[subgroup.subgroup];
-      const shown = (note.maxExamples === undefined ? subgroup.keys : spread(subgroup.keys, note.maxExamples)).map(
-        (key) => ICONS[key],
+      const shown = exampleIcons(
+        subgroup.subgroup,
+        subgroup.keys.map((key) => ICONS[key]),
       );
       const name = (tts: string) => (note.namesOnly ? tts.replace(/^[^:]+: /, "") : tts);
       expect(subgroup.description, id).toContain(`examples: ${shown.map((icon) => name(icon.en.tts)).join(", ")} | `);
@@ -298,17 +299,27 @@ describe("subgroup descriptions", () => {
     }
   });
 
-  it("lists every name, except in symbol subgroups and in flags without their prefix", () => {
-    const limited = Object.entries(SUBGROUP_NOTES).filter(([, note]) => note.maxExamples !== undefined);
-    expect(limited.map(([name]) => name).sort()).toEqual(
-      ["alphanum", "arrow", "av-symbol", "geometric", "other-symbol", "transport-sign", "warning"].sort(),
+  it("lists every name unless a note picks its examples, and flags without their prefix", () => {
+    const picked = Object.entries(SUBGROUP_NOTES).filter(([, note]) => note.examples !== undefined);
+    for (const [name, note] of picked) {
+      const icons = SUBGROUPS[subgroupKey(name)].keys.map((key) => ICONS[key]);
+      expect(exampleIcons(name, icons).length, name).toBe(note.examples!.length);
+      expect(note.examples!.length, name).toBeLessThan(icons.length);
+    }
+    // Subgroups from the 899-emoji catalog with the same members keep every name, as benchmarked.
+    expect(SUBGROUP_NOTES["food-prepared"].examples).toBeUndefined();
+    expect(SUBGROUPS.food_prepared.keys.every((key) => SUBGROUPS.food_prepared.description.includes(ICONS[key].en.tts))).toBe(
+      true,
     );
-    for (const [name] of limited) expect(SUBGROUPS[subgroupKey(name)].group).toBe("Symbols");
-    expect(SUBGROUPS.country_flag_a_l.description).toContain("examples: Ascension Island, Andorra, ");
+    expect(SUBGROUPS.country_flag_a_l.description).toContain("examples: China, Germany, Georgia, Italy | ");
     expect(SUBGROUPS.country_flag_m_z.description).toContain("Россия");
     expect(SUBGROUPS.country_flag_m_z.description).not.toContain("флаг: ");
-    expect(spread([1, 2, 3, 4, 5, 6, 7], 3)).toEqual([1, 4, 7]);
-    expect(spread([1, 2], 3)).toEqual([1, 2]);
+  });
+
+  it("fails on an example that is not in its subgroup", () => {
+    const icon = ICONS.e_1f600;
+    expect(() => exampleIcons("face-smiling", [icon])).not.toThrow();
+    expect(() => exampleIcons("face-smiling", [ICONS.e_1f602])).toThrow(/examples of subgroup "face-smiling"/);
   });
 
   it("makes the generator fail rather than ship a subgroup without a description", async () => {
@@ -349,10 +360,22 @@ describe("criteria", () => {
     expect(() => iconCriteria("no_such_subgroup")).toThrow("unknown subgroup");
   });
 
-  it("keeps stage 1 well below the 64k-token request ceiling", () => {
-    // About 0.51 tokens per character: the 2026-10-28 trial measured 21,743 tokens for a 42,364-character stage one.
-    const characters = JSON.stringify(jevRequestBody("выпрямитель для волос", "jev-1.14.0", "RUB")).length;
-    expect(Math.round(characters * (21_743 / 42_364))).toBeLessThan(42_000);
+  // Jev rejects a question above 32k tokens (64k per request): https://docs.typesafe.ai/models#context-length.
+  // Live on 2026-12-07 a 51,514-character group question plus the price question used 26,659 input tokens (about 0.51
+  // per character), so 52,000 characters keep the group question near 27k tokens.
+  it("keeps the stage-1 group question below Jev's 32k-token limit per question", () => {
+    const { questions } = jevRequestBody("выпрямитель для волос", "jev-1.14.0", "RUB");
+    expect("group" in questions && JSON.stringify(questions.group).length).toBeLessThanOrEqual(52_000);
+  });
+
+  it("keeps the largest stage-2 request, two subgroups' questions, well below the limits", () => {
+    const sizes = Object.keys(SUBGROUPS)
+      .map((id) => ({ id, size: JSON.stringify(jevRequestBody("x", "jev-1.14.0", undefined, id).questions).length }))
+      .sort((a, b) => b.size - a.size);
+    expect(sizes.slice(0, 2).map(({ id }) => id).sort()).toEqual(["country_flag_a_l", "country_flag_m_z"]);
+    const pair = jevRequestBody("флаг", "jev-1.14.0", undefined, "country_flag_a_l", "country_flag_m_z").questions;
+    expect("icon" in pair && JSON.stringify(pair.icon).length).toBeLessThanOrEqual(26_000);
+    expect(JSON.stringify(pair).length).toBeLessThanOrEqual(52_000);
   });
 
   it("describes an icon by its names and keywords in both languages", () => {

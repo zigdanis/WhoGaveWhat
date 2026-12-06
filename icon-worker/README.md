@@ -67,9 +67,14 @@ the app holds no secret.
   "5к", "$100"), that amount is returned as the price instead of a bucket, unsnapped and
   whatever the confidence; the currency is not converted.
 - `src/jev.ts` makes **two sequential requests**. Stage one chooses a Unicode subgroup plus
-  `none`, with uniformly structured includes/excludes/examples in English and Russian (all actual
-  CLDR TTS names appear as examples, so a rare item cannot disappear behind a short sample list; only seven Symbols
-  subgroups whose notes already name their contents list 6–10 spread examples, and flags list bare country names); the
+  `none`, with uniformly structured includes/excludes/examples in English and Russian. The 64 subgroups of the
+  earlier 899-emoji catalog keep their benchmarked text: all actual CLDR TTS names appear as examples, so a rare item
+  cannot disappear behind a short sample list (the few that gained members keep their earlier examples and add a
+  short phrase for the newcomers). The new faces, people, symbols and flags subgroups have a short note and pick one
+  to four examples (`examples` in `SUBGROUP_NOTES`; country flags are described as trips, souvenirs or a language
+  from that country, with four bare country names). Jev rejects any question above 32k tokens (64k per request,
+  [context length](https://docs.typesafe.ai/models#context-length)), so a test keeps the subgroup question at
+  52,000 characters or less (now 51,514, about 26,200 tokens). The
   optional `price` question runs alongside it. Stage two chooses only among that subgroup's emoji plus `none`.
   Instructions allow a recognizable related object, function or activity when no literal emoji exists.
   Each stage validates against exactly the options sent. `none` produces a null emoji, and the final
@@ -79,8 +84,10 @@ the app holds no secret.
   (never `none`) at least 5%, stage two asks that subgroup's emoji question too, as `icon2` in the same request: Jev
   answers questions in parallel, so it costs tokens but no round trip. Candidates from both questions are ranked by
   p(subgroup) × p(emoji | subgroup); `none` and candidates under 2% are dropped and at most five are kept. The primary
-  `emoji` is still the selected subgroup's top choice, so the main pick works as before. A missing or malformed
-  distribution (not an object, a value outside 0…1, a total above 1.1) falls back to that question's own choice and
+  `emoji` is still the selected subgroup's top choice, so the main pick works as before. `alternatives` stays in score
+  order, so a runner-up subgroup's icon can come before the shown `emoji`; a shown emoji the ranking dropped takes the
+  last place. The app starts cycling from the shown icon wherever it sits. A missing or malformed
+  distribution (not an object, a value outside 0…1, a total of 0 or above 1.1) falls back to that question's own choice and
   confidence, so without probabilities the list is just the primary; an unusable `icon2` answer only drops the
   runner-up. `none` at stage one skips stage two as before, so vague gifts get no alternatives.
   The price from stage one survives an icon `none`. Each attempt times out after 3 seconds and gets
@@ -118,12 +125,12 @@ The price question adds about 15 short options, roughly 250 input tokens on top 
 catalog, and only to requests with a currency. Each attempt reserves the 64k request
 ceiling; a gift reserves four attempts up front, and the caps stay at $0.50 a day and $3 a month.
 
-The larger catalog roughly doubles stage one: estimated from its size at the measured 0.51 tokens per character
-(21,743 tokens for the old 42,364-character stage one), it is about **40,000 input tokens** with the price question
-(a test keeps it under 42,000, well below the 64k ceiling). Stage two stays at about 2,500 tokens per question, and a
-runner-up question adds a similar amount when stage one is unsure. That puts a typical uncached gift at roughly
-43,000–45,000 tokens, about **$1.9 per 1,000 uncached gifts** (from $1.0), so the $0.50 daily cap covers about 270
-uncached gifts a day. These are estimates; re-run the benchmark to measure them.
+Measured live on 2026-12-07 with `jev-1.14.0`: stage one ("букет роз" with the RUB price question, 51,514-character
+subgroup question) used **26,659 input tokens** (from about 21,700 with the 899-emoji catalog), and Jev accepts it
+under its 32k limit per question. A typical stage two (`plant_flower`) used 1,519 tokens; the largest possible one,
+both country-flag halves as `icon` and `icon2`, used 13,653. A typical uncached gift is therefore about
+28,000–31,000 tokens, about **$1.2–1.3 per 1,000 uncached gifts** (from $1.0), so the $0.50 daily cap covers about
+400 uncached gifts a day. Re-run the benchmark to measure quality and the average.
 
 Limits and prices are `vars` in `wrangler.jsonc`. Keep TypeSafe credits prepaid with
 auto-refill off, so the provider also stops at the purchased balance.

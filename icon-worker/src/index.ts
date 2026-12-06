@@ -239,7 +239,7 @@ async function readAtMost(request: Request, limit: number): Promise<Uint8Array |
 interface Answer {
   key: string | null;
   confidence: number;
-  /** Ranked icon keys from Jev; the shown emoji is put first in the response. */
+  /** Icon keys from Jev in score order; the response keeps that order and adds the shown emoji if it is missing. */
   alternatives: string[];
   name: string;
   currency: Currency | null;
@@ -255,10 +255,13 @@ function answerResponse(answer: Answer): Response {
   const { key, confidence, minConfidence } = answer;
   const emoji = key !== null && confidence >= minConfidence ? (ICONS[key]?.emoji ?? null) : null;
   const icon = { emoji, confidence: round(confidence) };
-  // Older apps ignore the new field. The shown emoji leads; without one, the candidates still let the user cycle.
-  const alternatives = [
-    ...new Set([...(emoji === null ? [] : [emoji]), ...answer.alternatives.flatMap((k) => ICONS[k]?.emoji ?? [])]),
-  ].slice(0, MAX_ALTERNATIVES);
+  // Older apps ignore the new field. The list stays in score order (the app starts cycling from the shown emoji
+  // wherever it sits); a shown emoji the ranking dropped takes the last place. Without one, the candidates still let
+  // the user cycle.
+  const alternatives = [...new Set(answer.alternatives.flatMap((k) => ICONS[k]?.emoji ?? []))].slice(0, MAX_ALTERNATIVES);
+  if (emoji !== null && !alternatives.includes(emoji)) {
+    alternatives.splice(Math.min(alternatives.length, MAX_ALTERNATIVES - 1), 1, emoji);
+  }
   if (answer.currency === null) return json({ ...icon, alternatives });
   const price = priceFor(
     { key, confidence, minConfidence },

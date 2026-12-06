@@ -330,7 +330,8 @@ function parseChoice(
 
 /**
  * The probability per option asked, or null when the distribution is missing or malformed: not an object, a value
- * for an option that is not a number in 0…1, no option at all, or a total well above 1 (Jev rounds each value).
+ * for an option that is not a number in 0…1, no option at all, a total of 0, or a total well above 1 (Jev rounds
+ * each value).
  * Keys that were not asked are ignored, and options Jev leaves out count as 0.
  */
 export function parseProbabilities(raw: unknown, options: Record<string, string>): Record<string, number> | null {
@@ -344,7 +345,7 @@ export function parseProbabilities(raw: unknown, options: Record<string, string>
     result[key] = value;
     total += value;
   }
-  return Object.keys(result).length > 0 && total <= 1.1 ? result : null;
+  return total > 0 && total <= 1.1 ? result : null;
 }
 
 /** The most probable other subgroup, when stage one gives it at least SECOND_GROUP_MIN_PROBABILITY. */
