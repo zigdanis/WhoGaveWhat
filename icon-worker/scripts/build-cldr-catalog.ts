@@ -1,9 +1,9 @@
-// Builds src/cldr-catalog.ts: every Unicode emoji that can plausibly depict a gift, with its Unicode group and
-// subgroup and its CLDR English and Russian names and keywords. Used by the two-stage icon picker: stage 1 picks a
-// subgroup from SUBGROUPS, stage 2 picks an emoji inside it.
+// Builds src/cldr-catalog.ts: every Unicode emoji that can plausibly depict a gift or its theme, with its Unicode
+// group and subgroup and its CLDR English and Russian names and keywords. Used by the two-stage icon picker: stage 1
+// picks a subgroup from SUBGROUPS, stage 2 picks an emoji inside it.
 //
 // Usage (from icon-worker/): node --experimental-strip-types scripts/build-cldr-catalog.ts [--check]
-//   no flag   rewrite src/cldr-catalog.ts from eval/data/{emoji-test.txt,cldr-en.json,cldr-ru.json}
+//   no flag   rewrite src/cldr-catalog.ts from eval/data/{emoji-test.txt,cldr-*.json}
 //   --check   exit 1 when src/cldr-catalog.ts differs from what the data would generate
 //
 // Everything above `main` is pure (no Node imports) so the tests can import it inside the Worker test runtime.
@@ -18,7 +18,10 @@ export interface LocalizedName {
 export interface CatalogIcon {
   /** Fully-qualified emoji, variation selectors kept. */
   emoji: string;
-  /** Unicode group and subgroup from emoji-test.txt; empty for the generic option. */
+  /**
+   * Unicode group and subgroup from emoji-test.txt (or the SUBGROUP_SPLITS part of a split subgroup); empty for the
+   * generic option.
+   */
   group: string;
   subgroup: string;
   en: LocalizedName;
@@ -49,7 +52,10 @@ export type Annotations = Record<string, Annotation>;
 export interface Sources {
   /** Contents of eval/data/emoji-test.txt. */
   emojiTest: string;
-  /** `annotations.annotations` of eval/data/cldr-en.json and cldr-ru.json. */
+  /**
+   * `annotations.annotations` of eval/data/cldr-en.json and cldr-ru.json, merged over `annotationsDerived.annotations`
+   * of cldr-derived-en.json and cldr-derived-ru.json (names CLDR derives for country and subdivision flags and keycaps).
+   */
   en: Annotations;
   ru: Annotations;
 }
@@ -60,7 +66,7 @@ export const GENERIC_KEY = "none";
 export const GENERIC_EMOJI = "🎁";
 
 const FE0F = /️/g;
-const SKIPPED_GROUPS = new Set(["Component", "Flags", "Symbols"]);
+const SKIPPED_GROUPS = new Set(["Component"]);
 
 // ---------- parsing and eligibility ----------
 
@@ -108,31 +114,83 @@ export function parseEmojiTest(text: string): EmojiTestEntry[] {
   return entries;
 }
 
+const ZWJ = 0x200d;
 const isSkinTone = (codepoint: number) => codepoint >= 0x1f3fb && codepoint <= 0x1f3ff;
-const BODY_CARE = new Set([0x1f486, 0x1f487, 0x1f9d6, 0x1f6c0, 0x1f9d8, 0x1f6cc, 0x1f476, 0x1f930]); // body care, rest, baby and maternity care
-const SMILEYS_KEPT = new Set([0x1f48b, 0x1f48c, 0x1f49d, 0x2764, 0x1f495, 0x1f916]); // hearts, love letter, kiss mark and toy robot
+/** Red, curly, white and bald hair components (man: red hair, …). */
+const isHairStyle = (codepoint: number) => codepoint >= 0x1f9b0 && codepoint <= 0x1f9b3;
+const FEMALE_SIGN = 0x2640;
+const MALE_SIGN = 0x2642;
+const MAN = 0x1f468;
+const WOMAN = 0x1f469;
+const RIGHT_ARROW = 0x27a1;
+/**
+ * Single gendered people whose gender-neutral counterpart stays in the catalog: man, woman, boy, girl, old man,
+ * old woman (person, child, older person), the three couples holding hands (people holding hands), Mrs. Claus and
+ * mx claus (Santa Claus), and pregnant man and pregnant person (pregnant woman, kept for maternity gifts).
+ */
+const GENDERED_DUPLICATES = new Set([
+  "1f468",
+  "1f469",
+  "1f466",
+  "1f467",
+  "1f474",
+  "1f475",
+  "1f46b",
+  "1f46c",
+  "1f46d",
+  "1f936",
+  "1f9d1_200d_1f384",
+  "1fac3",
+  "1fac4",
+]);
 
 /**
- * Whether an emoji can depict a gift: single-glyph (no ZWJ sequences, no skin tones), and not a flag, symbol or
- * component. Smileys keep hearts, a kiss and the robot toy. People keeps hands/body parts, body/baby/maternity
- * care and sporting/rest activities meaningful as experiences or equipment gifts. Other faces/people are omitted.
+ * Whether an emoji can depict a gift or its theme. Everything except the Component group, skin-tone and hair-style
+ * variants, and near-duplicates of a kept emoji: gendered ZWJ variants (♀/♂ sequences and man/woman sequences, whose
+ * neutral person form exists), people "facing right", and GENDERED_DUPLICATES.
  */
 export function isEligible(entry: Pick<EmojiTestEntry, "codepoints" | "group"> & { subgroup?: string }): boolean {
   const { codepoints, group } = entry;
   if (SKIPPED_GROUPS.has(group)) return false;
-  if (codepoints.some((codepoint) => codepoint === 0x200d || isSkinTone(codepoint))) return false;
-  if (group === "Smileys & Emotion") return codepoints.some((codepoint) => SMILEYS_KEPT.has(codepoint));
-  if (group === "People & Body") {
-    const [first] = codepoints;
-    return (
-      (first >= 0x1f440 && first <= 0x1f450) ||
-      first === 0x1f485 ||
-      first === 0x1f9b6 ||
-      BODY_CARE.has(first) ||
-      entry.subgroup === "person-sport"
-    );
+  if (codepoints.some((codepoint) => isSkinTone(codepoint) || isHairStyle(codepoint))) return false;
+  if (codepoints.includes(ZWJ)) {
+    if (codepoints.some((codepoint) => [FEMALE_SIGN, MALE_SIGN, MAN, WOMAN].includes(codepoint))) return false;
+    if (group === "People & Body" && codepoints.includes(RIGHT_ARROW)) return false;
   }
-  return true;
+  const bare = codepoints.filter((codepoint) => codepoint !== 0xfe0f);
+  return !GENDERED_DUPLICATES.has(bare.map((codepoint) => codepoint.toString(16)).join("_"));
+}
+
+/**
+ * Unicode subgroups too large for one Choice question, split into parts by the first letter of the English name
+ * (without a "flag: " style prefix and diacritics), so a new emoji always lands in a predictable part. Each part is a
+ * catalog subgroup of its own, with its own key and SUBGROUP_NOTES entry; `last` is the part's last letter.
+ */
+export const SUBGROUP_SPLITS: Record<string, { subgroup: string; last: string }[]> = {
+  "country-flag": [
+    { subgroup: "country-flag-a-l", last: "L" },
+    { subgroup: "country-flag-m-z", last: "Z" },
+  ],
+};
+
+/** "flag: Åland Islands" → "A". */
+export function sortLetter(tts: string): string {
+  const name = tts.includes(": ") ? tts.slice(tts.indexOf(": ") + 2) : tts;
+  return (
+    name
+      .normalize("NFD")
+      .replace(/[^A-Za-z]/g, "")
+      .charAt(0)
+      .toUpperCase() || "A"
+  );
+}
+
+/** The catalog subgroup of an emoji: its Unicode subgroup, or the part of a split one its English name falls in. */
+export function catalogSubgroup(subgroup: string, en: LocalizedName): string {
+  const parts = SUBGROUP_SPLITS[subgroup];
+  if (!parts) return subgroup;
+  const letter = sortLetter(en.tts);
+  return (parts.find((part) => letter <= part.last) ?? parts[parts.length - 1]).subgroup;
 }
 
 /** `e_` + lowercase hex codepoints, e.g. "e_1f381" for 🎁 and "e_2764_fe0f" for ❤️. Stable and ASCII. */
@@ -159,6 +217,13 @@ type Triplet = [string, string, string];
 interface SubgroupNote {
   en: [string, string];
   ru: [string, string];
+  /**
+   * Lists only this many examples, spread evenly over the subgroup, instead of every CLDR name. Only for symbol
+   * subgroups whose includes text already names what they hold; it keeps stage one well below the request ceiling.
+   */
+  maxExamples?: number;
+  /** Lists "Germany" instead of "flag: Germany": the includes text already says what every example is. */
+  namesOnly?: boolean;
 }
 
 /**
@@ -167,20 +232,123 @@ interface SubgroupNote {
  * that adds a subgroup cannot slip through without a description.
  */
 export const SUBGROUP_NOTES: Record<string, SubgroupNote> = {
+  "face-smiling": {
+    en: ["smiling and laughing faces: joke gifts, comedy and stand-up tickets, a good mood", "objects, food or activities with their own emoji, love"],
+    ru: ["улыбающиеся и смеющиеся лица: шуточные подарки, билеты на комедию и стендап, хорошее настроение", "предметы, еда и занятия со своим эмодзи, любовь"],
+  },
+  "face-affection": {
+    en: ["loving and kissing faces: romantic or sentimental gifts with no better object", "hearts, flowers, rings and other objects with their own emoji"],
+    ru: ["влюблённые и целующие лица: романтические и трогательные подарки без более точного предмета", "сердечки, цветы, кольца и другие предметы со своим эмодзи"],
+  },
+  "face-tongue": {
+    en: ["yummy, tongue-out and money-mouth faces: tastings and treats as a theme, silly fun, money as a joke", "specific food and drinks, cash and cards"],
+    ru: ["лица «вкусно», с языком и с деньгами: дегустации и вкусняшки как тема, дурачество, деньги в шутку", "конкретная еда и напитки, наличные и карты"],
+  },
+  "face-hand": {
+    en: ["hugging, thinking, shushing and saluting faces: hugs, riddles and secrets, thanks to the military", "puzzles, books and toys, hand gestures alone"],
+    ru: ["обнимающие, задумчивые, «тсс» и отдающие честь лица: объятия, загадки и секреты, благодарность военным", "пазлы, книги и игрушки, жесты рук отдельно"],
+  },
+  "face-neutral-skeptical": {
+    en: ["neutral, skeptical, smirking and eye-rolling faces: ironic, awkward or so-so gifts", "a specific gift with its own object emoji, angry or sad faces"],
+    ru: ["нейтральные, скептические, ухмыляющиеся лица и закатывание глаз: ироничные, неловкие или «так себе» подарки", "конкретный подарок со своим эмодзи-предметом, злые или грустные лица"],
+  },
+  "face-sleepy": {
+    en: ["relieved, sleepy and sleeping faces: rest, a lazy day, sleep as a theme", "beds, pillows, bath and yoga"],
+    ru: ["довольные, сонные и спящие лица: отдых, ленивый день, сон как тема", "кровати, подушки, ванна и йога"],
+  },
+  "face-unwell": {
+    en: ["sick, feverish, hot, cold, dizzy and mind-blown faces: get-well gifts, cold and flu care, a hangover kit", "medicine, pills, thermometers and first aid"],
+    ru: ["больные, температурящие, жар, холод, головокружение и взрыв мозга: подарки «выздоравливай», забота при простуде, набор от похмелья", "лекарства, таблетки, градусники и аптечка"],
+  },
+  "face-hat": {
+    en: ["cowboy, partying and disguised faces: party mood, Wild West, disguise kits", "party poppers, balloons, hats and costumes"],
+    ru: ["лица ковбоя, на празднике и в маскировке: праздничное настроение, Дикий Запад, наборы для маскировки", "хлопушки, шарики, шляпы и костюмы"],
+  },
+  "face-glasses": {
+    en: ["cool, nerd and monocle faces: cool or smart themes, a quiz, a detective game", "glasses as items, books, science equipment"],
+    ru: ["крутое лицо в очках, ботаник и монокль: «крутые» или умные темы, викторина, детективная игра", "очки как предмет, книги, научное оборудование"],
+  },
+  "face-concerned": {
+    en: ["worried, sad, crying, surprised and scared faces: sympathy and condolences, a horror quest or film", "a specific gift with its own object emoji, angry faces"],
+    ru: ["обеспокоенные, грустные, плачущие, удивлённые и испуганные лица: сочувствие и соболезнования, квест или фильм ужасов", "конкретный подарок со своим эмодзи-предметом, злые лица"],
+  },
+  "face-negative": {
+    en: ["angry faces, devils and skulls: horror and Halloween, rock and metal, pirate parties", "costume monsters and ghosts, weapons, the pirate flag"],
+    ru: ["злые лица, черти и черепа: ужасы и Хэллоуин, рок и метал, пиратские вечеринки", "костюмные монстры и привидения, оружие, пиратский флаг"],
+  },
   "face-costume": {
-    en: ["robot toys and robots", "ordinary faces and emotions"],
-    ru: ["игрушечные роботы и роботы", "обычные лица и эмоции"],
+    en: ["costume and character faces: robot toys, Halloween costumes, prank gifts", "angry faces and skulls, fantasy people, video games"],
+    ru: ["костюмные и персонажные лица: игрушечные роботы, костюмы на Хэллоуин, подарки-приколы", "злые лица и черепа, сказочные люди, видеоигры"],
+  },
+  "cat-face": {
+    en: ["cat faces with emotions: gifts for cat lovers, cat-themed merch", "a real cat or kitten, pet food and supplies"],
+    ru: ["кошачьи мордочки с эмоциями: подарки для кошатников, вещи с котиками", "настоящий кот или котёнок, корм и товары для животных"],
+  },
+  "monkey-face": {
+    en: ["see-, hear- and speak-no-evil monkeys: shy jokes, secrets, earplugs or a sleep mask as a joke", "real monkeys, toy animals"],
+    ru: ["обезьянки «не вижу, не слышу, не скажу»: стеснительные шутки, секреты, беруши или маска для сна в шутку", "настоящие обезьяны, игрушечные животные"],
+  },
+  heart: {
+    en: ["hearts of every color and love letters: romantic gifts, Valentine's Day, love and care", "faces and kisses, flowers, rings, chocolate and other objects with their own emoji"],
+    ru: ["сердечки всех цветов и любовные письма: романтические подарки, День святого Валентина, любовь и забота", "лица и поцелуи, цветы, кольца, шоколад и другие предметы со своим эмодзи"],
+  },
+  emotion: {
+    en: ["kiss mark, hundred points, collision, speech and thought bubbles, zzz: kisses, a perfect score, chatting, sleep as a joke", "hearts, faces, hand gestures, weather"],
+    ru: ["след поцелуя, сто баллов, взрыв, облачка речи и мыслей, zzz: поцелуи, высший балл, общение, сон в шутку", "сердечки, лица, жесты рук, погода"],
+  },
+  "hand-fingers-open": {
+    en: ["waving, raised and open hands: greetings, hello and goodbye, high fives, stop", "applause and praying hands, manicure, gloves"],
+    ru: ["машущая, поднятая и раскрытая ладонь: приветствие и прощание, «дай пять», стоп", "аплодисменты и молитвенные руки, маникюр, перчатки"],
+  },
+  "hand-fingers-partial": {
+    en: ["OK, victory, crossed fingers, love-you, rock-on and call-me gestures: good luck, a rock concert, approval", "thumbs up, pointing, applause, rings and manicure"],
+    ru: ["жесты «окей», победа, скрещённые пальцы, «люблю тебя», «коза» и «позвони»: удача, рок-концерт, одобрение", "большой палец вверх, указывающие руки, аплодисменты, кольца и маникюр"],
+  },
+  "hand-single-finger": {
+    en: ["pointing fingers and the middle finger: directions, choosing someone, rude jokes", "thumbs, fists, open hands"],
+    ru: ["указывающие пальцы и средний палец: направление, выбор человека, грубые шутки", "большие пальцы, кулаки, открытые ладони"],
+  },
+  "hand-fingers-closed": {
+    en: ["thumbs up and down, raised fist and fist bumps: approval and likes, solidarity", "boxing gloves, open hands, pointing"],
+    ru: ["большой палец вверх и вниз, кулак и удар кулаками: одобрение и лайки, солидарность", "боксёрские перчатки, открытые ладони, указывающие руки"],
+  },
+  hands: {
+    en: ["clapping, raised, heart, open and praying hands and the handshake: applause, thanks, prayer, a deal, care", "single-hand gestures, gloves, people hugging"],
+    ru: ["хлопающие, поднятые, сердечко, раскрытые и молитвенные руки и рукопожатие: аплодисменты, благодарность, молитва, сделка, забота", "жесты одной рукой, перчатки, обнимающиеся люди"],
+  },
+  "hand-prop": {
+    en: ["writing hand, nail polish and selfie: manicure and nail services, calligraphy, selfies", "pens and paper, lipstick, perfume, phones and cameras"],
+    ru: ["пишущая рука, лак для ногтей и селфи: маникюр и ногтевой сервис, каллиграфия, селфи", "ручки и бумага, помада, духи, телефоны и камеры"],
+  },
+  "body-parts": {
+    en: ["muscles, prosthetics, limbs, ear, hearing aid, nose, brain, organs, tooth, bone, eyes, mouth: fitness, hearing, dental care, brain teasers, anatomy", "medicine and pills, faces, sports equipment"],
+    ru: ["бицепс, протезы, конечности, ухо, слуховой аппарат, нос, мозг, органы, зуб, кость, глаза, рот: фитнес, слух, уход за зубами, головоломки, анатомия", "лекарства и таблетки, лица, спортивный инвентарь"],
   },
   person: {
-    en: ["baby and newborn care and baby supplies", "adult clothing, toys for older children"],
-    ru: [
-      "уход за младенцами и новорождёнными и детские принадлежности",
-      "одежда для взрослых, игрушки для детей постарше",
-    ],
+    en: ["babies, children, adults, older people and beards: newborn and baby supplies, gifts themed on kids or grandparents, beard care", "toys, adult clothing, professions, families"],
+    ru: ["младенцы, дети, взрослые, пожилые люди и бороды: принадлежности для новорождённых и малышей, подарки на тему детей или бабушек и дедушек, уход за бородой", "игрушки, взрослая одежда, профессии, семьи"],
+  },
+  "person-gesture": {
+    en: ["people gesturing, bowing, facepalming and shrugging: apologies, help and concierge services, sign language courses", "hand gestures alone, faces, professions"],
+    ru: ["люди с жестами, поклон, рука-лицо, пожимание плечами: извинения, помощь и консьерж-сервис, курсы жестового языка", "жесты рук отдельно, лица, профессии"],
   },
   "person-role": {
-    en: ["maternity and pregnancy care", "ordinary adult clothing and medical equipment"],
-    ru: ["подарки и уход для беременных", "обычная одежда и медицинское оборудование"],
+    en: ["professions and roles, royalty, bride and groom, pregnancy and baby feeding: graduation, professional holidays, weddings, maternity care", "tools, books, food, instruments and equipment with their own emoji, ordinary clothing"],
+    ru: ["профессии и роли, королевские особы, жених и невеста, беременность и кормление малыша: выпускной, профессиональные праздники, свадьбы, уход для беременных", "инструменты, книги, еда, музыкальные инструменты и оборудование со своим эмодзи, обычная одежда"],
+  },
+  "person-fantasy": {
+    en: ["Santa Claus, angels, superheroes and fairy-tale people: presents from Santa, costumes and cosplay, fairy-tale and superhero themes", "Christmas trees and decorations, toys with their own emoji, professions"],
+    ru: ["Санта-Клаус, ангелы, супергерои и сказочные персонажи: подарки от Деда Мороза, костюмы и косплей, сказочные и супергеройские темы", "ёлки и новогодние украшения, игрушки со своим эмодзи, профессии"],
+  },
+  "person-activity": {
+    en: [
+      "massage, haircut, walking, running, dancing, wheelchairs, steam room, climbing: massage, spa, sauna and hair salon services, dance classes, races, climbing gym, mobility aids",
+      "cosmetics and hygiene products, furniture, hands, sports with their own equipment emoji",
+    ],
+    ru: [
+      "массаж, стрижка, ходьба, бег, танцы, инвалидные коляски, парная, скалолазание: услуги массажа, спа, сауны и парикмахерской, уроки танцев, забеги, скалодром, средства передвижения",
+      "косметика и средства гигиены, мебель, руки, спорт со своим эмодзи-инвентарём",
+    ],
   },
   "person-sport": {
     en: [
@@ -192,52 +360,17 @@ export const SUBGROUP_NOTES: Record<string, SubgroupNote> = {
       "мячи, ракетки и инвентарь с собственным точным эмодзи, спортивные награды",
     ],
   },
-  "person-activity": {
-    en: [
-      "body-care services and equipment for massage, hair care and sauna",
-      "cosmetics and hygiene products, furniture, hands",
-    ],
-    ru: ["услуги и оборудование для массажа, ухода за волосами и сауны", "косметика и средства гигиены, мебель, руки"],
-  },
   "person-resting": {
     en: ["bathing, yoga, rest and sleep-related gifts", "bathroom furniture and plumbing, soap and cosmetics"],
     ru: ["купание, йога, отдых и подарки для сна", "мебель и сантехника ванной, мыло и косметика"],
   },
-  heart: {
-    en: ["romantic hearts and love letters", "faces, kisses, feelings in general"],
-    ru: ["романтические сердечки и любовные письма", "лица, поцелуи, эмоции вообще"],
+  family: {
+    en: ["couples: anniversaries, dates and experiences for two, a gift for a couple", "hearts, single people, families with children"],
+    ru: ["пары: годовщины, свидания и впечатления для двоих, подарок паре", "сердечки, один человек, семьи с детьми"],
   },
-  emotion: {
-    en: ["the kiss mark", "hearts, faces, hand gestures"],
-    ru: ["след поцелуя", "сердечки, лица, жесты руками"],
-  },
-  "hand-fingers-open": {
-    en: ["the waving hand", "other gestures, applause, people"],
-    ru: ["машущая рука", "другие жесты, аплодисменты, люди"],
-  },
-  "hand-fingers-partial": {
-    en: ["the OK hand gesture", "other gestures, thumbs up, pointing"],
-    ru: ["жест «окей»", "другие жесты, большой палец, указывающие руки"],
-  },
-  "hand-single-finger": {
-    en: ["pointing hands (up, down, left, right)", "thumbs, fists, open hands"],
-    ru: ["указывающие руки (вверх, вниз, влево, вправо)", "большие пальцы, кулаки, открытые ладони"],
-  },
-  "hand-fingers-closed": {
-    en: ["thumbs up, thumbs down, the fist", "open hands, pointing, applause"],
-    ru: ["большой палец вверх и вниз, кулак", "открытые ладони, указывающие руки, аплодисменты"],
-  },
-  hands: {
-    en: ["clapping hands and open hands", "single-hand gestures, handshakes with people"],
-    ru: ["хлопающие руки и раскрытые ладони", "жесты одной рукой, люди"],
-  },
-  "hand-prop": {
-    en: ["nail polish and manicure", "lipstick, perfume, lotions, hair care"],
-    ru: ["лак для ногтей и маникюр", "помада, духи, кремы, уход за волосами"],
-  },
-  "body-parts": {
-    en: ["eyes, ears, nose, mouth, tongue, foot", "teeth and medicine, people, faces"],
-    ru: ["глаза, уши, нос, рот, язык, ступня", "зубы и медицина, люди, лица"],
+  "person-symbol": {
+    en: ["speaking head, silhouettes, people hugging, families with children, footprints, fingerprint: family gifts and photo sessions, hugs, public speaking, a family tree", "couples, a single child, hands"],
+    ru: ["говорящая голова, силуэты, объятия, семьи с детьми, следы, отпечаток пальца: семейные подарки и фотосессии, объятия, публичные выступления, генеалогическое древо", "пары, один ребёнок, руки"],
   },
   "animal-mammal": {
     en: ["pets, farm and wild mammals", "birds, fish, insects, reptiles, toys shaped as animals, pet food"],
@@ -579,17 +712,108 @@ export const SUBGROUP_NOTES: Record<string, SubgroupNote> = {
       "инструменты, предметы быта, украшения, религиозные здания",
     ],
   },
+  "transport-sign": {
+    en: ["public signs such as ATM, restrooms, passport control, customs and baggage: travel paperwork, airport services, accessibility", "vehicles, buildings, warning signs, money"],
+    ru: ["общественные знаки вроде банкомата, туалета, паспортного контроля, таможни и багажа: документы для поездки, услуги аэропорта, доступная среда", "транспорт, здания, предупреждающие знаки, деньги"],
+    maxExamples: 6,
+  },
+  warning: {
+    en: ["warning and prohibition signs: adult-only (18+) gifts, quitting smoking, a digital detox, safety", "medical items, weapons, transport signs"],
+    ru: ["предупреждающие и запрещающие знаки: подарки 18+, отказ от курения, цифровой детокс, безопасность", "медицинские предметы, оружие, транспортные знаки"],
+    maxExamples: 8,
+  },
+  arrow: {
+    en: ["arrows and arrow buttons such as back, soon and top: directions, coming soon, top choice", "compasses and maps, bow and arrow, play buttons"],
+    ru: ["стрелки и кнопки со стрелками вроде «назад», «скоро» и «вверх»: направление, «скоро», лучший выбор", "компасы и карты, лук и стрелы, кнопки воспроизведения"],
+    maxExamples: 6,
+  },
+  religion: {
+    en: ["religious symbols: religious holidays and gifts, meditation and peace themes", "places of worship as buildings, prayer beads, amulets, the Christmas tree"],
+    ru: ["религиозные символы: религиозные праздники и подарки, медитация и мир как тема", "места богослужения как здания, чётки, амулеты, ёлка"],
+  },
+  zodiac: {
+    en: ["zodiac signs: astrology gifts, horoscopes, zodiac jewelry and posters, a birthday by star sign", "stars, planets and the night sky, telescopes"],
+    ru: ["знаки зодиака: астрологические подарки, гороскопы, украшения и постеры со знаком, день рождения по знаку", "звёзды, планеты и ночное небо, телескопы"],
+  },
+  "av-symbol": {
+    en: ["media and device buttons such as play, pause, record, cinema, Wi-Fi and signal: streaming subscriptions, Wi-Fi and mobile plans", "phones, TVs, cameras, film and computers as devices, music notes"],
+    ru: ["кнопки медиа и устройств вроде воспроизведения, паузы, записи, кинотеатра, Wi-Fi и сигнала: подписки на стриминг, Wi-Fi и мобильная связь", "телефоны, телевизоры, камеры, кино и компьютеры как устройства, ноты"],
+    maxExamples: 8,
+  },
+  gender: {
+    en: ["female, male and transgender signs: gender-themed gifts, Women's Day and Men's Day as a symbol", "flowers and specific holiday presents with their own emoji, people"],
+    ru: ["женский, мужской и трансгендерный знаки: подарки на гендерную тему, символ 8 Марта и Дня мужчин", "цветы и конкретные праздничные подарки со своим эмодзи, люди"],
+  },
+  math: {
+    en: ["math signs and infinity: math tutoring and games, forever as a theme, a plus-one", "the abacus, rulers and school supplies"],
+    ru: ["математические знаки и бесконечность: репетитор и игры по математике, «навсегда» как тема, плюс один", "счёты, линейки и школьные принадлежности"],
+  },
+  punctuation: {
+    en: ["exclamation and question marks: a mystery box, quiz and trivia games", "an unspecified surprise, speech bubbles, books and puzzles"],
+    ru: ["восклицательные и вопросительные знаки: коробка-загадка, квизы и викторины", "неопределённый сюрприз, облачка речи, книги и пазлы"],
+  },
+  currency: {
+    en: ["currency exchange and the dollar sign: currency exchange, a money sign as a theme", "cash, coins, cards and money bags"],
+    ru: ["обмен валюты и знак доллара: обмен валюты, знак денег как тема", "наличные, монеты, карты и мешки денег"],
+  },
+  "other-symbol": {
+    en: ["badges, check marks, crosses, recycling, sparkles, trademark and other signs: eco gifts, a new driver's badge, a to-do list, scouting, a brand", "medicine and first aid, celebration sparkles and stars, art supplies"],
+    ru: ["значки, галочки, крестики, переработка, искры, торговая марка и другие знаки: эко-подарки, знак «начинающий водитель», список дел, скаутинг, бренд", "лекарства и аптечка, праздничные искры и звёзды, товары для творчества"],
+    maxExamples: 10,
+  },
+  keycap: {
+    en: ["keycap digits 0 to 10, number sign and asterisk: a birthday or anniversary age, a number as a theme", "money amounts, calendars and dates, clocks"],
+    ru: ["клавиши с цифрами от 0 до 10, решёткой и звёздочкой: возраст на день рождения или годовщину, число как тема", "денежные суммы, календари и даты, часы"],
+  },
+  alphanum: {
+    en: ["letter and word buttons such as ABC, blood types, COOL, FREE, NEW, OK, SOS, VS and Japanese buttons: a free gift, something new or cool, blood donation, an SOS kit", "alphabet toys and books, ID cards, Japanese food and places"],
+    ru: ["кнопки с буквами и словами вроде ABC, групп крови, COOL, FREE, NEW, OK, SOS, VS и японских знаков: бесплатный подарок, что-то новое или крутое, донорство крови, набор SOS", "игрушки и книги с алфавитом, удостоверения, японская еда и места"],
+    maxExamples: 10,
+  },
+  geometric: {
+    en: ["colored circles, squares, diamonds and triangles: a favorite color, abstract shapes, color-themed gifts", "gem stones and jewelry, card suits, toys and building blocks"],
+    ru: ["цветные круги, квадраты, ромбы и треугольники: любимый цвет, абстрактные фигуры, подарки в одном цвете", "драгоценные камни и украшения, карточные масти, игрушки и конструкторы"],
+    maxExamples: 8,
+  },
+  flag: {
+    en: ["chequered, triangular, rainbow, pirate and other flags: racing and motorsport, golf, pride, pirate parties", "country flags, sports cars, boats"],
+    ru: ["клетчатый, треугольный, радужный, пиратский и другие флаги: гонки и автоспорт, гольф, прайд, пиратские вечеринки", "флаги стран, спорткары, лодки"],
+  },
+  "country-flag-a-l": {
+    en: ["flags of countries whose English name starts with A to L: a trip there, souvenirs, cuisine, a language course or a national team", "countries named M to Z, world maps and globes"],
+    ru: ["флаги стран с английским названием на A–L: поездка туда, сувениры, кухня, курс языка или сборная", "страны на M–Z, карты мира и глобусы"],
+    namesOnly: true,
+  },
+  "country-flag-m-z": {
+    en: ["flags of countries whose English name starts with M to Z: a trip there, souvenirs, cuisine, a language course or a national team", "countries named A to L, world maps and globes"],
+    ru: ["флаги стран с английским названием на M–Z: поездка туда, сувениры, кухня, курс языка или сборная", "страны на A–L, карты мира и глобусы"],
+    namesOnly: true,
+  },
+  "subdivision-flag": {
+    en: ["flags of England, Scotland and Wales: a trip there, their national teams, a whisky tour", "the United Kingdom flag, other countries"],
+    ru: ["флаги Англии, Шотландии и Уэльса: поездка туда, их сборные, виски-тур", "флаг Великобритании, другие страны"],
+    namesOnly: true,
+  },
 };
 
 const noteText = (parts: Triplet, labels: Triplet) =>
   `${labels[0]} ${parts[0]}; ${labels[1]} ${parts[1]}; ${labels[2]} ${parts[2]}`;
 
+/** At most `count` items, evenly spaced from first to last, in their original order. */
+export function spread<T>(items: T[], count: number): T[] {
+  if (items.length <= count) return items;
+  if (count <= 1) return items.slice(0, count);
+  return Array.from({ length: count }, (_, i) => items[Math.round((i * (items.length - 1)) / (count - 1))]);
+}
+
 /** One line, uniform: "Includes: …; excludes: …; examples: … | Включает: …; не включает: …; примеры: …". */
 export function describeSubgroup(subgroup: string, icons: CatalogIcon[]): string {
   const note = SUBGROUP_NOTES[subgroup];
   if (!note) throw new Error(`no description for subgroup "${subgroup}"; add it to SUBGROUP_NOTES`);
-  const en: Triplet = [note.en[0], note.en[1], icons.map((icon) => icon.en.tts).join(", ")];
-  const ru: Triplet = [note.ru[0], note.ru[1], icons.map((icon) => icon.ru.tts).join(", ")];
+  const shown = note.maxExamples === undefined ? icons : spread(icons, note.maxExamples);
+  const name = (tts: string) => (note.namesOnly && tts.includes(": ") ? tts.slice(tts.indexOf(": ") + 2) : tts);
+  const en: Triplet = [note.en[0], note.en[1], shown.map((icon) => name(icon.en.tts)).join(", ")];
+  const ru: Triplet = [note.ru[0], note.ru[1], shown.map((icon) => name(icon.ru.tts)).join(", ")];
   return `${noteText(en, ["Includes:", "excludes:", "examples:"])} | ${noteText(ru, ["Включает:", "не включает:", "примеры:"])}`;
 }
 
@@ -626,17 +850,19 @@ export async function buildCatalog(sources: Sources): Promise<Catalog> {
     if (!isEligible(entry)) continue;
     const key = iconKey(entry.codepoints);
     if (icons[key]) throw new Error(`duplicate icon key ${key}`);
+    const en = localized(sources.en, entry.emoji, "English");
+    const subgroup = catalogSubgroup(entry.subgroup, en);
     icons[key] = {
       emoji: entry.emoji,
       group: entry.group,
-      subgroup: entry.subgroup,
-      en: localized(sources.en, entry.emoji, "English"),
+      subgroup,
+      en,
       ru: localized(sources.ru, entry.emoji, "Russian"),
     };
-    const id = subgroupKey(entry.subgroup);
+    const id = subgroupKey(subgroup);
     (subgroups[id] ??= {
       group: entry.group,
-      subgroup: entry.subgroup,
+      subgroup,
       keys: [],
       description: "",
     }).keys.push(key);
@@ -662,11 +888,11 @@ export async function buildCatalog(sources: Sources): Promise<Catalog> {
 /** JSON with the variation selector escaped, so the invisible FE0F survives editors and reviews. */
 const literal = (value: unknown) => JSON.stringify(value).replace(/️/g, "\\uFE0F");
 
-const MODULE_TEMPLATE_HEAD = `// Generated by scripts/build-cldr-catalog.ts from eval/data/{emoji-test.txt,cldr-en.json,cldr-ru.json}. Do not edit
+const MODULE_TEMPLATE_HEAD = `// Generated by scripts/build-cldr-catalog.ts from eval/data/{emoji-test.txt,cldr-*.json}. Do not edit
 // by hand: run \`node --experimental-strip-types scripts/build-cldr-catalog.ts\` in icon-worker/ (add --check to verify).
 //
-// Gift-relevant single emoji (no flags, symbols, skin tones or ZWJ sequences; Smileys keep hearts, a kiss and a toy robot,
-// People & Body keeps hands, body/baby/maternity care and sporting/rest activities) with Unicode group/subgroup and CLDR English and Russian names.
+// Every emoji that can depict a gift or its theme (no Component group, skin-tone or hair-style variants, and no gendered
+// duplicates of a gender-neutral person) with Unicode group/subgroup and CLDR English and Russian names.
 // Stage 1 of the two-stage picker chooses a subgroup, stage 2 an emoji inside it; both options lists stay within
 // Jev's 255-option limit. \`CATALOG_VERSION\` is a hash of the content, so cached answers never outlive a change.
 
@@ -728,6 +954,14 @@ export async function generateModule(sources: Sources): Promise<string> {
   return renderModule(await buildCatalog(sources));
 }
 
+/** One language's CLDR annotations: the base file's entries over the derived file's (flags and keycaps). */
+export function mergeAnnotations(
+  base: { annotations: { annotations: Annotations } },
+  derived: { annotationsDerived: { annotations: Annotations } },
+): Annotations {
+  return { ...derived.annotationsDerived.annotations, ...base.annotations.annotations };
+}
+
 // ---------- command line ----------
 
 async function main() {
@@ -735,12 +969,11 @@ async function main() {
   // @ts-ignore -- icon-worker has no Node type definitions
   const { readFileSync, writeFileSync } = await import("node:fs");
   const data = (name: string) => new URL(`../eval/data/${name}`, import.meta.url);
-  const annotations = (name: string): Annotations =>
-    JSON.parse(readFileSync(data(name), "utf8")).annotations.annotations;
+  const json = (name: string) => JSON.parse(readFileSync(data(name), "utf8"));
   const output = await generateModule({
     emojiTest: readFileSync(data("emoji-test.txt"), "utf8"),
-    en: annotations("cldr-en.json"),
-    ru: annotations("cldr-ru.json"),
+    en: mergeAnnotations(json("cldr-en.json"), json("cldr-derived-en.json")),
+    ru: mergeAnnotations(json("cldr-ru.json"), json("cldr-derived-ru.json")),
   });
   const target = new URL("../src/cldr-catalog.ts", import.meta.url);
   // @ts-ignore -- no Node type definitions

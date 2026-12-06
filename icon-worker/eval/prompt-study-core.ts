@@ -128,24 +128,29 @@ interface JevBody {
   questions: Record<string, { type: string; instructions: string; criteria: Record<string, string> }>;
 }
 
-/** Applies a variant to a serialized Jev request; throws if the option keys or question set would change. */
+/**
+ * Applies a variant to a serialized Jev request (stage two's runner-up `icon2` question too); throws if the option
+ * keys or question set would change.
+ */
 export function rewriteBody(variant: Variant, bodyText: string): { text: string; stage: Stage } {
   const body = JSON.parse(bodyText) as JevBody;
-  const name = body.questions.group ? "group" : body.questions.icon ? "icon" : undefined;
-  if (!name) throw new Error("request has neither a group nor an icon question");
-  const stage: Stage = name === "group" ? 1 : 2;
-  const original = body.questions[name];
-  const rewritten = variant.rewrite(stage, { instructions: original.instructions, criteria: original.criteria });
-  const same =
-    Object.keys(rewritten.criteria).length === Object.keys(original.criteria).length &&
-    Object.keys(original.criteria).every((key, i) => Object.keys(rewritten.criteria)[i] === key);
-  if (!same) throw new Error(`variant ${variant.name} changed the choice keys of stage ${stage}`);
-  if (!rewritten.instructions.trim())
-    throw new Error(`variant ${variant.name} left stage ${stage} without instructions`);
-  if (Object.values(rewritten.criteria).some((text) => !text.trim())) {
-    throw new Error(`variant ${variant.name} left an empty criterion in stage ${stage}`);
+  const names = body.questions.group ? ["group"] : body.questions.icon ? ["icon", "icon2"] : [];
+  if (!names.length) throw new Error("request has neither a group nor an icon question");
+  const stage: Stage = names[0] === "group" ? 1 : 2;
+  for (const name of names.filter((question) => body.questions[question])) {
+    const original = body.questions[name];
+    const rewritten = variant.rewrite(stage, { instructions: original.instructions, criteria: original.criteria });
+    const same =
+      Object.keys(rewritten.criteria).length === Object.keys(original.criteria).length &&
+      Object.keys(original.criteria).every((key, i) => Object.keys(rewritten.criteria)[i] === key);
+    if (!same) throw new Error(`variant ${variant.name} changed the choice keys of stage ${stage}`);
+    if (!rewritten.instructions.trim())
+      throw new Error(`variant ${variant.name} left stage ${stage} without instructions`);
+    if (Object.values(rewritten.criteria).some((text) => !text.trim())) {
+      throw new Error(`variant ${variant.name} left an empty criterion in stage ${stage}`);
+    }
+    body.questions[name] = { ...original, instructions: rewritten.instructions, criteria: rewritten.criteria };
   }
-  body.questions[name] = { ...original, instructions: rewritten.instructions, criteria: rewritten.criteria };
   return { text: JSON.stringify(body), stage };
 }
 

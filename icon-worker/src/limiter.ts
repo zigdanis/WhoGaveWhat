@@ -10,7 +10,15 @@ export interface Limits {
 }
 
 export type Admission =
-  | { kind: "cached"; key: string | null; confidence: number; price: number | null; priceConfidence: number | null }
+  | {
+      kind: "cached";
+      key: string | null;
+      confidence: number;
+      /** Ranked icon keys; empty for a row written before alternatives existed. */
+      alternatives: string[];
+      price: number | null;
+      priceConfidence: number | null;
+    }
   | { kind: "go"; reservationId: number }
   | { kind: "rate_limited"; retryAfterSeconds: number }
   | { kind: "budget_exhausted"; retryAfterSeconds: number };
@@ -36,6 +44,8 @@ export interface SettleInput {
     cacheKey: string;
     key: string | null;
     confidence: number;
+    /** Ranked icon keys, stored as JSON. */
+    alternatives: string[];
     /** The price bucket and its confidence; both null for requests without a currency. */
     price: number | null;
     priceConfidence: number | null;
@@ -69,7 +79,7 @@ export class IconLimiter extends DurableObject<unknown> {
       CREATE TABLE IF NOT EXISTS counters (scope TEXT NOT NULL, bucket TEXT NOT NULL, value INTEGER NOT NULL,
         PRIMARY KEY (scope, bucket));
       CREATE TABLE IF NOT EXISTS cache (hash TEXT PRIMARY KEY, icon TEXT, confidence REAL NOT NULL, created INTEGER NOT NULL,
-        price REAL, price_confidence REAL);
+        price REAL, price_confidence REAL, alternatives TEXT);
       CREATE INDEX IF NOT EXISTS cache_created ON cache (created);
       CREATE TABLE IF NOT EXISTS reservations (id INTEGER PRIMARY KEY AUTOINCREMENT, micros INTEGER NOT NULL,
         day TEXT NOT NULL, month TEXT NOT NULL, created INTEGER NOT NULL);
@@ -78,11 +88,18 @@ export class IconLimiter extends DurableObject<unknown> {
     this.addMissingCacheColumns();
   }
 
-  /** The cache table predates the price columns in production, and CREATE TABLE IF NOT EXISTS keeps it as it was. */
+  /**
+   * The cache table predates the price and alternatives columns in production, and CREATE TABLE IF NOT EXISTS keeps
+   * it as it was.
+   */
   private addMissingCacheColumns(): void {
     const existing = new Set(this.sql.exec<{ name: string }>("PRAGMA table_info(cache)").toArray().map((column) => column.name));
-    for (const column of ["price", "price_confidence"]) {
-      if (!existing.has(column)) this.sql.exec(`ALTER TABLE cache ADD COLUMN ${column} REAL`);
+    for (const [column, type] of [
+      ["price", "REAL"],
+      ["price_confidence", "REAL"],
+      ["alternatives", "TEXT"],
+    ]) {
+      if (!existing.has(column)) this.sql.exec(`ALTER TABLE cache ADD COLUMN ${column} ${type}`);
     }
   }
 
@@ -104,16 +121,21 @@ export class IconLimiter extends DurableObject<unknown> {
     const minute = minuteBucket(now);
 
     const cached = this.sql
-      .exec<{ icon: string | null; confidence: number; created: number; price: number | null; price_confidence: number | null }>(
-        "SELECT icon, confidence, created, price, price_confidence FROM cache WHERE hash = ?",
-        input.cacheKey,
-      )
+      .exec<{
+        icon: string | null;
+        confidence: number;
+        created: number;
+        price: number | null;
+        price_confidence: number | null;
+        alternatives: string | null;
+      }>("SELECT icon, confidence, created, price, price_confidence, alternatives FROM cache WHERE hash = ?", input.cacheKey)
       .toArray()[0];
     if (cached && now - cached.created < CACHE_TTL_MS) {
       return {
         kind: "cached",
         key: cached.icon,
         confidence: cached.confidence,
+        alternatives: parseAlternatives(cached.alternatives),
         price: cached.price,
         priceConfidence: cached.price_confidence,
       };
@@ -170,13 +192,15 @@ export class IconLimiter extends DurableObject<unknown> {
       // A shorter-lived row is stored as if written earlier, so the same 30-day expiry and pruning drop it sooner.
       const ttl = Math.min(input.answer.ttlMs ?? CACHE_TTL_MS, CACHE_TTL_MS);
       this.sql.exec(
-        "INSERT OR REPLACE INTO cache (hash, icon, confidence, created, price, price_confidence) VALUES (?, ?, ?, ?, ?, ?)",
+        `INSERT OR REPLACE INTO cache (hash, icon, confidence, created, price, price_confidence, alternatives)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
         input.answer.cacheKey,
         input.answer.key,
         input.answer.confidence,
         input.now - (CACHE_TTL_MS - ttl),
         input.answer.price,
         input.answer.priceConfidence,
+        JSON.stringify(input.answer.alternatives),
       );
     }
     this.prune(input.now);
@@ -260,6 +284,17 @@ export class IconLimiter extends DurableObject<unknown> {
       "DELETE FROM cache WHERE hash IN (SELECT hash FROM cache ORDER BY created DESC LIMIT -1 OFFSET ?)",
       MAX_CACHE_ROWS,
     );
+  }
+}
+
+/** The stored JSON list of icon keys; empty when missing (older rows) or unreadable. */
+function parseAlternatives(stored: string | null): string[] {
+  if (stored === null) return [];
+  try {
+    const value: unknown = JSON.parse(stored);
+    return Array.isArray(value) ? value.filter((key): key is string => typeof key === "string") : [];
+  } catch {
+    return [];
   }
 }
 

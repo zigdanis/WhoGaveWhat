@@ -1,5 +1,5 @@
 import { CATALOG_VERSION, GENERIC_KEY, ICONS } from "./cldr-catalog";
-import { chooseIcon, JevError, PICKER_VERSION, type JevOptions } from "./jev";
+import { chooseIcon, JevError, MAX_ALTERNATIVES, PICKER_VERSION, type JevOptions } from "./jev";
 import { CURRENCIES, PRICE_VERSION, priceFor, type Currency } from "./prices";
 import type { IconLimiter, Limits } from "./limiter";
 
@@ -84,6 +84,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       return answerResponse({
         key: admission.key,
         confidence: admission.confidence,
+        alternatives: admission.alternatives,
         name,
         currency,
         bucket: admission.price,
@@ -119,6 +120,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
         cacheKey,
         key,
         confidence: answer.confidence,
+        alternatives: answer.alternatives,
         price: currency === null ? null : (answer.price?.bucket ?? null),
         priceConfidence: currency === null ? null : (answer.price?.confidence ?? 0),
         ...(currency !== null && !answer.price && { ttlMs: MISSING_PRICE_TTL_MS }),
@@ -138,6 +140,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     return answerResponse({
       key,
       confidence: answer.confidence,
+      alternatives: answer.alternatives,
       name,
       currency,
       bucket: answer.price?.bucket ?? null,
@@ -236,6 +239,8 @@ async function readAtMost(request: Request, limit: number): Promise<Uint8Array |
 interface Answer {
   key: string | null;
   confidence: number;
+  /** Ranked icon keys from Jev; the shown emoji is put first in the response. */
+  alternatives: string[];
   name: string;
   currency: Currency | null;
   /** Jev's price bucket, null when it gave none. */
@@ -250,7 +255,11 @@ function answerResponse(answer: Answer): Response {
   const { key, confidence, minConfidence } = answer;
   const emoji = key !== null && confidence >= minConfidence ? (ICONS[key]?.emoji ?? null) : null;
   const icon = { emoji, confidence: round(confidence) };
-  if (answer.currency === null) return json(icon);
+  // Older apps ignore the new field. The shown emoji leads; without one, the candidates still let the user cycle.
+  const alternatives = [
+    ...new Set([...(emoji === null ? [] : [emoji]), ...answer.alternatives.flatMap((k) => ICONS[k]?.emoji ?? [])]),
+  ].slice(0, MAX_ALTERNATIVES);
+  if (answer.currency === null) return json({ ...icon, alternatives });
   const price = priceFor(
     { key, confidence, minConfidence },
     answer.name,
@@ -258,7 +267,7 @@ function answerResponse(answer: Answer): Response {
     answer.priceConfidence,
     answer.minPriceConfidence,
   );
-  return json({ ...icon, price, priceConfidence: round(answer.priceConfidence) });
+  return json({ ...icon, price, priceConfidence: round(answer.priceConfidence), alternatives });
 }
 
 function round(confidence: number): number {

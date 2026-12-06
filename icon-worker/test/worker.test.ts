@@ -4,7 +4,7 @@ import { IconLimiter } from "../src/limiter";
 import { handle, type Env } from "../src/index";
 import { ICONS, SUBGROUPS, GENERIC_KEY } from "../src/cldr-catalog";
 import { emojiCriteria, groupCriteria } from "../src/catalog";
-import { JEV_URL, parseAnswer, chooseIcon } from "../src/jev";
+import { JEV_URL, parseAnswer, parseProbabilities, chooseIcon } from "../src/jev";
 import { PRICE_BUCKETS, explicitAmount, medianBucket, priceCriteria } from "../src/prices";
 
 const INSTALL = "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b";
@@ -35,6 +35,10 @@ function reply(question: "group" | "icon", choice: string, confidence = 0.9, tok
     }),
   );
 }
+/** A reply with several answers, e.g. `{ group: { choice, confidence, probabilities } }`. */
+function replyWith(answers: Record<string, unknown>, tokens = 1000) {
+  return new Response(JSON.stringify({ model: "jev-1.14.0", answers, usage: { input_tokens: tokens } }));
+}
 function fakeJev(...replies: Array<Response | Error>) {
   const calls: Array<{ url: string; init: RequestInit }> = [];
   const fetcher = (async (url: string, init: RequestInit) => {
@@ -62,7 +66,13 @@ describe("two-stage gift endpoint", () => {
       reply("icon", guitar(), 0.9, 2500),
     );
     const result = await handle(request({ name: "  электро\nгитара ", currency: "RUB" }), testEnv(), deps(jev.fetcher));
-    expect(await body(result)).toEqual({ emoji: "🎸", confidence: 0.82, price: 5000, priceConfidence: 0.6 });
+    expect(await body(result)).toEqual({
+      emoji: "🎸",
+      confidence: 0.82,
+      price: 5000,
+      priceConfidence: 0.6,
+      alternatives: ["🎸"],
+    });
     expect(jev.calls).toHaveLength(2);
     for (const call of jev.calls) {
       expect(call.url).toBe(JEV_URL);
@@ -85,10 +95,11 @@ describe("two-stage gift endpoint", () => {
   it("preserves the icon-only API and caches the combined answer", async () => {
     const jev = success(0.82);
     const fresh = await handle(request({ name: "Гитара" }), testEnv(), deps(jev.fetcher));
-    expect(await fresh.text()).toBe('{"emoji":"🎸","confidence":0.82}');
+    expect(await fresh.text()).toBe('{"emoji":"🎸","confidence":0.82,"alternatives":["🎸"]}');
     expect(await body(await handle(request({ name: "гитара" }), testEnv(), deps(jev.fetcher)))).toEqual({
       emoji: "🎸",
       confidence: 0.82,
+      alternatives: ["🎸"],
     });
     expect(jev.calls).toHaveLength(2);
   });
@@ -98,6 +109,7 @@ describe("two-stage gift endpoint", () => {
     expect(await body(await handle(request({ name: "что-то" }), testEnv(), deps(none.fetcher)))).toEqual({
       emoji: null,
       confidence: 0.9,
+      alternatives: [],
     });
     expect(none.calls).toHaveLength(1);
     for (const [name, first, second] of [
@@ -113,7 +125,7 @@ describe("two-stage gift endpoint", () => {
     const jev = fakeJev(reply("group", GENERIC_KEY, 0.9, 1000, { choice: "usd_100", confidence: 0.7 }));
     expect(
       await body(await handle(request({ name: "подарок", currency: "USD" }), testEnv(), deps(jev.fetcher))),
-    ).toEqual({ emoji: null, confidence: 0.9, price: 100, priceConfidence: 0.7 });
+    ).toEqual({ emoji: null, confidence: 0.9, price: 100, priceConfidence: 0.7, alternatives: [] });
     const missing = fakeJev(reply("group", GENERIC_KEY));
     await handle(request({ name: "подарок", currency: "RUB" }), testEnv(), deps(missing.fetcher));
     await handle(request({ name: "подарок", currency: "RUB" }), testEnv(), deps(missing.fetcher, NOW + 3600001));
@@ -202,6 +214,135 @@ describe("two-stage gift endpoint", () => {
     const malformed = fakeJev(reply("group", "__proto__", 0.9, 1000));
     expect((await handle(request({ name: "гитара" }), testEnv(), deps(malformed.fetcher))).status).toBe(503);
     expect((await usage()).dayMicros).toBe(42);
+  });
+});
+
+describe("ranked alternatives", () => {
+  const key = (emoji: string) => iconKey(emoji);
+  const instrumentGroup = groupFor(key("🎸"));
+  const musicGroup = groupFor(key("🎤"));
+  const firstStage = (probabilities: unknown, choice = instrumentGroup, confidence = 0.7) =>
+    replyWith({ group: { choice, confidence, probabilities } });
+
+  it("asks the runner-up subgroup in the same second request and ranks by p(subgroup) × p(emoji)", async () => {
+    expect([instrumentGroup, musicGroup]).toEqual(["musical_instrument", "music"]);
+    const jev = fakeJev(
+      firstStage({ [instrumentGroup]: 0.7, [musicGroup]: 0.2, [GENERIC_KEY]: 0.1 }),
+      replyWith(
+        {
+          icon: {
+            choice: key("🎸"),
+            confidence: 0.6,
+            probabilities: { [key("🎸")]: 0.6, [key("🎻")]: 0.3, [key("🎹")]: 0.1 },
+          },
+          icon2: {
+            choice: key("🎤"),
+            confidence: 0.5,
+            probabilities: { [key("🎤")]: 0.5, [key("🎧")]: 0.4, [GENERIC_KEY]: 0.1 },
+          },
+        },
+        2500,
+      ),
+    );
+    const fresh = await handle(request({ name: "гитара" }), testEnv(), deps(jev.fetcher));
+    const text = await fresh.text();
+    // 🎸 .42, 🎻 .21, 🎤 .10, 🎧 .08, 🎹 .07; none is never an alternative.
+    expect(JSON.parse(text)).toEqual({ emoji: "🎸", confidence: 0.6, alternatives: ["🎸", "🎻", "🎤", "🎧", "🎹"] });
+    expect(jev.calls).toHaveLength(2);
+    const second = JSON.parse(jev.calls[1].init.body as string);
+    expect(Object.keys(second.questions)).toEqual(["icon", "icon2"]);
+    expect(second.questions.icon.criteria).toEqual(emojiCriteria(instrumentGroup));
+    expect(second.questions.icon2.criteria).toEqual(emojiCriteria(musicGroup));
+    expect(second.questions.icon2.instructions).toBe(second.questions.icon.instructions);
+    // The cached answer is the same response, byte for byte.
+    expect(await (await handle(request({ name: "Гитара" }), testEnv(), deps(jev.fetcher))).text()).toBe(text);
+    expect(jev.calls).toHaveLength(2);
+  });
+
+  it("asks only the selected subgroup when no other has 5% or more, never none", async () => {
+    const jev = fakeJev(
+      firstStage({ [instrumentGroup]: 0.86, [musicGroup]: 0.04, [GENERIC_KEY]: 0.1 }),
+      replyWith({ icon: { choice: key("🎸"), confidence: 0.9, probabilities: { [key("🎸")]: 0.9, [key("🎻")]: 0.1 } } }),
+    );
+    expect(await body(await handle(request({ name: "гитара" }), testEnv(), deps(jev.fetcher)))).toEqual({
+      emoji: "🎸",
+      confidence: 0.7,
+      alternatives: ["🎸", "🎻"],
+    });
+    expect(Object.keys(JSON.parse(jev.calls[1].init.body as string).questions)).toEqual(["icon"]);
+  });
+
+  it("puts the shown emoji first, caps the list at five and drops candidates under 2%", async () => {
+    const instruments = ["🎷", "🪗", "🎸", "🎹", "🎺", "🎻", "🪕"].map(key);
+    const probabilities = Object.fromEntries(instruments.map((k, i) => [k, [0.3, 0.2, 0.15, 0.12, 0.1, 0.1, 0.03][i]]));
+    const jev = fakeJev(
+      firstStage({ [instrumentGroup]: 0.5, [musicGroup]: 0.5 }),
+      replyWith({
+        icon: { choice: key("🎻"), confidence: 0.8, probabilities },
+        icon2: { choice: key("🎤"), confidence: 0.9, probabilities: { [key("🎤")]: 0.03 } },
+      }),
+    );
+    expect(await body(await handle(request({ name: "скрипка" }), testEnv(), deps(jev.fetcher)))).toEqual({
+      emoji: "🎻",
+      confidence: 0.7,
+      alternatives: ["🎻", "🎷", "🪗", "🎸", "🎹"],
+    });
+  });
+
+  it("lists candidates without a shown emoji when confidence is low or stage two says none", async () => {
+    const low = fakeJev(
+      firstStage({ [instrumentGroup]: 0.9 }, instrumentGroup, 0.2),
+      replyWith({ icon: { choice: key("🎸"), confidence: 0.9, probabilities: { [key("🎸")]: 0.7, [key("🎻")]: 0.3 } } }),
+    );
+    expect(await body(await handle(request({ name: "гитара" }), testEnv(), deps(low.fetcher)))).toEqual({
+      emoji: null,
+      confidence: 0.2,
+      alternatives: ["🎸", "🎻"],
+    });
+    const none = fakeJev(
+      firstStage({ [instrumentGroup]: 0.9 }),
+      replyWith({
+        icon: { choice: GENERIC_KEY, confidence: 0.6, probabilities: { [GENERIC_KEY]: 0.6, [key("🎹")]: 0.4 } },
+      }),
+    );
+    expect(await body(await handle(request({ name: "что-то музыкальное" }), testEnv(), deps(none.fetcher)))).toEqual({
+      emoji: null,
+      confidence: 0.6,
+      alternatives: ["🎹"],
+    });
+  });
+
+  it("falls back to the primary choice when probabilities are missing or malformed, and ignores a bad icon2", async () => {
+    for (const probabilities of [undefined, "0.7", [0.7], { [instrumentGroup]: "0.7" }, { [instrumentGroup]: 2 }]) {
+      const jev = fakeJev(firstStage(probabilities), reply("icon", key("🎸"), 0.9, 2500));
+      const result = await body(await handle(request({ name: `гитара ${String(probabilities)}` }), testEnv(), deps(jev.fetcher)));
+      expect(result).toEqual({ emoji: "🎸", confidence: 0.7, alternatives: ["🎸"] });
+      expect(Object.keys(JSON.parse(jev.calls[1].init.body as string).questions)).toEqual(["icon"]);
+      await reset();
+    }
+    const jev = fakeJev(
+      firstStage({ [instrumentGroup]: 0.6, [musicGroup]: 0.4 }),
+      replyWith({
+        icon: { choice: key("🎸"), confidence: 0.9, probabilities: { [key("🎸")]: "high" } },
+        icon2: { choice: key("🎸"), confidence: 0.9 },
+      }),
+    );
+    expect(await body(await handle(request({ name: "гитара" }), testEnv(), deps(jev.fetcher)))).toEqual({
+      emoji: "🎸",
+      confidence: 0.7,
+      alternatives: ["🎸"],
+    });
+  });
+
+  it("validates a distribution against the options asked", () => {
+    const options = { a: "", b: "", none: "" };
+    expect(parseProbabilities({ a: 0.6, b: 0.3, none: 0.1 }, options)).toEqual({ a: 0.6, b: 0.3, none: 0.1 });
+    expect(parseProbabilities({ a: 0.6, other: 0.4, toString: 1 }, options)).toEqual({ a: 0.6 });
+    expect(parseProbabilities({ a: 0.52, b: 0.53 }, options)).toEqual({ a: 0.52, b: 0.53 });
+    for (const bad of [undefined, null, "a", [0.5], {}, { other: 1 }, { a: -0.1 }, { a: "0.5" }, { a: 0.9, b: 0.9 }]) {
+      expect(parseProbabilities(bad, options)).toBeNull();
+    }
+    expect(parseProbabilities(Object.create({ a: 1 }), options)).toBeNull();
   });
 });
 
@@ -296,7 +437,7 @@ describe("limiter", () => {
     }));
   }
 
-  it("adds the price columns to a cache table created before them", async () => {
+  it("adds the price and alternatives columns to a cache table created before them", async () => {
     const stub = limiter();
     // The production table, as it was before prices.
     const columns = await runInDurableObject(stub, async (_instance, state) => {
@@ -326,28 +467,68 @@ describe("limiter", () => {
         cached: await instance.admit({ cacheKey: "old", ...client, now: NOW, limits, reservationMicros: 10 }),
       };
     });
-    expect(migrated.names).toEqual(["hash", "icon", "confidence", "created", "price", "price_confidence"]);
+    expect(migrated.names).toEqual([
+      "hash",
+      "icon",
+      "confidence",
+      "created",
+      "price",
+      "price_confidence",
+      "alternatives",
+    ]);
     expect(migrated.cached).toEqual({
       kind: "cached",
       key: "rose",
       confidence: 0.8,
+      alternatives: [],
       price: null,
       priceConfidence: null,
     });
   });
 
-  it("returns the cached price and its confidence", async () => {
+  it("returns the cached alternatives, price and its confidence", async () => {
     const stub = limiter();
     const admitted = await stub.admit({ cacheKey: "k1", ...client, now: NOW, limits, reservationMicros: 10 });
     if (admitted.kind !== "go") throw new Error("not admitted");
     await stub.settle({
       reservationId: admitted.reservationId,
       costMicros: 5,
-      answer: { cacheKey: "k1", key: "guitar", confidence: 0.9, price: 5_000, priceConfidence: 0.4 },
+      answer: {
+        cacheKey: "k1",
+        key: "guitar",
+        confidence: 0.9,
+        alternatives: ["guitar", "violin"],
+        price: 5_000,
+        priceConfidence: 0.4,
+      },
       now: NOW,
     });
     const again = await stub.admit({ cacheKey: "k1", ...client, now: NOW, limits, reservationMicros: 10 });
-    expect(again).toEqual({ kind: "cached", key: "guitar", confidence: 0.9, price: 5_000, priceConfidence: 0.4 });
+    expect(again).toEqual({
+      kind: "cached",
+      key: "guitar",
+      confidence: 0.9,
+      alternatives: ["guitar", "violin"],
+      price: 5_000,
+      priceConfidence: 0.4,
+    });
+  });
+
+  it("reads unreadable stored alternatives as none", async () => {
+    const stub = limiter();
+    await runInDurableObject(stub, async (_instance, state) => {
+      const insert = "INSERT INTO cache (hash, icon, confidence, created, alternatives) VALUES (?, 'rose', 0.8, ?, ?)";
+      state.storage.sql.exec(insert, "broken", NOW, "not json");
+      state.storage.sql.exec(insert, "mixed", NOW, '["rose", 7, null]');
+    });
+    expect(await stub.admit({ cacheKey: "broken", ...client, now: NOW, limits, reservationMicros: 10 })).toMatchObject({
+      kind: "cached",
+      alternatives: [],
+    });
+    expect(await stub.admit({ cacheKey: "mixed", ...client, now: NOW, limits, reservationMicros: 10 })).toMatchObject({
+      kind: "cached",
+      alternatives: ["rose"],
+    });
   });
 
   it("keeps newer rate counters when an older request settles late", async () => {
@@ -414,7 +595,7 @@ describe("limiter", () => {
     await stub.settle({
       reservationId: admitted.reservationId,
       costMicros: 5,
-      answer: { cacheKey: "k1", key: "rose", confidence: 0.9, price: null, priceConfidence: null },
+      answer: { cacheKey: "k1", key: "rose", confidence: 0.9, alternatives: [], price: null, priceConfidence: null },
       now: Date.now() - 31 * 86_400_000,
     });
     await stub.admit({
@@ -570,7 +751,7 @@ describe("endpoint guards and accounting", () => {
           deps(jev.fetcher),
         ),
       ),
-    ).toEqual({ emoji: null, confidence: 0.7, price: null, priceConfidence: 0.4 });
+    ).toEqual({ emoji: null, confidence: 0.7, price: null, priceConfidence: 0.4, alternatives: ["🎸"] });
     expect(jev.calls).toHaveLength(2);
   });
 });

@@ -2,8 +2,15 @@ import { GENERIC_KEY } from "./cldr-catalog.ts";
 import { groupCriteria, emojiCriteria } from "./catalog.ts";
 import { bucketFromKey, medianBucket, priceCriteria, priceInstructions, type Currency } from "./prices.ts";
 
-/** Bump when routing, instructions, criteria formatting or confidence semantics change. */
-export const PICKER_VERSION = "jev-two-stage-v2";
+/** Bump when routing, instructions, criteria formatting, confidence semantics or the alternatives change. */
+export const PICKER_VERSION = "jev-two-stage-v3";
+
+/** How many ranked icons an answer lists at most. */
+export const MAX_ALTERNATIVES = 5;
+/** Stage two also asks the runner-up subgroup when stage one gives it at least this probability. */
+export const SECOND_GROUP_MIN_PROBABILITY = 0.05;
+/** An alternative needs at least this probability: p(subgroup) × p(emoji | subgroup). */
+export const MIN_ALTERNATIVE_PROBABILITY = 0.02;
 
 export const JEV_URL = "https://api.typesafe.ai/v1/systemone";
 
@@ -22,6 +29,13 @@ export interface JevAnswer {
   confidence: number;
   inputTokens: number;
   model: string;
+  /**
+   * Icon keys (never `none`) ranked by p(subgroup) × p(emoji | subgroup) over the top subgroup and, when stage one
+   * gives it enough probability, the runner-up, at most MAX_ALTERNATIVES of them at MIN_ALTERNATIVE_PROBABILITY or more.
+   * Without probabilities a stage's own choice and confidence stand in for its distribution. Empty after `none` at
+   * stage one.
+   */
+  alternatives: string[];
   /**
    * Only when a currency was asked for; null when the price answer is missing or invalid. `source` says
    * whether it came from the whole distribution or only from the top choice.
@@ -62,7 +76,18 @@ export interface JevOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-export function jevRequestBody(name: string, model: string, currency?: Currency, subgroup?: string) {
+/**
+ * Stage one (no `subgroup`): the subgroup question, plus the price question with a currency. Stage two: the emoji
+ * question for `subgroup` and, with `secondSubgroup`, a second one (`icon2`) for the runner-up subgroup; Jev answers
+ * questions in parallel, so the second one adds tokens but no round trip.
+ */
+export function jevRequestBody(
+  name: string,
+  model: string,
+  currency?: Currency,
+  subgroup?: string,
+  secondSubgroup?: string,
+) {
   return {
     state: name,
     model,
@@ -82,31 +107,45 @@ export function jevRequestBody(name: string, model: string, currency?: Currency,
           }
         : {
             icon: { type: "choice", instructions: INSTRUCTIONS, criteria: emojiCriteria(subgroup) },
+            ...(secondSubgroup !== undefined && {
+              icon2: { type: "choice", instructions: INSTRUCTIONS, criteria: emojiCriteria(secondSubgroup) },
+            }),
           },
   };
 }
 
-/** Two sequential choices; only the selected subgroup is sent in stage two. */
+/**
+ * Two sequential choices; stage two gets only the selected subgroup, plus the runner-up subgroup when stage one gives
+ * it enough probability. The primary answer is always the selected subgroup's top emoji.
+ */
 export async function chooseIcon(name: string, options: JevOptions): Promise<JevOutcome> {
   let inputTokens = 0;
   let unknownUsageAttempts = 0;
   const deadline = AbortSignal.timeout(options.totalTimeoutMs ?? 7_000);
-  const ask = async (subgroup?: string) => {
-    const outcome = await requestStage(name, options, deadline, subgroup);
+  const ask = async (subgroup?: string, secondSubgroup?: string) => {
+    const outcome = await requestStage(name, options, deadline, subgroup, secondSubgroup);
     inputTokens += outcome.answer.inputTokens;
     unknownUsageAttempts += outcome.unknownUsageAttempts;
     return outcome.answer;
   };
   try {
     const first = await ask();
-    if (first.key === GENERIC_KEY) return { answer: { ...first, inputTokens }, unknownUsageAttempts };
-    const second = await ask(first.key);
+    const { key, confidence, model, price } = first;
+    if (key === GENERIC_KEY) {
+      return {
+        answer: { key, confidence, model, inputTokens, alternatives: [], ...(options.currency && { price }) },
+        unknownUsageAttempts,
+      };
+    }
+    const second = await ask(key, runnerUp(first));
     return {
       answer: {
-        ...second,
+        key: second.key,
         confidence: Math.min(first.confidence, second.confidence),
+        model: second.model,
         inputTokens,
-        ...(options.currency && { price: first.price ?? null }),
+        alternatives: rankAlternatives(first, second),
+        ...(options.currency && { price: price ?? null }),
       },
       unknownUsageAttempts,
     };
@@ -124,11 +163,12 @@ async function requestStage(
   options: JevOptions,
   deadline: AbortSignal,
   subgroup?: string,
-): Promise<JevOutcome> {
+  secondSubgroup?: string,
+): Promise<{ answer: StageAnswer; unknownUsageAttempts: number }> {
   const fetcher = options.fetcher ?? fetch;
   const sleep = options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
   const body = JSON.stringify(
-    jevRequestBody(name, options.model, subgroup === undefined ? options.currency : undefined, subgroup),
+    jevRequestBody(name, options.model, subgroup === undefined ? options.currency : undefined, subgroup, secondSubgroup),
   );
   let lastError = new JevError("no attempt made");
   let unknownUsageAttempts = 0;
@@ -173,7 +213,7 @@ async function requestStage(
       // A malformed choice can still carry valid billable usage.
       inputTokens = parseUsage(json);
       return {
-        answer: parseAnswer(json, subgroup, subgroup === undefined ? options.currency : undefined),
+        answer: parseAnswer(json, subgroup, subgroup === undefined ? options.currency : undefined, secondSubgroup),
         unknownUsageAttempts,
       };
     } catch (error) {
@@ -220,29 +260,49 @@ function isRetryable(status: number): boolean {
   return status === 429 || status === 529 || status >= 500;
 }
 
+/** One question's validated choice, its confidence and, when usable, its probability per option. */
+export interface ChoiceAnswer {
+  key: string;
+  confidence: number;
+  probabilities: Record<string, number> | null;
+}
+
+/** One stage's reply: the main choice (`group` or `icon`), and in stage two the runner-up subgroup's `icon2`. */
+export interface StageAnswer extends ChoiceAnswer {
+  inputTokens: number;
+  model: string;
+  price?: JevAnswer["price"];
+  /** The runner-up subgroup's answer, or null when it was not asked or came back unusable. */
+  second?: (ChoiceAnswer & { subgroup: string }) | null;
+}
+
 /**
  * Validates Jev's reply instead of trusting it: the choice must be one of our keys. A bad
- * price answer only drops the price; the icon is still usable. The price is read from the whole
- * distribution (`medianBucket`) when Jev sends one.
+ * price answer only drops the price, and a bad `icon2` answer only drops the runner-up; the icon is still usable.
+ * The price is read from the whole distribution (`medianBucket`) when Jev sends one.
  */
-export function parseAnswer(json: unknown, subgroup?: string, currency?: Currency): JevAnswer {
+export function parseAnswer(
+  json: unknown,
+  subgroup?: string,
+  currency?: Currency,
+  secondSubgroup?: string,
+): StageAnswer {
   const root = json as {
     model?: unknown;
-    answers?: {
-      icon?: { choice?: unknown; confidence?: unknown };
-      group?: { choice?: unknown; confidence?: unknown };
-      price?: { choice?: unknown; confidence?: unknown; probabilities?: unknown };
-    };
+    answers?: Record<string, { choice?: unknown; confidence?: unknown; probabilities?: unknown } | undefined>;
     usage?: { input_tokens?: unknown };
   } | null;
-  const answer = subgroup === undefined ? root?.answers?.group : root?.answers?.icon;
-  const key = answer?.choice;
-  const confidence = answer?.confidence;
   const inputTokens = parseUsage(json);
-  const choices = subgroup === undefined ? groupCriteria() : emojiCriteria(subgroup);
-  if (typeof key !== "string" || !Object.hasOwn(choices, key)) throw new JevError("unknown choice");
-  if (typeof confidence !== "number" || !(confidence >= 0 && confidence <= 1)) throw new JevError("bad confidence");
-  const result = { key, confidence, inputTokens, model: typeof root?.model === "string" ? root.model : "unknown" };
+  const main = parseChoice(
+    subgroup === undefined ? root?.answers?.group : root?.answers?.icon,
+    subgroup === undefined ? groupCriteria() : emojiCriteria(subgroup),
+  );
+  if (main === null) throw new JevError("unknown choice");
+  const result: StageAnswer = { ...main, inputTokens, model: typeof root?.model === "string" ? root.model : "unknown" };
+  if (secondSubgroup !== undefined) {
+    const second = parseChoice(root?.answers?.icon2, emojiCriteria(secondSubgroup));
+    result.second = second && { ...second, subgroup: secondSubgroup };
+  }
   if (currency === undefined) return result;
   const price = root?.answers?.price;
   const median = medianBucket(currency, price?.probabilities);
@@ -254,4 +314,75 @@ export function parseAnswer(json: unknown, subgroup?: string, currency?: Currenc
     return { ...result, price: null };
   }
   return { ...result, price: { bucket, confidence: priceConfidence, source: "choice" } };
+}
+
+/** A choice among exactly `options`, with a confidence in 0…1; null when either is invalid. */
+function parseChoice(
+  answer: { choice?: unknown; confidence?: unknown; probabilities?: unknown } | undefined,
+  options: Record<string, string>,
+): ChoiceAnswer | null {
+  const key = answer?.choice;
+  const confidence = answer?.confidence;
+  if (typeof key !== "string" || !Object.hasOwn(options, key)) return null;
+  if (typeof confidence !== "number" || !(confidence >= 0 && confidence <= 1)) return null;
+  return { key, confidence, probabilities: parseProbabilities(answer?.probabilities, options) };
+}
+
+/**
+ * The probability per option asked, or null when the distribution is missing or malformed: not an object, a value
+ * for an option that is not a number in 0…1, no option at all, or a total well above 1 (Jev rounds each value).
+ * Keys that were not asked are ignored, and options Jev leaves out count as 0.
+ */
+export function parseProbabilities(raw: unknown, options: Record<string, string>): Record<string, number> | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const result: Record<string, number> = {};
+  let total = 0;
+  for (const key of Object.keys(options)) {
+    if (!Object.hasOwn(raw, key)) continue;
+    const value = (raw as Record<string, unknown>)[key];
+    if (typeof value !== "number" || !(value >= 0 && value <= 1)) return null;
+    result[key] = value;
+    total += value;
+  }
+  return Object.keys(result).length > 0 && total <= 1.1 ? result : null;
+}
+
+/** The most probable other subgroup, when stage one gives it at least SECOND_GROUP_MIN_PROBABILITY. */
+export function runnerUp(first: ChoiceAnswer): string | undefined {
+  let best: string | undefined;
+  let bestProbability = SECOND_GROUP_MIN_PROBABILITY;
+  for (const [key, probability] of Object.entries(first.probabilities ?? {})) {
+    if (key === first.key || key === GENERIC_KEY) continue;
+    if (probability >= bestProbability && (best === undefined || probability > bestProbability)) {
+      best = key;
+      bestProbability = probability;
+    }
+  }
+  return best;
+}
+
+/**
+ * Icon keys from both stage-two questions ranked by p(subgroup) × p(emoji | subgroup), without `none`. A missing
+ * distribution falls back to the question's own choice with its confidence (and the selected subgroup to stage one's
+ * confidence), so without any probabilities the list is just the primary choice.
+ */
+export function rankAlternatives(first: ChoiceAnswer, second: StageAnswer): string[] {
+  const groupProbability = (subgroup: string) =>
+    first.probabilities?.[subgroup] ?? (subgroup === first.key ? first.confidence : 0);
+  const scored: { key: string; score: number }[] = [];
+  const add = (answer: ChoiceAnswer, subgroup: string) => {
+    const weight = groupProbability(subgroup);
+    const distribution = answer.probabilities ?? { [answer.key]: answer.confidence };
+    for (const [key, probability] of Object.entries(distribution)) {
+      if (key !== GENERIC_KEY) scored.push({ key, score: weight * probability });
+    }
+  };
+  add(second, first.key);
+  if (second.second) add(second.second, second.second.subgroup);
+  // A stable sort keeps the selected subgroup's options, in their criteria order, ahead on ties.
+  return scored
+    .filter((candidate) => candidate.score >= MIN_ALTERNATIVE_PROBABILITY)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, MAX_ALTERNATIVES)
+    .map((candidate) => candidate.key);
 }
