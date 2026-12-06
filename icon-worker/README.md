@@ -13,10 +13,11 @@ the app holds no secret.
 
 - `200 {"emoji": "🎸", "confidence": 0.82, "alternatives": ["🎸", "🎻", "🎹", "🎤", "🎧"]}`. `emoji` is `null`
   when no specific icon fits or confidence is below `MIN_CONFIDENCE`; the app then keeps its own icon.
-  `alternatives` lists up to five distinct emoji, best first, that the app cycles through when the user taps the
-  icon: the shown `emoji` first when there is one, then Jev's other likely picks (see below). It can list candidates
-  while `emoji` is `null` (low confidence, or `none` in the second stage), and is empty after `none` in the first.
-  Older apps ignore it.
+  `alternatives` lists up to five distinct emoji in score order that the app cycles through when the user taps the
+  icon: the shown `emoji` and Jev's other likely picks (see below). The shown `emoji` is not necessarily first (a
+  runner-up can outscore it; the app moves it to the front itself), and the gift 🎁 is never listed. It can list
+  candidates while `emoji` is `null` (low confidence, or `none` in the second stage), and is empty after `none` in the
+  first. Older apps ignore it.
 - With `currency`, the answer also has `"price": 10000, "priceConfidence": 0.44`. `price` is a whole
   number in that currency, or `null` when Jev is not sure enough (`priceConfidence` below
   `MIN_PRICE_CONFIDENCE`) or gave no usable price. `priceConfidence` says how concentrated Jev's
@@ -83,10 +84,11 @@ the app holds no secret.
   **Alternatives.** Jev's choice answers carry `probabilities` per option. When stage one gives a second subgroup
   (never `none`) at least 5%, stage two asks that subgroup's emoji question too, as `icon2` in the same request: Jev
   answers questions in parallel, so it costs tokens but no round trip. Candidates from both questions are ranked by
-  p(subgroup) × p(emoji | subgroup); `none` and candidates under 2% are dropped and at most five are kept. The primary
-  `emoji` is still the selected subgroup's top choice, so the main pick works as before. `alternatives` stays in score
-  order, so a runner-up subgroup's icon can come before the shown `emoji`; a shown emoji the ranking dropped takes the
-  last place. The app starts cycling from the shown icon wherever it sits. A missing or malformed
+  p(subgroup) × p(emoji | subgroup); `none`, the wrapped gift 🎁 (the app ends every cycle with it) and candidates
+  under 2% are dropped before at most five are kept. The primary `emoji` is still the selected subgroup's top choice,
+  so the main pick works as before, 🎁 included. `alternatives` stays in score order, so a runner-up subgroup's icon
+  can come before the shown `emoji`; a shown emoji the ranking dropped takes the last place. The app cycles from the
+  shown icon through the others in score order, then 🎁. A missing or malformed
   distribution (not an object, a value outside 0…1, a total of 0 or above 1.1) falls back to that question's own choice and
   confidence, so without probabilities the list is just the primary; an unusable `icon2` answer only drops the
   runner-up. `none` at stage one skips stage two as before, so vague gifts get no alternatives.
@@ -193,8 +195,13 @@ of public Unicode/CLDR metadata.
 
 ### Benchmark comparison
 
-The results below were measured with the earlier 899-emoji catalog. The 1,690-emoji catalog and the alternatives
-have not been benchmarked against Jev yet; its catalog ceiling on the 969 cases is 100.0% (99.8% before).
+The [2026-12-06 run](eval/results/2026-12-06/README.md) measured the current 1,690-emoji catalog
+(`cldr-342bef72ac46`, picker `jev-two-stage-v3`, `jev-1.14.0`) directly on all **969 names**: **74.6% accept /
+64.2% top-1**, versus 73.3% / 62.5% with the 899-emoji catalog on 2026-10-28. Direct latency p50/p90 was 552/597 ms,
+mean input 29,562 tokens, estimated cost **$1.24 per 1,000 uncached gifts**, with 0 failures. It scores the primary
+`emoji`; the ranked `alternatives` are not scored. The catalog ceiling on the 969 cases is 100.0% (99.8% before).
+
+The results below were measured with the earlier 899-emoji catalog.
 
 The published 2026-10-27 Worker result is **70.4% accept / 59.0% top-1** on its original 1,000 rows.
 The current deduplicated benchmark contains **969 names**. For an aligned comparison, replay the last
