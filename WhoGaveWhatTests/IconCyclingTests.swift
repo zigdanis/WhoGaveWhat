@@ -76,10 +76,10 @@ struct IconCyclingTests {
     @Test func aTapBeforeTheAnswerAsksRightAwayAndMovesOnFromTheTappedIcon() async throws {
         let gateway = ScriptedIntelligenceGateway()
         gateway.holdsRequests = true
-        gateway.results["headphones"] = GiftIntelligenceResult(emoji: "🎧", value: nil, alternatives: ["🎧", "🎤", "📻"])
+        gateway.results["earbuds"] = GiftIntelligenceResult(emoji: "🎧", value: nil, alternatives: ["🎧", "🎤", "📻"])
         // A debounce longer than the test: only the tap can send the request.
         let state = try makeState(gateway, debounce: .seconds(60))
-        state.setName("headphones")
+        state.setName("earbuds")
         #expect(state.effectiveEmoji == "🎧")
 
         state.cycleIcon()
@@ -91,7 +91,7 @@ struct IconCyclingTests {
         gateway.releaseRequests()
         await state.suggestionTask?.value
 
-        #expect(gateway.requests == ["headphones"])
+        #expect(gateway.requests == ["earbuds"])
         #expect(state.effectiveEmoji == "🎤")
         #expect(state.draft.emoji == "🎤")
         #expect(state.aiLoading == false)
@@ -100,9 +100,9 @@ struct IconCyclingTests {
     @Test func aTapBeforeAnAnswerWithAnotherIconMovesToTheBestRankedOne() async throws {
         let gateway = ScriptedIntelligenceGateway()
         gateway.holdsRequests = true
-        gateway.results["headphones"] = GiftIntelligenceResult(emoji: "📻", value: nil, alternatives: ["🎤", "📻", "🎧"])
+        gateway.results["earbuds"] = GiftIntelligenceResult(emoji: "📻", value: nil, alternatives: ["🎤", "📻", "🎧"])
         let state = try makeState(gateway, debounce: .seconds(60))
-        state.setName("headphones")
+        state.setName("earbuds")
         #expect(state.effectiveEmoji == "🎧")
 
         state.cycleIcon()
@@ -135,9 +135,9 @@ struct IconCyclingTests {
 
     @Test func anAnswerWithoutIconsSwitchesBetweenTheShownIconAndTheGift() async throws {
         let gateway = ScriptedIntelligenceGateway()
-        gateway.results["headphones"] = GiftIntelligenceResult(emoji: nil, value: 100)
+        gateway.results["earbuds"] = GiftIntelligenceResult(emoji: nil, value: 100)
         let state = try makeState(gateway, debounce: .seconds(60))
-        state.setName("headphones")
+        state.setName("earbuds")
 
         state.cycleIcon()
         await state.suggestionTask?.value
@@ -147,25 +147,25 @@ struct IconCyclingTests {
         #expect(state.effectiveEmoji == "🎧")
         state.cycleIcon()
         #expect(state.effectiveEmoji == "🎁")
-        #expect(gateway.requests == ["headphones"])
+        #expect(gateway.requests == ["earbuds"])
         #expect(state.iconAlternatives.isEmpty)
     }
 
     @Test func aFailedRequestLetsTheNextTapAskAgain() async throws {
         let gateway = ScriptedIntelligenceGateway()
         let state = try makeState(gateway, debounce: .seconds(60))
-        state.setName("headphones")
+        state.setName("earbuds")
 
         // Offline, rate limited or timed out: no answer, so the tap moves on to the gift without one.
         state.cycleIcon()
         await state.suggestionTask?.value
         #expect(state.effectiveEmoji == "🎁")
 
-        gateway.results["headphones"] = GiftIntelligenceResult(emoji: "🎧", value: nil, alternatives: ["🎧", "🎤"])
+        gateway.results["earbuds"] = GiftIntelligenceResult(emoji: "🎧", value: nil, alternatives: ["🎧", "🎤"])
         state.cycleIcon()
         await state.suggestionTask?.value
 
-        #expect(gateway.requests == ["headphones", "headphones"])
+        #expect(gateway.requests == ["earbuds", "earbuds"])
         #expect(state.iconAlternatives == ["🎧", "🎤"])
         // The tap saw the gift, the last icon of the cycle, so the answer wraps around to its first icon.
         #expect(state.effectiveEmoji == "🎧")
@@ -219,10 +219,10 @@ struct IconCyclingTests {
     @Test func anEmptyAnswerIsAnAnswerSoTapsCycleWithoutAskingAgain() async throws {
         let gateway = ScriptedIntelligenceGateway()
         // The service answered but found no icon, price or candidates.
-        gateway.results["headphones"] = GiftIntelligenceResult(emoji: nil, value: nil)
+        gateway.results["earbuds"] = GiftIntelligenceResult(emoji: nil, value: nil)
         let analytics = RecordingAnalyticsGateway()
         let state = try makeState(gateway, debounce: .seconds(60), analytics: analytics)
-        state.setName("headphones")
+        state.setName("earbuds")
 
         state.cycleIcon()
         await state.suggestionTask?.value
@@ -233,7 +233,7 @@ struct IconCyclingTests {
         state.cycleIcon()
         #expect(state.effectiveEmoji == "🎁")
 
-        #expect(gateway.requests == ["headphones"])
+        #expect(gateway.requests == ["earbuds"])
         let completed = analytics.events.filter {
             if case .giftSuggestionCompleted = $0 { true } else { false }
         }
@@ -285,9 +285,9 @@ struct IconCyclingTests {
     @Test func theShownIconLeadsTheCycleEvenWhenTheAnswerHasNoIconOfItsOwn() async throws {
         let gateway = ScriptedIntelligenceGateway()
         // Below the confidence threshold the cloud shows nothing and only ranks candidates.
-        gateway.results["headphones"] = GiftIntelligenceResult(emoji: nil, value: nil, alternatives: ["🎤", "🎧", "📻"])
+        gateway.results["earbuds"] = GiftIntelligenceResult(emoji: nil, value: nil, alternatives: ["🎤", "🎧", "📻"])
         let state = try makeState(gateway)
-        state.setName("headphones")
+        state.setName("earbuds")
         await state.suggestionTask?.value
         // The keyword guess stays on screen.
         #expect(state.effectiveEmoji == "🎧")
