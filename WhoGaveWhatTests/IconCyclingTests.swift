@@ -265,6 +265,47 @@ struct IconCyclingTests {
         #expect(state.iconAlternatives == ["🎻", "🎤", "🎸"])
     }
 
+    @Test func theShownIconLeadsTheCycleEvenWhenTheAnswerHasNoIconOfItsOwn() async throws {
+        let gateway = ScriptedIntelligenceGateway()
+        // Below the confidence threshold the cloud shows nothing and only ranks candidates.
+        gateway.results["headphones"] = GiftIntelligenceResult(emoji: nil, value: nil, alternatives: ["🎤", "🎧", "📻"])
+        let state = try makeState(gateway)
+        state.setName("headphones")
+        await state.suggestionTask?.value
+        // The keyword guess stays on screen.
+        #expect(state.effectiveEmoji == "🎧")
+
+        var shown: [String] = []
+        for _ in 0..<4 {
+            state.cycleIcon()
+            shown.append(state.effectiveEmoji)
+        }
+
+        // The best-ranked 🎤 comes right after the shown icon, not after the gift.
+        #expect(shown == ["🎤", "📻", "🎁", "🎧"])
+    }
+
+    @Test func anOnlyIconFollowUpStaysReachableInTheKeptCycle() async throws {
+        let gateway = ScriptedIntelligenceGateway()
+        gateway.results["гитара"] = guitar()
+        let state = try makeState(gateway)
+        state.setName("гитара")
+        await state.suggestionTask?.value
+        // A currency switch brings back only an on-device icon: the ranked list stays, and the new icon too.
+        gateway.results["гитара"] = GiftIntelligenceResult(emoji: "🪕", value: nil)
+        state.selectCurrency(state.currency == .usd ? .rub : .usd)
+        await state.suggestionTask?.value
+        #expect(state.effectiveEmoji == "🪕")
+
+        var shown: [String] = []
+        for _ in 0..<5 {
+            state.cycleIcon()
+            shown.append(state.effectiveEmoji)
+        }
+
+        #expect(shown == ["🎸", "🎻", "🎹", "🎁", "🪕"])
+    }
+
     @Test func withoutAModelTapsSwitchAtOnce() throws {
         let state = try makeState(TestIntelligenceGateway())
         state.setName("bouquet")

@@ -132,7 +132,7 @@ subgroup question) used **26,659 input tokens** (from about 21,700 with the 899-
 under its 32k limit per question. A typical stage two (`plant_flower`) used 1,519 tokens; the largest possible one,
 both country-flag halves as `icon` and `icon2`, used 13,653. A typical uncached gift is therefore about
 28,000–31,000 tokens, about **$1.2–1.3 per 1,000 uncached gifts** (from $1.0), so the $0.50 daily cap covers about
-400 uncached gifts a day. Re-run the benchmark to measure quality and the average.
+400 uncached gifts a day. The full benchmark below measured a mean of 29,562 tokens and $1.24 per 1,000.
 
 Limits and prices are `vars` in `wrangler.jsonc`. Keep TypeSafe credits prepaid with
 auto-refill off, so the provider also stops at the purchased balance.
