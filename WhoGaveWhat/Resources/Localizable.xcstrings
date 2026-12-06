@@ -2342,23 +2342,6 @@
         }
       }
     },
-    "Pick an emoji" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pick an emoji"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выберите эмодзи"
-          }
-        }
-      }
-    },
     "Potted plant" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3095,23 +3078,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Попробуйте ещё раз чуть позже."
-          }
-        }
-      }
-    },
-    "Type any emoji or letter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Type any emoji or letter"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Введите эмодзи или букву"
           }
         }
       }
