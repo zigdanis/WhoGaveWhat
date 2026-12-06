@@ -9,14 +9,16 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
     private struct IconResponse: Decodable {
         let emoji: String?
         let price: Double?
+        let alternatives: [String]
 
-        enum CodingKeys: String, CodingKey { case emoji, price }
+        enum CodingKeys: String, CodingKey { case emoji, price, alternatives }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             emoji = try container.decodeIfPresent(String.self, forKey: .emoji)
-            // A malformed price must not discard a good icon.
+            // A malformed price or list must not discard a good icon. Older servers send no list.
             price = try? container.decodeIfPresent(Double.self, forKey: .price)
+            alternatives = (try? container.decodeIfPresent([String].self, forKey: .alternatives)) ?? []
         }
     }
 
@@ -109,7 +111,8 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
             // The price is not snapped: for money it can be an amount written in the name.
             let emoji = decoded.emoji.flatMap(GiftEmoji.validated)
             let value = decoded.price.flatMap(Self.validatedPrice)
-            let result = emoji == nil && value == nil ? nil : GiftIntelligenceResult(emoji: emoji, value: value)
+            let suggestion = GiftIntelligenceResult(emoji: emoji, value: value, alternatives: decoded.alternatives)
+            let result = emoji == nil && value == nil && suggestion.alternatives.isEmpty ? nil : suggestion
             cache[cacheKey] = CacheEntry(result: result)
             cacheOrder.append(cacheKey)
             if cacheOrder.count > 100 {

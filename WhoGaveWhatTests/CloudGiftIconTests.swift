@@ -94,6 +94,39 @@ struct CloudGiftIconTests {
         #expect(await gateway.suggestGift(named: "guitar", currency: .usd) == GiftIntelligenceResult(emoji: nil, value: 1_500))
     }
 
+    @Test func decodesAlternativesKeepingValidEmojiOnceInOrder() async {
+        let transport = IconTransportStub()
+        transport.body = #"{"emoji":"🎸","confidence":0.9,"price":150,"alternatives":["🎸","🎻","ab","x","🎻","🎹"]}"#
+        let gateway = makeGateway(transport: transport)
+
+        let result = await gateway.suggestGift(named: "guitar", currency: .usd)
+
+        #expect(result == GiftIntelligenceResult(emoji: "🎸", value: 150, alternatives: ["🎸", "🎻", "🎹"]))
+        #expect(result?.alternatives == ["🎸", "🎻", "🎹"])
+    }
+
+    @Test func alternativesAloneAreAnAnswer() async {
+        let transport = IconTransportStub()
+        transport.body = #"{"emoji":null,"confidence":0.2,"alternatives":["🎻","🎹"]}"#
+        let gateway = makeGateway(transport: transport)
+
+        #expect(
+            await gateway.suggestGift(named: "guitar", currency: .usd)
+                == GiftIntelligenceResult(emoji: nil, value: nil, alternatives: ["🎻", "🎹"]))
+    }
+
+    @Test(arguments: [#""🎸""#, "[1,2]", "{}", "null", #"["ab"]"#])
+    func malformedAlternativesKeepTheIconAndPrice(_ alternatives: String) async {
+        let transport = IconTransportStub()
+        transport.body = #"{"emoji":"🎸","confidence":0.9,"price":150,"alternatives":"# + alternatives + "}"
+        let gateway = makeGateway(transport: transport)
+
+        let result = await gateway.suggestGift(named: "guitar", currency: .usd)
+
+        #expect(result == GiftIntelligenceResult(emoji: "🎸", value: 150))
+        #expect(result?.alternatives == [])
+    }
+
     @Test(arguments: ["null", "0", "-5", "0.4", "10000001", #""cheap""#, "1e400"])
     func unusablePricesAreDropped(_ price: String) async {
         let transport = IconTransportStub()
@@ -318,6 +351,24 @@ struct PreferredGiftIntelligenceTests {
         #expect(cloud.requests == ["guitar"])
         #expect(onDevice.requests == ["guitar"])
         #expect(onDevice.currencies == [.usd])
+    }
+
+    @Test func cloudCandidatesFollowTheOnDevicePickWhenTheCloudHasNoIcon() async {
+        let cloud = ScriptedIntelligenceGateway()
+        let onDevice = ScriptedIntelligenceGateway()
+        cloud.results["guitar"] = GiftIntelligenceResult(emoji: nil, value: nil, alternatives: ["🎻", "🎵"])
+        onDevice.results["guitar"] = GiftIntelligenceResult(emoji: "🎵", value: 1_000)
+        let gateway = PreferredGiftIntelligenceGateway(cloud: cloud, onDevice: onDevice)
+
+        let result = await gateway.suggestGift(named: "guitar", currency: .usd)
+
+        #expect(result == GiftIntelligenceResult(emoji: "🎵", value: 1_000, alternatives: ["🎻", "🎵"], provider: .onDevice))
+        #expect(onDevice.requests == ["guitar"])
+
+        onDevice.isAvailable = false
+        #expect(
+            await gateway.suggestGift(named: "guitar", currency: .usd)
+                == GiftIntelligenceResult(emoji: nil, value: nil, alternatives: ["🎻", "🎵"], provider: .cloud))
     }
 
     @Test func unavailableOnDeviceModelLeavesTheHeuristicWhenTheCloudHasNothing() async {
