@@ -36,7 +36,6 @@ enum GiftPickerKind: String, Equatable {
     case giver
     case recipient
     case occasion
-    case icon
     case date
 }
 
@@ -140,7 +139,9 @@ enum AnalyticsEvent: Equatable {
     case personDetailViewed(isSelf: Bool, giftsCount: Int)
     case openedFromSpotlight
     case giftPickerOpened(GiftPickerKind)
-    case giftIconPicked(custom: Bool)
+    /// A tap on the gift's icon showed the icon at `position` of the cycle (0 = first) and kept it as the
+    /// user's pick. `fromAI` says whether the cycle came from an AI answer or was only the fallback icons.
+    case giftIconCycled(position: Int, fromAI: Bool)
     case giftPriceEdited(hadEstimate: Bool)
     /// `afterSave` marks an answer that arrived after a quick Save had already closed the sheet.
     case giftSuggestionCompleted(
@@ -182,7 +183,7 @@ enum AnalyticsEvent: Equatable {
         case .personDetailViewed: "person_detail_viewed"
         case .openedFromSpotlight: "app_opened_from_spotlight"
         case .giftPickerOpened: "gift_picker_opened"
-        case .giftIconPicked: "gift_icon_picked"
+        case .giftIconCycled: "gift_icon_cycled"
         case .giftPriceEdited: "gift_price_edited"
         case .giftSuggestionCompleted: "gift_suggestion_completed"
         case .occasionAdded: "occasion_added"
@@ -224,8 +225,8 @@ enum AnalyticsEvent: Equatable {
             ["mode": .string(mode.rawValue)]
         case .giftPickerOpened(let picker):
             ["picker": .string(picker.rawValue)]
-        case .giftIconPicked(let custom):
-            ["source": .string(custom ? "custom" : "list")]
+        case .giftIconCycled(let position, let fromAI):
+            ["position": .int(position), "from_ai": .bool(fromAI)]
         case .giftPriceEdited(let hadEstimate):
             ["had_estimate": .bool(hadEstimate)]
         case .giftSuggestionCompleted(let provider, let hasIcon, let hasPrice, let latency, let afterSave):

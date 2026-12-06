@@ -9,10 +9,6 @@ extension String {
     var lastWord: String {
         String(split(separator: " ").last ?? "")
     }
-
-    var firstGrapheme: String {
-        trimmingCharacters(in: .whitespacesAndNewlines).first.map(String.init) ?? ""
-    }
 }
 
 enum LocalizedCount {
