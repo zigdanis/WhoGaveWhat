@@ -97,6 +97,23 @@ struct IconCyclingTests {
         #expect(state.aiLoading == false)
     }
 
+    @Test func aTapBeforeAnAnswerWithAnotherIconMovesToTheBestRankedOne() async throws {
+        let gateway = ScriptedIntelligenceGateway()
+        gateway.holdsRequests = true
+        gateway.results["headphones"] = GiftIntelligenceResult(emoji: "📻", value: nil, alternatives: ["🎤", "📻", "🎧"])
+        let state = try makeState(gateway, debounce: .seconds(60))
+        state.setName("headphones")
+        #expect(state.effectiveEmoji == "🎧")
+
+        state.cycleIcon()
+        await gateway.waitForRequests(1)
+        gateway.releaseRequests()
+        await state.suggestionTask?.value
+
+        // From the tapped 🎧 the next icon is the best-ranked 🎤, not the answer's own 📻.
+        #expect(state.effectiveEmoji == "🎤")
+    }
+
     @Test func aTapReusesTheRequestAlreadySentForTheName() async throws {
         let gateway = ScriptedIntelligenceGateway()
         gateway.holdsRequests = true
@@ -249,7 +266,7 @@ struct IconCyclingTests {
         let state = try makeState(gateway)
         state.setName("гитара")
         await state.suggestionTask?.value
-        #expect(state.iconAlternatives == ["🎸", "🎤", "🎻"])
+        #expect(state.iconAlternatives == ["🎤", "🎸", "🎻"])
         #expect(state.effectiveEmoji == "🎸")
 
         var shown: [String] = []
@@ -262,7 +279,7 @@ struct IconCyclingTests {
 
         state.setName("скрипка")
         await state.suggestionTask?.value
-        #expect(state.iconAlternatives == ["🎻", "🎤", "🎸"])
+        #expect(state.iconAlternatives == ["🎤", "🎸", "🎻"])
     }
 
     @Test func theShownIconLeadsTheCycleEvenWhenTheAnswerHasNoIconOfItsOwn() async throws {

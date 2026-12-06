@@ -23,7 +23,7 @@ description: WhoGaveWhat's delivery workflow for features, fixes, improvements a
 
 ## Implement and review
 
-- **Assign:** give the implementer a focused task, expected result and file ownership. If delegation is unavailable, implement it yourself.
+- **Assign:** give the implementer a focused task, expected result and file ownership. If delegation is unavailable, implement it yourself only when the lead runs on Opus; otherwise hand the implementation to an Opus session.
 - **Implement:** make the requested change, add appropriate unit tests (no XCUITest journeys; they stalled on Simulator keyboard and animation waits and were removed from CI) and run the local checks from AGENTS.md → "CI and pushing" (format, secrets, script tests; for Swift changes a MacPro compile and SwiftLint when MacPro answers). The full unit suite runs once in CI.
 - **Review:** have an independent reviewer check correctness against `.macroscope/correctness/correctness.md` and the requested behavior. Fix confirmed issues before pushing.
 - **Sync and push:** batch reviewed fixes, fetch `origin/master` and integrate it before pushing. Run relevant local checks on the combined result, then push once. Create or update the PR, register it with `link_pull_request`, and let the automatic CI run. A PR opened early (draft for review or screenshots) gets `[skip ci]` in its pushed head commits until the final push.

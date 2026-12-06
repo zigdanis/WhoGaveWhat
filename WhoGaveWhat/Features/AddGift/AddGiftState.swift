@@ -383,13 +383,12 @@ final class AddGiftState {
         analytics.track(.giftIconCycled(position: position, fromAI: fromAI))
     }
 
-    /// The answer's icons to cycle through: the shown emoji first, then the other candidates in the answer's own
-    /// order (the cloud ranks by score and may list the shown emoji anywhere, even after better runners-up), so a
-    /// tap from the shown icon reaches every candidate before the default gift. The gift is left out: the cycle
-    /// always ends with it.
+    /// The answer's icons to cycle through, in the answer's own score order, with its icon added last when the
+    /// list left it out. `showIcon` puts the icon shown before the first tap in front, so the best-ranked other
+    /// candidate always comes next. The gift is left out: the cycle always ends with it.
     private static func iconChoices(for result: GiftIntelligenceResult) -> [String] {
         var seen: Set<String> = [defaultEmoji]
-        return ((result.emoji.map { [$0] } ?? []) + result.alternatives).filter { seen.insert($0).inserted }
+        return (result.alternatives + (result.emoji.map { [$0] } ?? [])).filter { seen.insert($0).inserted }
     }
 
     /// Save while a tap still waits for its icons: the tap asked for another icon, so it must not be lost, and
