@@ -1,4 +1,4 @@
-import { GENERIC_KEY } from "./cldr-catalog.ts";
+import { GENERIC_KEY, ICONS } from "./cldr-catalog.ts";
 import { groupCriteria, emojiCriteria } from "./catalog.ts";
 import { bucketFromKey, medianBucket, priceCriteria, priceInstructions, type Currency } from "./prices.ts";
 
@@ -30,7 +30,7 @@ export interface JevAnswer {
   inputTokens: number;
   model: string;
   /**
-   * Icon keys (never `none`) ranked by p(subgroup) × p(emoji | subgroup) over the top subgroup and, when stage one
+   * Icon keys (never `none` or the wrapped gift 🎁) ranked by p(subgroup) × p(emoji | subgroup) over the top subgroup and, when stage one
    * gives it enough probability, the runner-up, at most MAX_ALTERNATIVES of them at MIN_ALTERNATIVE_PROBABILITY or more.
    * Without probabilities a stage's own choice and confidence stand in for its distribution. Empty after `none` at
    * stage one.
@@ -362,8 +362,12 @@ export function runnerUp(first: ChoiceAnswer): string | undefined {
   return best;
 }
 
+/** The app's default icon. It ends every cycle on its own, so a ranked slot for it would be wasted. */
+export const GIFT_EMOJI = "🎁";
+
 /**
- * Icon keys from both stage-two questions ranked by p(subgroup) × p(emoji | subgroup), without `none`. A missing
+ * Icon keys from both stage-two questions ranked by p(subgroup) × p(emoji | subgroup), without `none` or the wrapped
+ * gift (both are 🎁), which are left out before the list is cut to MAX_ALTERNATIVES. A missing
  * distribution falls back to the question's own choice with its confidence (and the selected subgroup to stage one's
  * confidence), so without any probabilities the list is just the primary choice.
  */
@@ -375,7 +379,7 @@ export function rankAlternatives(first: ChoiceAnswer, second: StageAnswer): stri
     const weight = groupProbability(subgroup);
     const distribution = answer.probabilities ?? { [answer.key]: answer.confidence };
     for (const [key, probability] of Object.entries(distribution)) {
-      if (key !== GENERIC_KEY) scored.push({ key, score: weight * probability });
+      if (key !== GENERIC_KEY && ICONS[key]?.emoji !== GIFT_EMOJI) scored.push({ key, score: weight * probability });
     }
   };
   add(second, first.key);

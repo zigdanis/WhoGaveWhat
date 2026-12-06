@@ -290,6 +290,22 @@ describe("ranked alternatives", () => {
     });
   });
 
+  it("never gives the wrapped gift a slot, even as the shown emoji, which stays for older apps", async () => {
+    const event = groupFor("e_1f381");
+    const keys = ["e_1f381", "e_1f388", "e_1f389", "e_1f38a", "e_1f380", "e_1f384"];
+    const probabilities = Object.fromEntries(keys.map((k, i) => [k, [0.4, 0.2, 0.15, 0.1, 0.08, 0.07][i]]));
+    const jev = fakeJev(
+      firstStage({ [event]: 0.9, [GENERIC_KEY]: 0.1 }, event, 0.9),
+      replyWith({ icon: { choice: "e_1f381", confidence: 0.4, probabilities } }),
+    );
+    // 🎁 scores highest; left out before the cut to five, it lets the sixth candidate 🎄 in.
+    expect(await body(await handle(request({ name: "подарок на праздник" }), testEnv(), deps(jev.fetcher)))).toEqual({
+      emoji: "🎁",
+      confidence: 0.4,
+      alternatives: ["🎈", "🎉", "🎊", "🎀", "🎄"],
+    });
+  });
+
   it("does not move the shown emoji ahead of a runner-up candidate with a higher score", async () => {
     const jev = fakeJev(
       firstStage({ [instrumentGroup]: 0.5, [musicGroup]: 0.5 }),

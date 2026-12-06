@@ -1,5 +1,5 @@
 import { CATALOG_VERSION, GENERIC_KEY, ICONS } from "./cldr-catalog";
-import { chooseIcon, JevError, MAX_ALTERNATIVES, PICKER_VERSION, type JevOptions } from "./jev";
+import { chooseIcon, GIFT_EMOJI, JevError, MAX_ALTERNATIVES, PICKER_VERSION, type JevOptions } from "./jev";
 import { CURRENCIES, PRICE_VERSION, priceFor, type Currency } from "./prices";
 import type { IconLimiter, Limits } from "./limiter";
 
@@ -255,11 +255,14 @@ function answerResponse(answer: Answer): Response {
   const { key, confidence, minConfidence } = answer;
   const emoji = key !== null && confidence >= minConfidence ? (ICONS[key]?.emoji ?? null) : null;
   const icon = { emoji, confidence: round(confidence) };
-  // Older apps ignore the new field. The list stays in score order (the app starts cycling from the shown emoji
-  // wherever it sits); a shown emoji the ranking dropped takes the last place. Without one, the candidates still let
-  // the user cycle.
-  const alternatives = [...new Set(answer.alternatives.flatMap((k) => ICONS[k]?.emoji ?? []))].slice(0, MAX_ALTERNATIVES);
-  if (emoji !== null && !alternatives.includes(emoji)) {
+  // Older apps ignore the new field. The list stays in score order (the app puts the shown emoji first itself); a
+  // shown emoji the ranking dropped takes the last place. Without one, the candidates still let the user cycle. The
+  // gift 🎁 never takes a slot, even from answers cached before rankAlternatives left it out: the app ends every
+  // cycle with it. The shown `emoji` itself stays as it was for older apps.
+  const alternatives = [
+    ...new Set(answer.alternatives.flatMap((k) => ICONS[k]?.emoji ?? []).filter((e) => e !== GIFT_EMOJI)),
+  ].slice(0, MAX_ALTERNATIVES);
+  if (emoji !== null && emoji !== GIFT_EMOJI && !alternatives.includes(emoji)) {
     alternatives.splice(Math.min(alternatives.length, MAX_ALTERNATIVES - 1), 1, emoji);
   }
   if (answer.currency === null) return json({ ...icon, alternatives });
