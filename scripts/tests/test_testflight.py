@@ -43,6 +43,46 @@ class TestflightNotesTest(unittest.TestCase):
         self.assertIn('What to Test', payload['inputs']['notes_en'])
         self.assertIn('Что проверить', payload['inputs']['notes_ru'])
 
+    def deploy(self, ci_runs):
+        """Runs `deploy next feature/x` against a fake gh; returns the gh calls."""
+        branch_sha = 'b' * 40
+        calls = []
+
+        def gh(*args, data=None):
+            calls.append((args, data))
+            if args == ('api', 'repos/zigdanis/WhoGaveWhat'):
+                return '{"full_name": "zigdanis/WhoGaveWhat", "private": false}'
+            if args == ('api', 'repos/zigdanis/WhoGaveWhat/commits/feature/x'):
+                return json.dumps({'sha': branch_sha})
+            if args[0] == 'run':
+                return json.dumps(ci_runs if '--workflow' in args and 'tests.yml' in args else [])
+            return json.dumps({'html_url': 'https://example.test/run/102', 'workflow_run_id': 102})
+
+        with tempfile.TemporaryDirectory() as directory:
+            notes = Path(directory) / 'notes.json'
+            notes.write_text(json.dumps({'en': 'What\'s New\nX.\n\nWhat to Test\nY.',
+                                         'ru': 'Что нового\nX.\n\nЧто проверить\nY.'}, ensure_ascii=False),
+                             encoding='utf-8')
+            argv = ['testflight.py', '--repo', 'zigdanis/WhoGaveWhat', 'deploy', 'next', 'feature/x', str(notes)]
+            with (patch.object(sys, 'argv', argv), patch.object(testflight, 'readiness'),
+                  patch.object(testflight, 'gh', side_effect=gh), contextlib.redirect_stdout(io.StringIO())):
+                testflight.main()
+        return branch_sha, calls
+
+    def test_deploy_releases_an_unmerged_branch_with_a_green_tests_run(self):
+        branch_sha, calls = self.deploy([{'conclusion': 'success'}])
+        ci = next(args for args, _ in calls if args[:2] == ('run', 'list') and 'tests.yml' in args)
+        self.assertIn(branch_sha, ci)
+        self.assertEqual(('--status', 'success'), ci[ci.index('--status'):ci.index('--status') + 2])
+        payload = calls[-1][1]
+        self.assertEqual('master', payload['ref'])
+        self.assertEqual(branch_sha, payload['inputs']['source_sha'])
+        self.assertEqual('deploy', payload['inputs']['operation'])
+
+    def test_deploy_without_a_green_tests_run_is_refused_before_dispatch(self):
+        with self.assertRaisesRegex(RuntimeError, 'successful Tests run'):
+            self.deploy([])
+
     def test_noncanonical_repository_is_rejected_before_readiness_or_dispatch(self):
         with (patch.object(sys, 'argv', ['testflight.py', '--repo', 'example/public', 'preflight']),
               patch.object(testflight, 'readiness') as readiness,

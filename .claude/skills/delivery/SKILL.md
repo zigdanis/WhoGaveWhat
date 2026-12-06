@@ -40,7 +40,7 @@ description: WhoGaveWhat's delivery workflow for features, fixes, improvements a
 
 - **Reuse:** for a release-only request, use existing verified master instead of inventing changes.
 - **Notes:** save plain-text English/Russian JSON with `en` and `ru` in `docs/releases/`, based on user-facing changes since the last shipped source. Separate What's New from What to Test; omit emoji and `<`.
-- **Release:** run `python3 scripts/testflight.py --repo zigdanis/WhoGaveWhat deploy next MASTER_SHA NOTES_JSON` for the verified merge commit. Keep the run ID, receipt and version/build. Use `preflight` only for setup or diagnosis; deployment already checks signing.
+- **Release:** run `python3 scripts/testflight.py --repo zigdanis/WhoGaveWhat deploy next SOURCE NOTES_JSON`: the verified merge commit after a merge, or the pushed PR head when Danis asks for a build before merging. Either way the exact commit needs a green `Tests` run; the workflow and its secrets still run from master. Keep the run ID, receipt and version/build. Use `preflight` only for setup or diagnosis; deployment already checks signing.
 - **Resume:** use `status RUN_ID` or `resume RUN_ID` for an interrupted release, never a duplicate upload. Use `notes RUN_ID NOTES_JSON` for text-only corrections.
 - **Wait:** Apple processing and beta review are normal waiting states. Report them; don't upload again.
 - **Report:** share the PR, version/build, checks, CI attempts and actual release status. Call `unwatch_pull_request` before handing back. Device-only checks, such as Spotlight search on the phone, are requested after release, not gates before it.
