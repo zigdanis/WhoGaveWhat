@@ -60,10 +60,9 @@ export interface JevAnswer {
   inputTokens: number;
   model: string;
   /**
-   * Icon keys (never `none` or the wrapped gift 🎁) ranked by p(subgroup) × p(emoji | subgroup) over the top subgroup and, when stage one
-   * gives it enough probability, the runner-up, at most MAX_ALTERNATIVES of them at MIN_ALTERNATIVE_PROBABILITY or more.
-   * Without probabilities a stage's own choice and confidence stand in for its distribution. Empty after `none` at
-   * stage one.
+   * Icon keys (never `none` or the wrapped gift 🎁) ranked by p(subgroup) × p(emoji | subgroup) over every stage-two
+   * question, at most MAX_ALTERNATIVES of them at MIN_ALTERNATIVE_PROBABILITY or more. Without probabilities a
+   * stage's own choice and confidence stand in for its distribution. Empty after `none` at stage one.
    */
   alternatives: string[];
   /**
@@ -342,10 +341,17 @@ export function parseAnswer(json: unknown, subgroups: string[] = [], currency?: 
   } | null;
   const inputTokens = parseUsage(json);
   const stageOne = subgroups.length === 0;
-  const main = parseChoice(
+  const parsed = parseChoice(
     stageOne ? root?.answers?.group : root?.answers?.icon,
     stageOne ? groupCriteria() : emojiCriteria(subgroups[0]),
   );
+  // An unusable half of a split subgroup counts as `none` when its other half, asked next, answered.
+  const halfAnswered =
+    !stageOne &&
+    subgroups[1] !== undefined &&
+    subgroups[1] === SPLIT_SIBLINGS[subgroups[0]] &&
+    parseChoice(root?.answers?.icon2, emojiCriteria(subgroups[1])) !== null;
+  const main = parsed ?? (halfAnswered ? { key: GENERIC_KEY, confidence: 0, probabilities: null } : null);
   if (main === null) throw new JevError("unknown choice");
   const result: StageAnswer = { ...main, inputTokens, model: typeof root?.model === "string" ? root.model : "unknown" };
   if (stageOne) result.parts = partsCount(parseChoice(root?.answers?.parts, PARTS_CRITERIA));
@@ -368,14 +374,14 @@ export function parseAnswer(json: unknown, subgroups: string[] = [], currency?: 
 }
 
 /**
- * 1 unless the parts answer gives one emoji less than half the probability; then 2 or 3, whichever is likelier.
+ * 1 unless two and three emoji together are likelier than one; then 2 or 3, whichever is likelier.
  * Without a distribution the choice itself counts.
  */
 export function partsCount(answer: ChoiceAnswer | null): number {
   if (answer === null) return 1;
   const p = answer.probabilities;
   if (p === null) return Number(answer.key);
-  if ((p["1"] ?? 0) >= 0.5) return 1;
+  if ((p["1"] ?? 0) >= (p["2"] ?? 0) + (p["3"] ?? 0)) return 1;
   return (p["3"] ?? 0) > (p["2"] ?? 0) ? 3 : 2;
 }
 
@@ -426,16 +432,17 @@ function otherSubgroups(first: ChoiceAnswer, exclude: string[], min: number): st
 
 /**
  * Stage two's subgroups: the selected one first, its other half when it was split, then the runner-up for a single
- * icon, or the next subgroups (one more than the parts still missing, so a part can be skipped) for a composite. At
- * most MAX_STAGE_TWO_QUESTIONS. Another split subgroup asked for a part counts as itself only.
+ * icon, or the next subgroups (one more than the parts still missing, so a part can be skipped) for a composite,
+ * each part's split subgroup with its other half. At most MAX_STAGE_TWO_QUESTIONS.
  */
 export function stageTwoSubgroups(first: ChoiceAnswer, parts: number): string[] {
-  const subgroups = [first.key, ...(SPLIT_SIBLINGS[first.key] ? [SPLIT_SIBLINGS[first.key]] : [])];
+  const withHalf = (key: string) => [key, ...(SPLIT_SIBLINGS[key] ? [SPLIT_SIBLINGS[key]] : [])];
+  const subgroups = withHalf(first.key);
   const others =
     parts < 2
       ? [runnerUp(first, subgroups)].filter((key) => key !== undefined)
-      : otherSubgroups(first, subgroups, PART_GROUP_MIN_PROBABILITY).slice(0, parts);
-  return [...subgroups, ...others].slice(0, MAX_STAGE_TWO_QUESTIONS);
+      : otherSubgroups(first, subgroups, PART_GROUP_MIN_PROBABILITY).slice(0, parts).flatMap(withHalf);
+  return [...new Set([...subgroups, ...others])].slice(0, MAX_STAGE_TWO_QUESTIONS);
 }
 
 /** Stage one's probability for `subgroup`, with its other half added for a split one when `merged`. */
@@ -495,28 +502,43 @@ export function rankAlternatives(first: ChoiceAnswer, answers: SubgroupAnswer[],
 }
 
 /**
- * A composite for a gift that needs `parts` emoji: the primary icon plus the top icon of each next subgroup asked
- * (MIN_PART_PROBABILITY or more within it, different emoji), subgroups of another Unicode group first (a mug with a
- * cat is a cat and a mug, not a drink and a mug), then the primary subgroup's own runners-up. The other parts come
- * first and the primary last, the way "snowboard jacket" reads 🏂🧥. Empty for one part, when the primary is not an
- * icon, or when no second part qualifies.
+ * A composite for a gift that needs `parts` emoji: the primary icon plus the top icon of each further subgroup asked
+ * (MIN_PART_PROBABILITY or more within its question, a different emoji),
+ * subgroups of another Unicode group first (a mug with a cat is a cat and a mug, not a drink and a mug). Both halves
+ * of a split subgroup make one part, from the more confident half. Only a set of three may also use the primary
+ * subgroup's own runners-up (a tea, coffee and chocolate set is 🍫🍵☕); for two parts, two guesses for the same item
+ * are not a composite. The other parts come first and the primary last, the way "snowboard jacket" reads 🏂🧥. Empty
+ * for one part, when the primary is not an icon, or when no second part qualifies.
  */
 export function composeIcon(primary: SubgroupAnswer, answers: SubgroupAnswer[], parts: number): string[] {
   if (parts < 2 || !isIcon(primary.key)) return [];
+  const limit = Math.min(parts, MAX_PARTS);
   const chosen = [primary.key];
   const emoji = (key: string) => ICONS[key]?.emoji;
+  // A further subgroup's `none` is no reason to skip it: its question asks for the whole gift, which is usually not a
+  // member (a mug with a cat answers none 74%, 😺 20% in cat faces).
+  const candidates = (answer: ChoiceAnswer) =>
+    rankedIcons(answer).filter(([, probability]) => probability >= MIN_PART_PROBABILITY);
   const take = (answer: ChoiceAnswer, count: number) => {
-    for (const [key, probability] of rankedIcons(answer)) {
-      if (chosen.length >= Math.min(parts, MAX_PARTS) || count === 0 || probability < MIN_PART_PROBABILITY) break;
+    for (const [key] of candidates(answer)) {
+      if (chosen.length >= limit || count === 0) break;
       if (chosen.some((other) => emoji(other) === emoji(key))) continue;
       chosen.push(key);
       count -= 1;
     }
   };
-  const halves = new Set([primary.subgroup, SPLIT_SIBLINGS[primary.subgroup]]);
+  const family = (subgroup: string) => [subgroup, SPLIT_SIBLINGS[subgroup]].filter(Boolean).sort().join("+");
+  // One answer per family: the half whose best part is likelier.
+  const best = new Map<string, SubgroupAnswer>();
+  for (const answer of answers) {
+    if (family(answer.subgroup) === family(primary.subgroup)) continue;
+    const current = best.get(family(answer.subgroup));
+    const score = (a: SubgroupAnswer) => candidates(a)[0]?.[1] ?? 0;
+    if (current === undefined || score(answer) > score(current)) best.set(family(answer.subgroup), answer);
+  }
+  const others = [...best.values()];
   const sameGroup = (answer: SubgroupAnswer) => SUBGROUPS[answer.subgroup]?.group === SUBGROUPS[primary.subgroup]?.group;
-  const others = answers.filter((answer) => !halves.has(answer.subgroup));
   for (const answer of [...others.filter((a) => !sameGroup(a)), ...others.filter(sameGroup)]) take(answer, 1);
-  take(primary, MAX_PARTS);
+  if (limit === 3) take(primary, MAX_PARTS);
   return chosen.length < 2 ? [] : [...chosen.slice(1), chosen[0]];
 }

@@ -100,11 +100,14 @@ the app holds no secret.
   tokens: one when the gift is a single recognizable thing, two for an item with a theme, activity, place, character or
   contents ("snowboard jacket", "mug with a cat", "trip to Japan"), three for a set of three different things. Unless
   one emoji gets at least half the probability, stage two asks the next `parts` subgroups (at least 1% each) instead
-  of the runner-up, as `icon2`, `icon3`, … in the same request, at most four questions. The composite is the primary
-  icon plus the top icon (15% or more within its question, a different emoji) of each further subgroup, subgroups of
-  another Unicode group first (a cat mug is 😺🏺, not 🍺🏺), then the primary subgroup's own runners-up (a tea, coffee
-  and chocolate set is 🍫🍵☕). The other parts come first and the item last, as the name reads. Without a second part
-  there is no composite.
+  of the runner-up, as `icon2`, `icon3`, … in the same request (a flag part with its other half), at most four
+  questions. The composite is the primary icon plus the top icon (15% or more within its question, a different emoji)
+  of each further subgroup, subgroups of another Unicode group first (a cat mug is 😺🏺, not 🍺🏺); both flag halves
+  give one part, from the more confident half. That question's own `none` does not count against a part: it asks for
+  the whole gift, which is rarely a cat. Only a set of three may also use the primary subgroup's runners-up (a tea,
+  coffee and chocolate set is 🍫🍵☕), so two guesses for one item (🥼🧥) never make a composite. The other parts come
+  first and the item last, as the name reads. Without a second part there is no composite. The app offers each part on
+  its own after the composite when the user taps the icon.
 
   **Country flags.** The two halves of `country-flag` (A–L, M–Z) are one subgroup to stage two: whichever half stage one
   picks, the other half is asked too, and the more confident real flag wins, because stage one cannot reliably tell
@@ -150,7 +153,7 @@ subgroup question) used **26,659 input tokens** (from about 21,700 with the 899-
 under its 32k limit per question. A typical stage two (`plant_flower`) used 1,519 tokens; the largest possible one,
 both country-flag halves as `icon` and `icon2`, used 13,653. A typical uncached gift is therefore about
 28,000–31,000 tokens, about **$1.2–1.3 per 1,000 uncached gifts** (from $1.0), so the $0.50 daily cap covers about
-400 uncached gifts a day. The full benchmark below measured a mean of 29,562 tokens and $1.24 per 1,000.
+400 uncached gifts a day. The full benchmark below measured a mean of 29,929 tokens and $1.26 per 1,000 with composite icons.
 
 Limits and prices are `vars` in `wrangler.jsonc`. Keep TypeSafe credits prepaid with
 auto-refill off, so the provider also stops at the purchased balance.
@@ -218,6 +221,10 @@ The [2026-12-06 run](eval/results/2026-12-06/README.md) measured the current 1,6
 64.2% top-1**, versus 73.3% / 62.5% with the 899-emoji catalog on 2026-10-28. Direct latency p50/p90 was 552/597 ms,
 mean input 29,562 tokens, estimated cost **$1.24 per 1,000 uncached gifts**, with 0 failures. It scores the primary
 `emoji`; the ranked `alternatives` are not scored. The catalog ceiling on the 969 cases is 100.0% (99.8% before).
+
+The [2026-12-07 run](eval/results/2026-12-07/README.md) with composite icons (picker `jev-two-stage-v4`) kept the
+primary pick at **74.7% / 63.9%**, gave 6.3% of the names a composite, and cost **$1.26 per 1,000** (mean 29,929
+tokens, p50/p90 524/568 ms).
 
 The results below were measured with the earlier 899-emoji catalog.
 

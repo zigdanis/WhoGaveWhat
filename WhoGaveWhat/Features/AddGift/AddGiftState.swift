@@ -384,11 +384,15 @@ final class AddGiftState {
     }
 
     /// The answer's icons to cycle through, in the answer's own score order, with its icon added last when the
-    /// list left it out. `showIcon` puts the icon shown before the first tap in front, so the best-ranked other
-    /// candidate always comes next. The gift is left out: the cycle always ends with it.
+    /// list left it out. A composite icon leads instead: it is the answer's best, and a tap from any other icon
+    /// should reach it first. `showIcon` puts the icon shown before the first tap in front, so the best-ranked
+    /// other candidate always comes next. The gift is left out: the cycle always ends with it.
     private static func iconChoices(for result: GiftIntelligenceResult) -> [String] {
         var seen: Set<String> = [defaultEmoji]
-        return (result.alternatives + (result.emoji.map { [$0] } ?? [])).filter { seen.insert($0).inserted }
+        let icon = result.emoji.map { [$0] } ?? []
+        let isComposite = result.emoji.map { GiftEmoji.parts(of: $0).count > 1 } ?? false
+        let ordered = isComposite ? icon + result.alternatives : result.alternatives + icon
+        return ordered.filter { seen.insert($0).inserted }
     }
 
     /// Save while a tap still waits for its icons: the tap asked for another icon, so it must not be lost, and

@@ -337,6 +337,15 @@ describe("subgroup descriptions", () => {
   });
 });
 
+describe("split siblings", () => {
+  it("pairs real subgroups both ways", () => {
+    for (const [half, other] of Object.entries(SPLIT_SIBLINGS)) {
+      expect(Object.hasOwn(SUBGROUPS, half) && Object.hasOwn(SUBGROUPS, other)).toBe(true);
+      expect(SPLIT_SIBLINGS[other]).toBe(half);
+    }
+  });
+});
+
 describe("criteria", () => {
   it("keeps stage 1 within the Choice limit, with none", () => {
     const options = subgroupCriteria();

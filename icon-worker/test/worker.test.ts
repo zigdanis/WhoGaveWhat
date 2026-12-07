@@ -476,6 +476,34 @@ describe("composite icons", () => {
     expect(Object.keys(JSON.parse(missing.calls[1].init.body as string).questions)).toEqual(["icon", "icon2"]);
   });
 
+  it("never pairs two guesses for the same item when the other part is missing", async () => {
+    const jev = fakeJev(
+      stageOne({ clothing: 0.92, person_sport: 0.05, sport: 0.03 }, parts({ "2": 1 })),
+      replyWith({ icon: choice({ [key("🧥")]: 0.62, [key("🥼")]: 0.38 }) }),
+    );
+    const answer = await body(await handle(request({ name: "сноубордическая куртка" }), testEnv(), deps(jev.fetcher)));
+    expect(answer).toEqual({ emoji: "🧥", confidence: 0.62, alternatives: ["🧥", "🥼"] });
+  });
+
+  it("asks both flag halves for a flag part and takes the more confident one", async () => {
+    const jev = fakeJev(
+      stageOne({ transport_air: 0.6, country_flag_m_z: 0.3, country_flag_a_l: 0.1 }, parts({ "2": 1 })),
+      replyWith({
+        icon: choice({ [key("✈️")]: 0.9 }),
+        icon2: choice({ [key("🇦🇪")]: 0.2, [GENERIC_KEY]: 0.8 }),
+        icon3: choice({ [key("🇯🇵")]: 0.99 }),
+      }),
+    );
+    expect(await body(await handle(request({ name: "полёт в Японию" }), testEnv(), deps(jev.fetcher)))).toMatchObject({
+      emoji: "✈️",
+      composite: "🇯🇵✈️",
+    });
+    const second = JSON.parse(jev.calls[1].init.body as string);
+    expect(Object.values(second.questions).map((q) => (q as { criteria: unknown }).criteria)).toEqual(
+      ["transport_air", "country_flag_m_z", "country_flag_a_l"].map(emojiCriteria),
+    );
+  });
+
   it("reads the parts answer from its distribution, falling back to the choice", () => {
     const answer = (key: string, probabilities: Record<string, number> | null) => ({ key, confidence: 0.9, probabilities });
     expect(partsCount(null)).toBe(1);
@@ -483,6 +511,8 @@ describe("composite icons", () => {
     expect(partsCount(answer("2", { "1": 0.5, "2": 0.5 }))).toBe(1);
     expect(partsCount(answer("1", { "1": 0.32, "2": 0.68 }))).toBe(2);
     expect(partsCount(answer("2", { "1": 0.2, "2": 0.35, "3": 0.45 }))).toBe(3);
+    // A distribution that lists only one emoji still means one.
+    expect(partsCount(answer("1", { "1": 0.45 }))).toBe(1);
   });
 });
 
@@ -514,6 +544,21 @@ describe("split flag subgroups", () => {
     expect(Object.keys(second.questions)).toEqual(["icon", "icon2", "icon3"]);
     expect(second.questions.icon2.criteria).toEqual(emojiCriteria("country_flag_a_l"));
     expect(second.questions.icon3.criteria).toEqual(emojiCriteria("place_map"));
+  });
+
+  it("keeps a valid other half when the selected half's answer is unusable", async () => {
+    const jev = fakeJev(
+      replyWith({ group: { choice: "country_flag_m_z", confidence: 0.9, probabilities: { country_flag_m_z: 0.9 } } }),
+      replyWith({
+        icon: { choice: "toString", confidence: 0.9 },
+        icon2: { choice: key("🇯🇵"), confidence: 0.99, probabilities: { [key("🇯🇵")]: 0.99 } },
+      }),
+    );
+    expect(await body(await handle(request({ name: "поездка в Японию" }), testEnv(), deps(jev.fetcher)))).toEqual({
+      emoji: "🇯🇵",
+      confidence: 0.9,
+      alternatives: ["🇯🇵"],
+    });
   });
 
   it("keeps the selected half's flag when it is the more confident one", async () => {

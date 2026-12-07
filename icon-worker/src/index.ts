@@ -274,7 +274,7 @@ function answerResponse(answer: Answer): Response {
   // It is sent only with the shown emoji as its last part, so it never outlives the confidence threshold.
   const parts = answer.composite.map((k) => ICONS[k]?.emoji);
   const composite =
-    emoji !== null && parts.length >= 2 && parts.length <= MAX_PARTS && parts.at(-1) === emoji && parts.every(Boolean)
+    emoji !== null && parts.length >= 2 && parts.length <= MAX_PARTS && parts.at(-1) === emoji && parts.every((part) => part && part !== GIFT_EMOJI)
       ? parts.join("")
       : null;
   const extra = composite === null ? {} : { composite };

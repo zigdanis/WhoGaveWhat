@@ -115,7 +115,7 @@ struct CloudGiftIconTests {
         #expect(result == GiftIntelligenceResult(emoji: "🏂🧥", value: nil, alternatives: ["🧥", "🏂"]))
     }
 
-    @Test(arguments: [#""🎁🎁🎁🎁""#, #""🧥""#, #""ski🧥""#, "7", "null"])
+    @Test(arguments: [#""🎁🎁🎁🎁""#, #""🧥""#, #""ski🧥""#, #""🏂🎸""#, #""🧥🏂""#, "7", "null"])
     func anInvalidCompositeKeepsTheSingleEmoji(_ composite: String) async {
         let transport = IconTransportStub()
         transport.body = #"{"emoji":"🧥","confidence":0.92,"alternatives":["🧥","🏂"],"composite":"# + composite + "}"
@@ -124,6 +124,17 @@ struct CloudGiftIconTests {
         let result = await gateway.suggestGift(named: "snowboard jacket", currency: .usd)
 
         #expect(result == GiftIntelligenceResult(emoji: "🧥", value: nil, alternatives: ["🧥", "🏂"]))
+    }
+
+    @Test func everyPartOfACompositeCanBeChosenOnItsOwn() async {
+        let transport = IconTransportStub()
+        // The ranking left the snowboarder out; the cycle still offers it after the jacket.
+        transport.body = #"{"emoji":"🧥","confidence":0.92,"alternatives":["🧥","🥼"],"composite":"🏂🧥"}"#
+        let gateway = makeGateway(transport: transport)
+
+        let result = await gateway.suggestGift(named: "snowboard jacket", currency: .usd)
+
+        #expect(result == GiftIntelligenceResult(emoji: "🏂🧥", value: nil, alternatives: ["🧥", "🏂", "🥼"]))
     }
 
     @Test func aCompositeWithoutAShownEmojiIsIgnored() async {

@@ -116,6 +116,24 @@ struct IconCyclingTests {
         #expect(state.aiLoading == false)
     }
 
+    @Test func aTapBeforeACompositeAnswerMovesToTheComposite() async throws {
+        let gateway = ScriptedIntelligenceGateway()
+        gateway.holdsRequests = true
+        gateway.results["snowboard jacket"] = GiftIntelligenceResult(
+            emoji: "🏂🧥", value: nil, alternatives: ["🧥", "🏂"])
+        let state = try makeState(gateway, debounce: .seconds(60))
+        state.setName("snowboard jacket")
+        let before = state.effectiveEmoji
+
+        state.cycleIcon()
+        await gateway.waitForRequests(1)
+        gateway.releaseRequests()
+        await state.suggestionTask?.value
+
+        #expect(before != "🏂🧥")
+        #expect(state.effectiveEmoji == "🏂🧥")
+    }
+
     @Test func aTapBeforeAnAnswerWithAnotherIconMovesToTheBestRankedOne() async throws {
         let gateway = ScriptedIntelligenceGateway()
         gateway.holdsRequests = true

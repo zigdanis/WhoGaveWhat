@@ -112,11 +112,16 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
             // The price is not snapped: for money it can be an amount written in the name.
             let single = decoded.emoji.flatMap(GiftEmoji.validated)
             let value = decoded.price.flatMap(Self.validatedPrice)
-            // A composite is shown first and its single emoji becomes the first candidate after it. It only comes
-            // with a shown emoji, which it ends with.
-            let composite = single == nil ? nil : decoded.composite.flatMap(GiftEmoji.validatedComposite)
+            // A composite is shown first. It only counts with a shown emoji that it ends with; after it the cycle
+            // offers that emoji, then each other part on its own, then the ranked candidates.
+            let composite = single.flatMap { single in
+                decoded.composite.flatMap(GiftEmoji.validatedComposite).flatMap {
+                    GiftEmoji.parts(of: $0).last == single ? $0 : nil
+                }
+            }
             let emoji = composite ?? single
-            let alternatives = composite == nil ? decoded.alternatives : [single].compactMap { $0 } + decoded.alternatives
+            let parts = composite.map { GiftEmoji.parts(of: $0).reversed() } ?? []
+            let alternatives = parts + decoded.alternatives
             // Nothing usable is still an answer, so asking again would only repeat it.
             let result = GiftIntelligenceResult(emoji: emoji, value: value, alternatives: alternatives)
             cache[cacheKey] = result
