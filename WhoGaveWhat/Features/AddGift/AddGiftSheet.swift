@@ -67,7 +67,7 @@ struct AddGiftSheet: View {
                         name: $state.name,
                         emoji: state.effectiveEmoji,
                         isInferringEmoji: state.aiLoading,
-                        onSelectEmoji: { state.open(.emoji) },
+                        onCycleEmoji: { state.cycleIcon() },
                         focus: $focus,
                         fromName: state.draft.fromID.map(composition.data.entityName),
                         toName: state.draft.toID.map(composition.data.entityName),
@@ -238,7 +238,7 @@ private struct GiftBasicsSection: View {
     @Binding var name: String
     let emoji: String
     let isInferringEmoji: Bool
-    let onSelectEmoji: () -> Void
+    let onCycleEmoji: () -> Void
     @FocusState.Binding var focus: AddGiftField?
     let fromName: String?
     let toName: String?
@@ -257,7 +257,6 @@ private struct GiftBasicsSection: View {
         VStack(spacing: 12) {
             HStack(spacing: 10) {
                 emojiSlot
-                    .modifier(pickerPopover(.emoji))
                 nameField
             }
 
@@ -326,11 +325,10 @@ private struct GiftBasicsSection: View {
     }
 
     /// The icon the gift will get: the keyword guess at once, the selected model's
-    /// pick when it arrives. Tapping opens the picker for a manual choice.
+    /// pick when it arrives. Each tap shows the model's next suggestion and keeps it.
     private var emojiSlot: some View {
-        Button(action: onSelectEmoji) {
-            Text(emoji)
-                .font(.system(size: 28))
+        Button(action: onCycleEmoji) {
+            GiftIconText(icon: emoji, size: 28)
                 .frame(width: 58, height: 58)
                 .background(fieldSurface)
                 .overlay(alignment: .bottomTrailing) {
@@ -343,6 +341,7 @@ private struct GiftBasicsSection: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Icon")
         .accessibilityValue(emoji)
+        .accessibilityHint("Shows another icon")
         .accessibilityIdentifier("add-gift.emoji")
     }
 
@@ -650,15 +649,14 @@ struct AddGiftPickerPopover: ViewModifier {
         switch kind {
         case .from, .to: PickerPopover.listHeight(rows: composition.data.people.count, addField: true)
         case .occasion: PickerPopover.listHeight(rows: composition.rankedOccasions.count, addField: true)
-        case .emoji: 470
         case .date: PickerPopover.dateHeight
         }
     }
 }
 
-/// One tap-to-reveal picker — from / to (a unified person list), occasion, emoji
-/// grid, or date — each with manual-entry support so the user can add a new
-/// option inline.
+/// One tap-to-reveal picker — from / to (a unified person list), occasion, or
+/// date — the lists with manual-entry support so the user can add a new option
+/// inline.
 struct AddGiftPickerPresentation: View {
     let kind: AddGiftPicker
     let state: AddGiftState
@@ -736,7 +734,6 @@ private struct AddGiftPickerSheet: View {
         case .from: "From"
         case .to: "To"
         case .occasion: "Occasion"
-        case .emoji: "Icon"
         case .date: "Pick a date"
         }
     }
@@ -764,8 +761,6 @@ private struct AddGiftPickerSheet: View {
             )
         case .occasion:
             occasionPicker
-        case .emoji:
-            emojiPicker
         case .date:
             datePicker
         }
@@ -807,76 +802,6 @@ private struct AddGiftPickerSheet: View {
             .padding(16)
         }
         .scrollIndicators(.hidden)
-    }
-
-    // MARK: Emoji
-
-    private var emojiPicker: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                // Manual-entry first — type your own before the grid of choices,
-                // with a live preview of the single character that will be used.
-                VStack(alignment: .leading, spacing: 7) {
-                    iconAddRow
-                    Text("Pick one below, or type your own — any letter or symbol fits.")
-                        .font(Font.app(12, .regular)).foregroundColor(Color.textSecondary)
-                        .padding(.horizontal, 4)
-                }
-                Card {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                        ForEach(emojiChoices, id: \.self) { e in
-                            Button {
-                                state.selectEmoji(e)
-                            } label: {
-                                Text(e).font(.system(size: 26))
-                                    .frame(maxWidth: .infinity).frame(height: 48)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: DesignMetrics.radiusSmall, style: .continuous)
-                                            .fill(state.draft.emoji == e ? Color.receivedTint : Color.fillTrack))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(12)
-                }
-            }
-            .padding(16)
-        }
-        .scrollIndicators(.hidden)
-    }
-
-    /// Manual icon entry with a live preview tile: only the first character is
-    /// used as the icon, so the preview makes that obvious as you type.
-    private var iconAddRow: some View {
-        Card {
-            HStack(spacing: 12) {
-                Text(iconPreview)
-                    .font(.system(size: 24))
-                    .frame(width: 46, height: 46)
-                    .background(RoundedRectangle(cornerRadius: DesignMetrics.radiusSmall, style: .continuous).fill(Color.fillTrack))
-                TextField("Type any icon or letter", text: $customText)
-                    .font(Font.app(16, .regular)).tint(Color.brand)
-                    .accessibilityIdentifier("add-gift.icon.custom")
-                Button {
-                    state.useCustomEmoji(customText); customText = ""
-                } label: {
-                    Text("Add").font(Font.app(15, .semibold)).foregroundColor(Color.onFill)
-                        .padding(.horizontal, 16).padding(.vertical, 8)
-                        .background(Capsule().fill(addDisabled ? Color.textTertiary : Color.brandFill))
-                }
-                .buttonStyle(.plain)
-                .disabled(addDisabled)
-                .accessibilityIdentifier("add-gift.icon.add")
-            }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-        }
-    }
-
-    /// First character of the typed text (the part actually used), or a gift
-    /// fallback while the field is empty.
-    private var iconPreview: String {
-        let g = customText.firstGrapheme
-        return g.isEmpty ? "🎁" : g
     }
 
     // MARK: Date
@@ -963,14 +888,6 @@ private struct AddGiftPickerSheet: View {
     private var addDisabled: Bool {
         customText.trimmingCharacters(in: .whitespaces).isEmpty
     }
-
-    private var emojiChoices: [String] {
-        [
-            "🎁", "💐", "⌚", "📚", "🧸", "🍫", "🍷", "🌸", "💍", "📱",
-            "🎧", "💸", "🎟️", "🎂", "🪴", "☕", "🪆", "🧱", "🧣", "🕯️"
-        ]
-    }
-
 }
 
 private struct PersonPickerContent: View {

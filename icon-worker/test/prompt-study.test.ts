@@ -58,7 +58,7 @@ describe("variants", () => {
         expect(variantPrompts(variant, currency).stage1.price).toEqual(price);
       }
     }
-    expect(Object.keys(variantPrompts(VARIANTS.baseline, null).stage1)).toEqual(["group"]);
+    expect(Object.keys(variantPrompts(VARIANTS.baseline, null).stage1)).toEqual(["group", "parts"]);
   });
 
   it("rejects a variant that changes the keys", () => {
@@ -75,14 +75,29 @@ describe("variants", () => {
     );
   });
 
+  it("rewrites the runner-up icon2 question of stage two like icon", () => {
+    const [first, second] = Object.keys(SUBGROUPS);
+    const sent = JSON.stringify(jevRequestBody("гитара", "jev-test", undefined, [first, second]));
+    const original = JSON.parse(sent);
+    const { text, stage } = rewriteBody(VARIANTS.short, sent);
+    const body = JSON.parse(text);
+    expect(stage).toBe(2);
+    expect(Object.keys(body.questions)).toEqual(["icon", "icon2"]);
+    expect(body.questions.icon2.instructions).toBe(body.questions.icon.instructions);
+    expect(body.questions.icon2.instructions).not.toBe(original.questions.icon.instructions);
+    expect(body.questions.icon2.criteria).toEqual(original.questions.icon2.criteria);
+  });
+
   it("compact stage 1 keeps the includes/excludes/examples shape in both languages with at most five examples", () => {
     const body = JSON.parse(rewriteBody(VARIANTS.compact, JSON.stringify(jevRequestBody("x", "m"))).text);
     for (const [key, text] of Object.entries<string>(body.questions.group.criteria)) {
       if (key === GENERIC_KEY) continue;
       expect(text).toMatch(/^Includes: .+; excludes: .+; examples: .+ \| Включает: .+; не включает: .+; примеры: .+$/);
-      const examples = text.split("; examples: ")[1].split(" | ")[0].split(", ");
-      expect(examples.length).toBeLessThanOrEqual(5);
+      // Some CLDR names hold commas themselves ("family: adult, adult, child"), so compare the joined names.
+      const examples = spread(SUBGROUPS[key].keys, 5).map((icon) => ICONS[icon]);
       expect(examples.length).toBe(Math.min(5, SUBGROUPS[key].keys.length));
+      expect(text).toContain(`; examples: ${examples.map((icon) => icon.en.tts).join(", ")} | `);
+      expect(text.endsWith(`; примеры: ${examples.map((icon) => icon.ru.tts).join(", ")}`)).toBe(true);
     }
   });
 });

@@ -286,4 +286,19 @@ struct GiftEmojiValidationTests {
             #expect(GiftEmoji.validated(text) == nil, "\(text)")
         }
     }
+
+    @Test func acceptsCompositesOfTwoOrThreeEmoji() {
+        for icon in ["🏂🧥", "🍫🍵☕", "🗾🇯🇵", "🧑‍🍳🎂", "👍🏽🎁"] {
+            #expect(GiftEmoji.validatedComposite(icon) == icon, "\(icon)")
+        }
+        #expect(GiftEmoji.validatedComposite(" 🏂🧥\n") == "🏂🧥")
+        #expect(GiftEmoji.parts(of: "🍫🍵☕") == ["🍫", "🍵", "☕"])
+        #expect(GiftEmoji.parts(of: "🧑‍🍳🇯🇵") == ["🧑‍🍳", "🇯🇵"])
+    }
+
+    @Test func rejectsCompositesOfOneOrFourEmojiOrText() {
+        for text in ["", "🎁", "🎁🎁🎁🎁", "🏂 🧥", "a🎁", "🎁7", "🎁🇦", "ski🧥"] {
+            #expect(GiftEmoji.validatedComposite(text) == nil, "\(text)")
+        }
+    }
 }

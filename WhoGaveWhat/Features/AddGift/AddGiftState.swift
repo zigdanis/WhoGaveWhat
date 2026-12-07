@@ -27,6 +27,20 @@ final class AddGiftState {
     /// True while the inferred icon is still the one the edited gift was stored with: nothing in this sheet
     /// replaced it. Saving then keeps whatever icon the stored gift has by then, including a late one.
     private var inheritsStoredEmoji = false
+    /// The icons a tap on the gift's icon cycles through, from the answer for the current name: its shown icon
+    /// first, then the other candidates in score order, never the default gift. Empty until an answer with icons
+    /// arrives; a later answer without ranked candidates (after a currency switch, say) keeps them, and a rename
+    /// clears them.
+    private(set) var iconAlternatives: [String] = []
+    /// The trimmed name the model has answered for, with or without icons or a price. A failed request (offline,
+    /// rate limited, timed out) is no answer, so the next tap asks again.
+    private var answeredName: String?
+    /// The icon shown when the icon was tapped before any answer had arrived; the answer moves on from it.
+    private var iconTappedBeforeAnswer: String?
+    /// The icon shown at the first tap for this name, so cycling without alternatives can return to it.
+    private var iconBeforeCycling: String?
+
+    private static let defaultEmoji = "🎁"
 
     init(
         route: GiftSheetRoute,
@@ -160,8 +174,9 @@ final class AddGiftState {
             }
             draft.value = digits.isEmpty ? nil : Int(digits)
             draft.valueTouched = true
-            // With a hand-picked emoji too, nothing an answer brings could still be used.
-            if draft.emoji != nil { cancelSuggestion() }
+            // With a hand-picked emoji too, nothing an answer brings could still be used, unless a tap on the
+            // icon waits for its alternatives.
+            if draft.emoji != nil, iconTappedBeforeAnswer == nil { cancelSuggestion() }
         }
     }
 
@@ -178,11 +193,15 @@ final class AddGiftState {
     /// pause in typing, asks the selected model for a better emoji and an approximate price.
     func setName(_ name: String) {
         guard name != draft.name else { return }
-        // An estimate belongs to the name it was made for; it must not be saved under another one.
+        // An estimate and suggested icons belong to the name they were made for; a hand-picked icon stays.
         if name.trimmingCharacters(in: .whitespacesAndNewlines)
             != draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         {
             clearEstimate()
+            iconAlternatives = []
+            answeredName = nil
+            iconTappedBeforeAnswer = nil
+            iconBeforeCycling = nil
         }
         draft.name = name
         // Without a specific keyword match, keep the emoji the gift already had instead of the generic one.
@@ -195,8 +214,9 @@ final class AddGiftState {
     private func scheduleSuggestion(after delay: Duration) {
         cancelSuggestion()
         let trimmed = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        // A hand-picked emoji still leaves the price to estimate while the user hasn't entered one.
-        let wantsAnswer = draft.emoji == nil || !draft.valueTouched
+        // A hand-picked emoji still leaves the price to estimate while the user hasn't entered one,
+        // and a tap on the icon still wants the alternatives.
+        let wantsAnswer = draft.emoji == nil || !draft.valueTouched || iconTappedBeforeAnswer != nil
         guard wantsAnswer, trimmed.count >= 2, suggestGift.isIntelligenceAvailable else {
             // No answer is coming for this name, so an estimate for an earlier one would be stale.
             clearEstimate()
@@ -206,8 +226,8 @@ final class AddGiftState {
         suggestionTask = Task {
             try? await Task.sleep(for: delay)
             guard !isStale(trimmed) else { return }
-            // The spinner belongs to the icon, so it stays hidden over a hand-picked emoji.
-            aiLoading = draft.emoji == nil
+            // The spinner belongs to the icon, so it stays hidden over a hand-picked emoji unless a tap waits.
+            aiLoading = draft.emoji == nil || iconTappedBeforeAnswer != nil
             let started = Date()
             // The price comes back in the currency it was asked for, which the gift keeps if saved with it.
             let currency = draft.currency
@@ -228,9 +248,20 @@ final class AddGiftState {
                     hasPrice: result?.value != nil,
                     latencyMilliseconds: Int(Date().timeIntervalSince(started) * 1_000)))
             aiLoading = false
+            if result != nil { answeredName = trimmed }
+            // A known ranked list stays unless the new answer ranks candidates too: an answer with only an icon
+            // (the on-device model's, after a currency switch) would shorten the cycle to that icon.
+            if let result, !result.alternatives.isEmpty || iconAlternatives.isEmpty {
+                let choices = Self.iconChoices(for: result)
+                if !choices.isEmpty { iconAlternatives = choices }
+            }
             if let emoji = result?.emoji, draft.emoji == nil {
                 draft.aiEmoji = emoji
                 inheritsStoredEmoji = false
+            }
+            if let tapped = iconTappedBeforeAnswer {
+                iconTappedBeforeAnswer = nil
+                showIcon(after: tapped)
             }
             // The user's own value always wins; an answer without a price clears an earlier estimate.
             // A price for a currency the user has since switched away from is dropped; the switch asked again.
@@ -301,30 +332,93 @@ final class AddGiftState {
         draft.occasion = occasion
         picker = nil
     }
+    /// Stores `emoji` as the user's own pick, which a later answer or rename never replaces.
     func selectEmoji(_ emoji: String) {
-        pickEmoji(emoji, custom: false)
-    }
-
-    private func pickEmoji(_ emoji: String, custom: Bool) {
         draft.emoji = emoji
-        analytics.track(.giftIconPicked(custom: custom))
         // An answer still on its way can bring the price; it never replaces the picked emoji.
         if draft.valueTouched { cancelSuggestion() }
         aiLoading = false
-        picker = nil
     }
     func selectDate(_ date: Date) { draft.date = date; picker = nil }
 
-    func useCustomEmoji(_ value: String) {
-        let emoji = value.firstGrapheme
-        guard !emoji.isEmpty else { return }
-        pickEmoji(emoji, custom: true)
+    /// A tap on the gift's icon shows the next suggested icon and keeps it as the user's pick. Without
+    /// suggestions for this name yet, it asks the model right away and moves on once the answer arrives.
+    func cycleIcon() {
+        let shown = effectiveEmoji
+        if iconBeforeCycling == nil { iconBeforeCycling = shown }
+        let trimmed = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let canAsk = trimmed.count >= 2 && suggestGift.isIntelligenceAvailable
+        guard iconAlternatives.isEmpty, answeredName != trimmed, canAsk else {
+            showIcon(after: shown)
+            return
+        }
+        // A later tap while waiting changes nothing: the answer moves one step from the icon first tapped.
+        if iconTappedBeforeAnswer != nil, pendingSuggestionName == trimmed { return }
+        iconTappedBeforeAnswer = shown
+        if let inFlightRequest, inFlightRequest.name == trimmed {
+            // The request already sent for this name brings the icons; show that it is on its way.
+            aiLoading = true
+        } else {
+            scheduleSuggestion(after: .zero)
+        }
+    }
+
+    /// The icon after `current` in the cycle, stored as the user's pick. The cycle starts with the icon shown
+    /// before the first tap, then the suggested icons in their order, then the default gift; without suggestions,
+    /// the icon shown before cycling, the automatic one and the gift. Leading with the icon first shown keeps the
+    /// best-ranked suggestion right after it, wherever the answer listed that icon (or when it listed it not at all).
+    /// A composite answer keeps its own order instead (the composite, then its parts, then the others) with the
+    /// icon first shown after them, and the first pick moves to the composite from whatever icon was shown.
+    private func showIcon(after current: String) {
+        let fromAI = !iconAlternatives.isEmpty
+        let automatic = draft.aiEmoji ?? suggestGift.instantSuggestion(for: draft.name).emoji
+        let first = iconBeforeCycling ?? current
+        let composite = iconAlternatives.first.flatMap { GiftEmoji.parts(of: $0).count > 1 ? $0 : nil }
+        let shownFirst = [first].filter { $0 != Self.defaultEmoji }
+        let candidates =
+            !fromAI
+            ? [first, automatic, Self.defaultEmoji]
+            : composite == nil
+                ? shownFirst + iconAlternatives + [Self.defaultEmoji]
+                : iconAlternatives + shownFirst + [Self.defaultEmoji]
+        var seen = Set<String>()
+        let cycle = candidates.filter { seen.insert($0).inserted }
+        guard cycle.count > 1 || cycle.first != current else { return }
+        let picksComposite = composite != nil && current != composite && draft.emoji == nil
+        let position = picksComposite ? 0 : cycle.firstIndex(of: current).map { ($0 + 1) % cycle.count } ?? 0
+        selectEmoji(cycle[position])
+        analytics.track(.giftIconCycled(position: position, fromAI: fromAI))
+    }
+
+    /// The answer's icons to cycle through, in the answer's own score order, with its icon added last when the
+    /// list left it out. A composite icon leads instead: it is the answer's best, and a tap from any other icon
+    /// should reach it first. `showIcon` puts the icon shown before the first tap in front, so the best-ranked
+    /// other candidate always comes next. The gift is left out: the cycle always ends with it.
+    private static func iconChoices(for result: GiftIntelligenceResult) -> [String] {
+        var seen: Set<String> = [defaultEmoji]
+        let icon = result.emoji.map { [$0] } ?? []
+        let isComposite = result.emoji.map { GiftEmoji.parts(of: $0).count > 1 } ?? false
+        let ordered = isComposite ? icon + result.alternatives : result.alternatives + icon
+        return ordered.filter { seen.insert($0).inserted }
+    }
+
+    /// Save while a tap still waits for its icons: the tap asked for another icon, so it must not be lost, and
+    /// the answer must not replace the icon after the sheet closes. The tap moves on as if the answer had brought
+    /// no icons (from the shown icon to the default gift, usually), and when that cycle has nowhere to go (the
+    /// shown icon already is the gift), the shown icon is kept. Either way it is the user's pick, so nothing
+    /// is handed over to follow after Save.
+    private func commitWaitingTap() {
+        guard let tapped = iconTappedBeforeAnswer else { return }
+        iconTappedBeforeAnswer = nil
+        showIcon(after: tapped)
+        if draft.emoji == nil { selectEmoji(tapped) }
     }
 
     /// Closes the sheet only once the gift is stored. After a failure everything entered stays in the draft
     /// and the error is shown, so Save can simply be tapped again.
     func save(using composition: AppComposition) {
         guard input.canSave else { return }
+        commitWaitingTap()
         let iconRequest = pendingIconRequest
         switch composition.saveGift(input, iconRequest: iconRequest) {
         case .saved:
@@ -343,6 +437,7 @@ final class AddGiftState {
     }
 
     func cancel() {
+        iconTappedBeforeAnswer = nil
         cancelSuggestion()
     }
 }
@@ -353,7 +448,6 @@ extension AddGiftPicker {
         case .from: .giver
         case .to: .recipient
         case .occasion: .occasion
-        case .emoji: .icon
         case .date: .date
         }
     }

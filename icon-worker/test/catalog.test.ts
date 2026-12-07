@@ -5,13 +5,18 @@ import {
   MAX_CHOICE_OPTIONS,
   MAX_EMOJI_VERSION,
   SUBGROUP_NOTES,
+  SUBGROUP_SPLITS,
   buildCatalog,
+  catalogSubgroup,
   catalogVersion,
   generateModule,
   iconKey,
   isEligible,
+  mergeAnnotations,
   parseEmojiTest,
   sha256,
+  sortLetter,
+  exampleIcons,
   subgroupKey,
   type Annotations,
   type Sources,
@@ -20,13 +25,18 @@ import { CATALOG_VERSION, GENERIC_KEY, ICONS, SUBGROUPS, describeIcon } from "..
 import { emojiCriteria as iconCriteria, groupCriteria as subgroupCriteria } from "../src/catalog";
 import committedModule from "../src/cldr-catalog.ts?raw";
 import emojiTest from "../eval/data/emoji-test.txt?raw";
+import { MAX_STAGE_TWO_QUESTIONS, SPLIT_SIBLINGS, jevRequestBody } from "../src/jev";
 import cldrEn from "../eval/data/cldr-en.json";
 import cldrRu from "../eval/data/cldr-ru.json";
+import cldrDerivedEn from "../eval/data/cldr-derived-en.json";
+import cldrDerivedRu from "../eval/data/cldr-derived-ru.json";
 
+type BaseFile = Parameters<typeof mergeAnnotations>[0];
+type DerivedFile = Parameters<typeof mergeAnnotations>[1];
 const sources: Sources = {
   emojiTest,
-  en: cldrEn.annotations.annotations as Annotations,
-  ru: cldrRu.annotations.annotations as Annotations,
+  en: mergeAnnotations(cldrEn as unknown as BaseFile, cldrDerivedEn as unknown as DerivedFile),
+  ru: mergeAnnotations(cldrRu as unknown as BaseFile, cldrDerivedRu as unknown as DerivedFile),
 };
 
 const withoutNone = Object.entries(ICONS).filter(([key]) => key !== GENERIC_KEY);
@@ -92,52 +102,86 @@ describe("emoji version cap", () => {
 });
 
 describe("eligibility", () => {
-  const entries = parseEmojiTest(emojiTest);
+  const people = withoutNone.filter(([, i]) => i.group === "People & Body").map(([, i]) => i.emoji);
 
-  it("drops what no gift looks like", () => {
+  it("keeps every group except components, with faces, people, symbols and flags", () => {
     const groups = new Set(withoutNone.map(([, icon]) => icon.group));
     expect([...groups].sort()).toEqual([
       "Activities",
       "Animals & Nature",
+      "Flags",
       "Food & Drink",
       "Objects",
       "People & Body",
       "Smileys & Emotion",
+      "Symbols",
       "Travel & Places",
     ]);
+    const emoji = new Set(withoutNone.map(([, icon]) => icon.emoji));
+    for (const expected of ["😂", "🤡", "🧡", "🧑‍⚕️", "🧑‍🎓", "🎅", "🧑‍🧑‍🧒", "♈", "♻️", "5️⃣", "🇯🇵", "🇷🇺", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "🏁", "🐈‍⬛", "❤️‍🔥"]) {
+      expect(emoji.has(expected), expected).toBe(true);
+    }
+  });
+
+  it("drops skin tones, hair styles and gendered duplicates of a kept neutral person", () => {
     for (const [, icon] of withoutNone) {
       const codepoints = codepointsOf(icon.emoji);
-      expect(codepoints).not.toContain(0x200d);
-      expect(codepoints.filter((c) => c >= 0x1f3fb && c <= 0x1f3ff)).toEqual([]);
-      expect(codepoints.some((c) => c >= 0x1f1e6 && c <= 0x1f1ff)).toBe(false);
+      expect(codepoints.filter((c) => c >= 0x1f3fb && c <= 0x1f3ff), icon.emoji).toEqual([]);
+      expect(codepoints.filter((c) => c >= 0x1f9b0 && c <= 0x1f9b3), icon.emoji).toEqual([]);
+      if (codepoints.includes(0x200d)) {
+        expect(codepoints.some((c) => [0x2640, 0x2642, 0x1f468, 0x1f469].includes(c)), icon.emoji).toBe(false);
+      }
     }
-    // Other faces/people are omitted; gift-related care, sports, hearts and a toy robot remain.
-    expect(withoutNone.filter(([, i]) => i.group === "Smileys & Emotion").map(([, i]) => i.emoji)).toEqual([
-      "🤖",
-      "💌",
-      "💝",
-      "💕",
-      "❤️",
-      "💋",
-    ]);
-    const people = withoutNone.filter(([, i]) => i.group === "People & Body");
-    expect(people.map(([, i]) => i.emoji)).toEqual(
-      expect.arrayContaining(["👋", "👌", "👍", "👏", "💅", "👀", "👅", "🦶"]),
-    );
-    expect(people.every(([, i]) => /^(hand|body)|^hands$|^person($|-)/.test(i.subgroup))).toBe(true);
+    for (const dropped of ["👨", "👩", "👦", "👧", "👴", "👵", "👫", "👬", "👭", "🤶", "🧑‍🎄", "🫃", "🫄"]) {
+      expect(people, dropped).not.toContain(dropped);
+    }
+    for (const kept of ["🧑", "🧒", "🧓", "🧑‍🤝‍🧑", "🎅", "🤰", "👸", "🤴", "💃", "🕺"]) expect(people, kept).toContain(kept);
+    // The gender signs themselves are symbols and stay.
+    expect(withoutNone.map(([, i]) => i.emoji)).toEqual(expect.arrayContaining(["♀️", "♂️"]));
   });
 
   it("flags the cases directly", () => {
     const entry = (hex: string, group: string) => ({ codepoints: hex.split(" ").map((h) => parseInt(h, 16)), group });
     expect(isEligible(entry("1F381", "Activities"))).toBe(true);
+    expect(isEligible(entry("1F600", "Smileys & Emotion"))).toBe(true);
+    expect(isEligible(entry("2764 FE0F 200D 1F525", "Smileys & Emotion"))).toBe(true); // ZWJ heart on fire
+    expect(isEligible(entry("1F9D1 200D 2695 FE0F", "People & Body"))).toBe(true); // health worker
+    expect(isEligible(entry("1F1E9 1F1EA", "Flags"))).toBe(true);
+    expect(isEligible(entry("1F4AF", "Symbols"))).toBe(true);
+    expect(isEligible(entry("2640 FE0F", "Symbols"))).toBe(true);
     expect(isEligible(entry("1F44D 1F3FD", "People & Body"))).toBe(false); // skin tone
-    expect(isEligible(entry("2764 FE0F 200D 1F525", "Smileys & Emotion"))).toBe(false); // ZWJ
-    expect(isEligible(entry("1F600", "Smileys & Emotion"))).toBe(false); // plain face
-    for (const hex of ["1F486", "1F487", "1F9D6", "1F6C0"]) expect(isEligible(entry(hex, "People & Body"))).toBe(true);
-    expect(isEligible(entry("1F9D1", "People & Body"))).toBe(false); // person
-    expect(isEligible(entry("1F1E9 1F1EA", "Flags"))).toBe(false);
+    expect(isEligible(entry("1F9D1 200D 1F9B0", "People & Body"))).toBe(false); // hair style
+    expect(isEligible(entry("1F3C3 200D 2640 FE0F", "People & Body"))).toBe(false); // woman running
+    expect(isEligible(entry("1F468 200D 2695 FE0F", "People & Body"))).toBe(false); // man health worker
+    expect(isEligible(entry("1F468 200D 1F469 200D 1F467", "People & Body"))).toBe(false); // family: man, woman, girl
+    expect(isEligible(entry("1F6B6 200D 27A1 FE0F", "People & Body"))).toBe(false); // person walking facing right
+    expect(isEligible(entry("1F468", "People & Body"))).toBe(false); // man
     expect(isEligible(entry("1F44D", "Component"))).toBe(false);
-    expect(isEligible(entry("1F4AF", "Symbols"))).toBe(false);
+  });
+});
+
+describe("split subgroups", () => {
+  it("splits country flags by the English name, into parts that fit one question", () => {
+    expect(Object.keys(SUBGROUP_SPLITS)).toEqual(["country-flag"]);
+    const a = SUBGROUPS.country_flag_a_l;
+    const m = SUBGROUPS.country_flag_m_z;
+    expect([a.keys.length, m.keys.length]).toEqual([136, 123]);
+    for (const key of a.keys) expect(sortLetter(ICONS[key].en.tts) <= "L", ICONS[key].en.tts).toBe(true);
+    for (const key of m.keys) expect(sortLetter(ICONS[key].en.tts) >= "M", ICONS[key].en.tts).toBe(true);
+    expect(SUBGROUPS.country_flag).toBeUndefined();
+    expect(ICONS[iconKey(codepointsOf("🇩🇪"))].subgroup).toBe("country-flag-a-l");
+    expect(ICONS[iconKey(codepointsOf("🇷🇺"))].subgroup).toBe("country-flag-m-z");
+  });
+
+  it("sorts names by their first letter without prefix or diacritics", () => {
+    expect(sortLetter("flag: Åland Islands")).toBe("A");
+    expect(sortLetter("flag: Türkiye")).toBe("T");
+    expect(sortLetter("flag: St. Kitts & Nevis")).toBe("S");
+    expect(sortLetter("Lime")).toBe("L");
+    const en = (tts: string) => ({ tts, keywords: [] });
+    expect(catalogSubgroup("country-flag", en("flag: Lithuania"))).toBe("country-flag-a-l");
+    expect(catalogSubgroup("country-flag", en("flag: Madagascar"))).toBe("country-flag-m-z");
+    expect(catalogSubgroup("event", en("wrapped gift"))).toBe("event");
   });
 });
 
@@ -156,18 +200,19 @@ describe("entries", () => {
   it("is one grapheme per emoji and keeps FE0F where Unicode requires it", () => {
     for (const [key, icon] of withoutNone) {
       expect(graphemes(icon.emoji), key).toEqual([icon.emoji]);
-      // GiftEmoji.validated: emoji base; text-default bases require an emoji presentation selector.
+      // GiftEmoji.validated: emoji base; text-default bases require an emoji presentation selector (or a keycap).
       const first = [...icon.emoji][0];
       expect(/\p{Emoji}/u.test(first), key).toBe(true);
       expect(/\p{Emoji_Presentation}/u.test(first) || icon.emoji.includes("\uFE0F"), key).toBe(true);
+      if (first.codePointAt(0)! < 0x80) expect(icon.emoji, key).toContain("\u20E3");
     }
     expect(ICONS.e_2764_fe0f.emoji).toBe("❤️");
     expect(ICONS.e_2708_fe0f.emoji).toBe("✈️");
     expect(ICONS.e_1f381.emoji).toBe("\u{1F381}");
-    // The 123 text-default emoji (✈️, ☀️, ❄️, ...) keep the selector that makes them emoji.
+    // The 233 emoji with a text-default part (✈️, ☀️, 5️⃣, 🏳️‍🌈, ...) keep the selector that makes them emoji.
     const selected = withoutNone.filter(([, icon]) => icon.emoji.includes("\uFE0F"));
-    expect(selected.length).toBe(123);
-    for (const [key, icon] of selected) expect(key, icon.emoji).toMatch(/_fe0f$/);
+    expect(selected.length).toBe(233);
+    for (const [key, icon] of selected) expect(key, icon.emoji).toMatch(/_fe0f(_|$)/);
   });
 
   it("carries the group, subgroup, and CLDR en/ru names and all keywords, including for emoji CLDR stores without FE0F", () => {
@@ -193,6 +238,9 @@ describe("entries", () => {
     // The benchmark loader found no annotation for ❤️ because CLDR's key is "❤".
     expect(ICONS.e_2764_fe0f.ru.tts).toBe("алое сердце");
     expect(ICONS.e_2764_fe0f.en.keywords).toEqual(["emotion", "heart", "love", "red"]);
+    // Country flags and keycaps have only CLDR's derived names.
+    expect(ICONS[iconKey(codepointsOf("🇯🇵"))]).toMatchObject({ en: { tts: "flag: Japan" }, ru: { tts: "флаг: Япония" } });
+    expect(ICONS.e_23_fe0f_20e3.en.tts).toBe("keycap: #");
   });
 
   it("includes none as a generic 🎁 outside every subgroup", () => {
@@ -203,12 +251,12 @@ describe("entries", () => {
 });
 
 describe("counts", () => {
-  it("matches the Unicode 16 data: 899 emoji in 64 subgroups, at most 63 per subgroup", () => {
-    expect(withoutNone.length).toBe(899);
-    expect(Object.keys(ICONS).length).toBe(900);
-    expect(Object.keys(SUBGROUPS).length).toBe(64);
-    expect(Math.max(...Object.values(SUBGROUPS).map((s) => s.keys.length))).toBe(63);
-    expect(new Set(withoutNone.map(([, i]) => i.subgroup)).size).toBe(64);
+  it("matches the Unicode 16 data: 1,690 emoji in 99 subgroups, at most 136 per subgroup", () => {
+    expect(withoutNone.length).toBe(1690);
+    expect(Object.keys(ICONS).length).toBe(1691);
+    expect(Object.keys(SUBGROUPS).length).toBe(99);
+    expect(Math.max(...Object.values(SUBGROUPS).map((s) => s.keys.length))).toBe(136);
+    expect(new Set(withoutNone.map(([, i]) => i.subgroup)).size).toBe(99);
   });
 
   it("puts every icon in exactly one subgroup, in CLDR order", () => {
@@ -238,13 +286,40 @@ describe("subgroup descriptions", () => {
       expect(subgroup.description, id).toMatch(
         /^Includes: [^;|]+; excludes: [^;|]+; examples: [^|]+ \| Включает: [^;|]+; не включает: [^;|]+; примеры: [^|]+$/,
       );
-      expect(subgroup.description, id).toContain(
-        `examples: ${subgroup.keys.map((key) => ICONS[key].en.tts).join(", ")}`,
+      const note = SUBGROUP_NOTES[subgroup.subgroup];
+      const shown = exampleIcons(
+        subgroup.subgroup,
+        subgroup.keys.map((key) => ICONS[key]),
       );
-      expect(subgroup.description, id).toContain(
-        `примеры: ${subgroup.keys.map((key) => ICONS[key].ru.tts).join(", ")}`,
+      const name = (tts: string) => (note.namesOnly ? tts.replace(/^[^:]+: /, "") : tts);
+      expect(subgroup.description, id).toContain(`examples: ${shown.map((icon) => name(icon.en.tts)).join(", ")} | `);
+      expect(subgroup.description.endsWith(`примеры: ${shown.map((icon) => name(icon.ru.tts)).join(", ")}`), id).toBe(
+        true,
       );
     }
+  });
+
+  it("lists every name unless a note picks its examples, and flags without their prefix", () => {
+    const picked = Object.entries(SUBGROUP_NOTES).filter(([, note]) => note.examples !== undefined);
+    for (const [name, note] of picked) {
+      const icons = SUBGROUPS[subgroupKey(name)].keys.map((key) => ICONS[key]);
+      expect(exampleIcons(name, icons).length, name).toBe(note.examples!.length);
+      expect(note.examples!.length, name).toBeLessThan(icons.length);
+    }
+    // Subgroups from the 899-emoji catalog with the same members keep every name, as benchmarked.
+    expect(SUBGROUP_NOTES["food-prepared"].examples).toBeUndefined();
+    expect(SUBGROUPS.food_prepared.keys.every((key) => SUBGROUPS.food_prepared.description.includes(ICONS[key].en.tts))).toBe(
+      true,
+    );
+    expect(SUBGROUPS.country_flag_a_l.description).toContain("examples: China, Germany, Georgia, Italy | ");
+    expect(SUBGROUPS.country_flag_m_z.description).toContain("Россия");
+    expect(SUBGROUPS.country_flag_m_z.description).not.toContain("флаг: ");
+  });
+
+  it("fails on an example that is not in its subgroup", () => {
+    const icon = ICONS.e_1f600;
+    expect(() => exampleIcons("face-smiling", [icon])).not.toThrow();
+    expect(() => exampleIcons("face-smiling", [ICONS.e_1f602])).toThrow(/examples of subgroup "face-smiling"/);
   });
 
   it("makes the generator fail rather than ship a subgroup without a description", async () => {
@@ -259,6 +334,15 @@ describe("subgroup descriptions", () => {
     const ru = { ...sources.ru };
     delete ru["🎁"];
     await expect(buildCatalog({ ...sources, ru })).rejects.toThrow(/no Russian CLDR annotation for 🎁/);
+  });
+});
+
+describe("split siblings", () => {
+  it("pairs real subgroups both ways", () => {
+    for (const [half, other] of Object.entries(SPLIT_SIBLINGS)) {
+      expect(Object.hasOwn(SUBGROUPS, half) && Object.hasOwn(SUBGROUPS, other)).toBe(true);
+      expect(SPLIT_SIBLINGS[other]).toBe(half);
+    }
   });
 });
 
@@ -281,8 +365,27 @@ describe("criteria", () => {
       expect(Object.keys(options)).toEqual([...subgroup.keys, "none"]);
       expect(Object.keys(options).length).toBeLessThanOrEqual(MAX_CHOICE_OPTIONS);
     }
-    expect(Math.max(...Object.keys(SUBGROUPS).map((id) => Object.keys(iconCriteria(id)).length))).toBe(64);
+    expect(Math.max(...Object.keys(SUBGROUPS).map((id) => Object.keys(iconCriteria(id)).length))).toBe(137);
     expect(() => iconCriteria("no_such_subgroup")).toThrow("unknown subgroup");
+  });
+
+  // Jev rejects a question above 32k tokens (64k per request): https://docs.typesafe.ai/models#context-length.
+  // Live on 2026-12-07 a 51,514-character group question plus the price question used 26,659 input tokens (about 0.51
+  // per character), so 52,000 characters keep the group question near 27k tokens.
+  it("keeps the stage-1 group question below Jev's 32k-token limit per question", () => {
+    const { questions } = jevRequestBody("выпрямитель для волос", "jev-1.14.0", "RUB");
+    expect("group" in questions && JSON.stringify(questions.group).length).toBeLessThanOrEqual(52_000);
+  });
+
+  it("keeps the largest stage-2 request, four subgroups' questions, well below the limits", () => {
+    const sizes = Object.keys(SUBGROUPS)
+      .map((id) => ({ id, size: JSON.stringify(jevRequestBody("x", "jev-1.14.0", undefined, [id]).questions).length }))
+      .sort((a, b) => b.size - a.size);
+    expect(sizes.slice(0, 2).map(({ id }) => id).sort()).toEqual(["country_flag_a_l", "country_flag_m_z"]);
+    const largest = sizes.slice(0, MAX_STAGE_TWO_QUESTIONS).map(({ id }) => id);
+    const four = jevRequestBody("флаг", "jev-1.14.0", undefined, largest).questions;
+    expect("icon" in four && JSON.stringify(four.icon).length).toBeLessThanOrEqual(26_000);
+    expect(JSON.stringify(four).length).toBeLessThanOrEqual(52_000);
   });
 
   it("describes an icon by its names and keywords in both languages", () => {

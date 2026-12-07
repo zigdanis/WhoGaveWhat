@@ -1,6 +1,8 @@
 import Foundation
 
-/// Best-effort icon and price inference. The request body is the gift name and the currency.
+/// Best-effort icon and price inference. The request body is the gift name and the currency. A successful answer
+/// is never nil, even with no icon, price or candidates: the name was answered. Nil means the request failed
+/// (offline, rate limited, a server error, an unreadable body), and a failure is never cached, so it is asked again.
 @MainActor
 final class CloudGiftIconGateway: GiftIntelligenceGateway {
     nonisolated static let endpoint = URL(string: "https://whogavewhat-icons.zigdanis.workers.dev")!
@@ -9,23 +11,24 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
     private struct IconResponse: Decodable {
         let emoji: String?
         let price: Double?
+        let alternatives: [String]
+        /// Two or three emoji in one icon, the shown `emoji` last; absent for a single icon and from older servers.
+        let composite: String?
 
-        enum CodingKeys: String, CodingKey { case emoji, price }
+        enum CodingKeys: String, CodingKey { case emoji, price, alternatives, composite }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             emoji = try container.decodeIfPresent(String.self, forKey: .emoji)
-            // A malformed price must not discard a good icon.
+            // A malformed price or list must not discard a good icon. Older servers send no list.
             price = try? container.decodeIfPresent(Double.self, forKey: .price)
+            alternatives = (try? container.decodeIfPresent([String].self, forKey: .alternatives)) ?? []
+            composite = try? container.decodeIfPresent(String.self, forKey: .composite)
         }
     }
 
     /// The largest amount the app accepts as an estimate; the server never returns more.
     private static let maximumPrice = 10_000_000.0
-
-    private struct CacheEntry {
-        let result: GiftIntelligenceResult?
-    }
 
     private let preferences: PreferencesGateway
     private let baseURL: URL
@@ -33,7 +36,7 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
     private let now: @MainActor () -> Date
     private let analytics: AnalyticsGateway
     private var backoffUntil = Date.distantPast
-    private var cache: [String: CacheEntry] = [:]
+    private var cache: [String: GiftIntelligenceResult] = [:]
     private var cacheOrder: [String] = []
 
     init(
@@ -76,7 +79,7 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
         let installID = preferences.installID
         // The estimate is in the requested currency, so each currency has its own entry.
         let cacheKey = "\(currency.code)\n\(normalized)"
-        if let entry = cache[cacheKey] { return entry.result }
+        if let cached = cache[cacheKey] { return cached }
         guard now() >= backoffUntil else { return nil }
 
         var request = URLRequest(url: baseURL.appendingPathComponent("v1/gift-icon"), timeoutInterval: 8)
@@ -107,10 +110,21 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
             let decoded = try JSONDecoder().decode(IconResponse.self, from: data)
             // The server applies the confidence thresholds and returns no emoji or price below them.
             // The price is not snapped: for money it can be an amount written in the name.
-            let emoji = decoded.emoji.flatMap(GiftEmoji.validated)
+            let single = decoded.emoji.flatMap(GiftEmoji.validated)
             let value = decoded.price.flatMap(Self.validatedPrice)
-            let result = emoji == nil && value == nil ? nil : GiftIntelligenceResult(emoji: emoji, value: value)
-            cache[cacheKey] = CacheEntry(result: result)
+            // A composite is shown first. It only counts with a shown emoji that it ends with; after it the cycle
+            // offers that emoji, then each other part on its own, then the ranked candidates.
+            let composite = single.flatMap { single in
+                decoded.composite.flatMap(GiftEmoji.validatedComposite).flatMap {
+                    GiftEmoji.parts(of: $0).last == single ? $0 : nil
+                }
+            }
+            let emoji = composite ?? single
+            let parts = composite.map { GiftEmoji.parts(of: $0).reversed() } ?? []
+            let alternatives = parts + decoded.alternatives
+            // Nothing usable is still an answer, so asking again would only repeat it.
+            let result = GiftIntelligenceResult(emoji: emoji, value: value, alternatives: alternatives)
+            cache[cacheKey] = result
             cacheOrder.append(cacheKey)
             if cacheOrder.count > 100 {
                 cache.removeValue(forKey: cacheOrder.removeFirst())

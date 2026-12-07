@@ -65,8 +65,7 @@ struct GiftDetailView: View {
     private func heroCard(_ g: Gift, _ fm: GiftDirectionAppearance) -> some View {
         VStack(spacing: 12) {
             HStack(alignment: .center, spacing: 14) {
-                Text(g.emoji)
-                    .font(.system(size: 28))
+                GiftIconText(icon: g.emoji, size: 28)
                     .frame(width: 58, height: 58)
                     .background(
                         RoundedRectangle(cornerRadius: heroInnerRadius, style: .continuous)

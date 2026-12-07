@@ -11,14 +11,22 @@ the app holds no secret.
 (a random per-install UUID) and `{"name": "<gift name>"}`, optionally with
 `"currency": "RUB"` or `"USD"` to also get a price.
 
-- `200 {"emoji": "🎸", "confidence": 0.82}`. `emoji` is `null` when no specific icon fits
-  or confidence is below `MIN_CONFIDENCE`; the app then keeps its own icon.
+- `200 {"emoji": "🎸", "confidence": 0.82, "alternatives": ["🎸", "🎻", "🎹", "🎤", "🎧"]}`. `emoji` is `null`
+  when no specific icon fits or confidence is below `MIN_CONFIDENCE`; the app then keeps its own icon.
+  `alternatives` lists up to five distinct emoji in score order that the app cycles through when the user taps the
+  icon: the shown `emoji` and Jev's other likely picks (see below). The shown `emoji` is not necessarily first (a
+  runner-up can outscore it; the app moves it to the front itself), and the gift 🎁 is never listed. It can list
+  candidates while `emoji` is `null` (low confidence, or `none` in the second stage), and is empty after `none` in the
+  first. Older apps ignore it.
+- `composite` (only when there is one): two or three emoji in one icon, e.g. `"🏂🧥"` for a snowboard jacket,
+  with the shown `emoji` last. It is sent only alongside a shown `emoji`; newer apps show it first and draw its parts
+  on a diagonal in the same tile, older apps ignore it and keep the single `emoji`.
 - With `currency`, the answer also has `"price": 10000, "priceConfidence": 0.44`. `price` is a whole
   number in that currency, or `null` when Jev is not sure enough (`priceConfidence` below
   `MIN_PRICE_CONFIDENCE`) or gave no usable price. `priceConfidence` says how concentrated Jev's
   probability is around the estimate, from 0 for an even spread to 1, or is Jev's own confidence when
-  it sent no distribution (see below). Requests without `currency` get exactly the
-  icon-only answer above, so older app versions are unaffected.
+  it sent no distribution (see below). Requests without `currency` get the icon-only answer above, so
+  older app versions are unaffected.
 - `400 invalid_request`: missing or malformed install ID, name outside 2–80 characters,
   a `currency` other than `RUB` or `USD`, body over 4 KB, or not JSON.
 - `429 rate_limited`, `503 budget_exhausted` or `503 unavailable`, each with `Retry-After`: until the
@@ -31,12 +39,19 @@ the app holds no secret.
 
 - `scripts/build-cldr-catalog.ts` reads the pinned CLDR English/Russian annotations and Unicode
   emoji list in `eval/data/` and generates committed `src/cldr-catalog.ts`. Wrangler runs it at build
-  time; the Worker imports a module and never reads files. It keeps fully-qualified single emoji,
-  excluding ZWJ sequences, skin tones, flags, components and Symbols. Smileys and People are limited
-  to gift-related hearts, kisses, a robot toy, hands, body/baby/maternity care, and sporting/rest activities. Each entry retains its Unicode group/subgroup,
-  both TTS names and all keywords. The pinned data and selective gift filter produce **899 emoji in
-  64 subgroups**, rather than the estimated 850/49; stage one has 65 options and the largest stage
-  two has 64 (including `none`). Emoji presentation selectors (U+FE0F) are preserved.
+  time; the Worker imports a module and never reads files. So that an icon exists for any occasion, it keeps
+  every fully-qualified emoji up to Emoji 16.0 (all faces, people, symbols, flags and ZWJ sequences such as 🧑‍⚕️,
+  ❤️‍🔥 or 🏳️‍🌈) except the Component group, skin-tone and hair-style variants, and near-duplicates: gendered ZWJ
+  variants (♀/♂ and man/woman sequences, whose gender-neutral person form exists), people "facing right", and
+  single gendered people with a kept neutral form (👨 👩 👦 👧 👴 👵 👫 👬 👭 🤶 🧑‍🎄 🫃 🫄). Each entry retains its
+  Unicode group/subgroup, both TTS names and all keywords. This gives **1,690 emoji in 99 subgroups** (899 in 64
+  before). Jev Choice takes at most 255 options, so `country-flag` (259) is split by the first letter of the English
+  country name into `country-flag-a-l` (136) and `country-flag-m-z` (123); stage one has 100 options and the largest
+  stage two has 137 (including `none`). Every subgroup has a gift-oriented note in `SUBGROUP_NOTES` (flags mean a trip
+  to that country, zodiac signs astrology gifts, faces a joke or mood). Country and subdivision flags and the `#`/`*`/10
+  keycaps have no names in the base annotations, so `eval/data/cldr-derived-{en,ru}.json` holds just those entries
+  from CLDR 49.0.0 `annotationsDerived` (`cldr-annotations-derived-full` on npm). Emoji presentation selectors
+  (U+FE0F) are preserved.
 - The manual catalog and `JEV_RUSSIAN_HINTS` switch are removed: the CLDR descriptions always include
   both languages. One catalog and one picker serve production and `eval/bench.ts`, avoiding a fallback
   that silently restores the old catalog ceiling. Stable code-point keys identify emoji; the generated
@@ -56,12 +71,49 @@ the app holds no secret.
   "5к", "$100"), that amount is returned as the price instead of a bucket, unsnapped and
   whatever the confidence; the currency is not converted.
 - `src/jev.ts` makes **two sequential requests**. Stage one chooses a Unicode subgroup plus
-  `none`, with uniformly structured includes/excludes/examples in English and Russian (all actual
-  CLDR TTS names appear as examples, so a rare item cannot disappear behind a short sample list); the optional
-  `price` question runs alongside it. Stage two chooses only among that subgroup's emoji plus `none`.
+  `none`, with uniformly structured includes/excludes/examples in English and Russian. The 64 subgroups of the
+  earlier 899-emoji catalog keep their benchmarked text: all actual CLDR TTS names appear as examples, so a rare item
+  cannot disappear behind a short sample list (the few that gained members keep their earlier examples and add a
+  short phrase for the newcomers). The new faces, people, symbols and flags subgroups have a short note and pick one
+  to four examples (`examples` in `SUBGROUP_NOTES`; country flags are described as trips, souvenirs or a language
+  from that country, with four bare country names). Jev rejects any question above 32k tokens (64k per request,
+  [context length](https://docs.typesafe.ai/models#context-length)), so a test keeps the subgroup question at
+  52,000 characters or less (now 51,514, about 26,200 tokens). The
+  optional `price` question runs alongside it. Stage two chooses only among that subgroup's emoji plus `none`.
   Instructions allow a recognizable related object, function or activity when no literal emoji exists.
   Each stage validates against exactly the options sent. `none` produces a null emoji, and the final
   confidence is the minimum of the two stage confidences; `MIN_CONFIDENCE` still gates the result.
+
+  **Alternatives.** Jev's choice answers carry `probabilities` per option. When stage one gives a second subgroup
+  (never `none`) at least 5%, stage two asks that subgroup's emoji question too, as `icon2` in the same request: Jev
+  answers questions in parallel, so it costs tokens but no round trip. Candidates from both questions are ranked by
+  p(subgroup) × p(emoji | subgroup); `none`, the wrapped gift 🎁 (the app ends every cycle with it) and candidates
+  under 2% are dropped before at most five are kept. The primary `emoji` is still the selected subgroup's top choice,
+  so the main pick works as before, 🎁 included. `alternatives` stays in score order, so a runner-up subgroup's icon
+  can come before the shown `emoji`; a shown emoji the ranking dropped takes the last place. The app cycles from the
+  shown icon through the others in score order, then 🎁. A missing or malformed
+  distribution (not an object, a value outside 0…1, a total of 0 or above 1.1) falls back to that question's own choice and
+  confidence, so without probabilities the list is just the primary; an unusable `icon2` answer only drops the
+  runner-up. `none` at stage one skips stage two as before, so vague gifts get no alternatives.
+
+  **Composite icons.** Stage one also asks `parts`, a three-option choice (1, 2 or 3 emoji) that adds almost no
+  tokens: one when the gift is a single recognizable thing, two for an item with a theme, activity, place, character or
+  contents ("snowboard jacket", "mug with a cat", "trip to Japan"), three for a set of three different things. Unless
+  one emoji gets at least half the probability, stage two asks the next `parts` subgroups (at least 1% each) instead
+  of the runner-up, as `icon2`, `icon3`, … in the same request (a flag part with its other half), at most four
+  questions. The composite is the primary icon plus the top icon (15% or more within its question, a different emoji)
+  of each further subgroup, subgroups of another Unicode group first (a cat mug is 😺🏺, not 🍺🏺); both flag halves
+  give one part, from the more confident half. That question's own `none` does not count against a part: it asks for
+  the whole gift, which is rarely a cat. Only a set of three may also use the primary subgroup's runners-up (a tea,
+  coffee and chocolate set is 🍫🍵☕), so two guesses for one item (🥼🧥) never make a composite. The other parts come
+  first and the item last, as the name reads. Without a second part there is no composite. The app offers each part on
+  its own after the composite when the user taps the icon.
+
+  **Country flags.** The two halves of `country-flag` (A–L, M–Z) are one subgroup to stage two: whichever half stage one
+  picks, the other half is asked too, and the more confident real flag wins, because stage one cannot reliably tell
+  which half a country's English name falls in (it put Japan in M–Z and the answer was 🇦🇪). The winning half is ranked
+  with both halves' probability and the other half is left out of the alternatives: its spread over unrelated flags is
+  noise.
   The price from stage one survives an icon `none`. Each attempt times out after 3 seconds and gets
   one retry for throttling, overload, server errors or network timeouts. A successful first stage is
   never repeated when the second stage retries. A shared seven-second deadline covers both stages
@@ -86,7 +138,9 @@ the app holds no secret.
   It caches answers for 30 days by a SHA-256 of the normalized name, catalog version, picker/instruction version,
   model (and, with a currency, the price version and currency). A reply that asked for a price but has no usable price answer
   is cached for only an hour, so one bad reply doesn't hide the price for a month. The cache table gained nullable `price` and
-  `price_confidence` columns, added on startup to a table that predates them. Install IDs and IP addresses are counted under HMACs with a
+  `price_confidence` columns and `alternatives` and `composite` columns (icon keys as JSON), added on startup to a table
+  that predates them; `PICKER_VERSION` `jev-two-stage-v4` keeps older rows, which have no composite, from being served.
+  Fresh and cached answers go through the same response builder, so they are identical. Install IDs and IP addresses are counted under HMACs with a
   random key per UTC day; each key and its counters are deleted within about two days. Raw names, install IDs
   and IP addresses are not stored, and logs contain only model, token count, latency and where the price came from.
   Requests prune expired rows, and an hourly alarm does the same while the Worker is idle.
@@ -94,6 +148,13 @@ the app holds no secret.
 The price question adds about 15 short options, roughly 250 input tokens on top of the icon
 catalog, and only to requests with a currency. Each attempt reserves the 64k request
 ceiling; a gift reserves four attempts up front, and the caps stay at $0.50 a day and $3 a month.
+
+Measured live on 2026-12-07 with `jev-1.14.0`: stage one ("букет роз" with the RUB price question, 51,514-character
+subgroup question) used **26,659 input tokens** (from about 21,700 with the 899-emoji catalog), and Jev accepts it
+under its 32k limit per question. A typical stage two (`plant_flower`) used 1,519 tokens; the largest possible one,
+both country-flag halves as `icon` and `icon2`, used 13,653. A typical uncached gift is therefore about
+28,000–31,000 tokens, about **$1.2–1.3 per 1,000 uncached gifts** (from $1.0), so the $0.50 daily cap covers about
+400 uncached gifts a day. The full benchmark below measured a mean of 29,929 tokens and $1.26 per 1,000 with composite icons.
 
 Limits and prices are `vars` in `wrangler.jsonc`. Keep TypeSafe credits prepaid with
 auto-refill off, so the provider also stops at the purchased balance.
@@ -146,14 +207,27 @@ Direct Jev runs default to one concurrent gift; `--concurrency 2` (up to 4) spee
 each gift still makes its two stages sequentially. Worker runs require concurrency 1 to respect its
 rate limits. Results are checkpointed after every gift, retaining original case order.
 
-`eval/data/` has the CLDR `ru` and `en` emoji annotations and Unicode `emoji-test.txt` the local pickers use.
+`eval/data/` has the CLDR `ru` and `en` emoji annotations (plus the derived flag and keycap names) and Unicode
+`emoji-test.txt` the local pickers use.
 
 Only the normalized gift name is sent as Jev state, once per stage (and again on retries); optional
 currency is encoded in the price question as before. No install ID, IP, people, dates, photos or other
 user data reaches Jev. Raw names are neither logged nor stored by the Worker. The new catalog consists
-of public Unicode/CLDR metadata. No iOS code or API response fields change.
+of public Unicode/CLDR metadata.
 
 ### Benchmark comparison
+
+The [2026-12-06 run](eval/results/2026-12-06/README.md) measured the current 1,690-emoji catalog
+(`cldr-342bef72ac46`, picker `jev-two-stage-v3`, `jev-1.14.0`) directly on all **969 names**: **74.6% accept /
+64.2% top-1**, versus 73.3% / 62.5% with the 899-emoji catalog on 2026-10-28. Direct latency p50/p90 was 552/597 ms,
+mean input 29,562 tokens, estimated cost **$1.24 per 1,000 uncached gifts**, with 0 failures. It scores the primary
+`emoji`; the ranked `alternatives` are not scored. The catalog ceiling on the 969 cases is 100.0% (99.8% before).
+
+The [2026-12-07 run](eval/results/2026-12-07/README.md) with composite icons (picker `jev-two-stage-v4`) kept the
+primary pick at **74.7% / 63.9%**, gave 6.3% of the names a composite, and cost **$1.26 per 1,000** (mean 29,929
+tokens, p50/p90 524/568 ms).
+
+The results below were measured with the earlier 899-emoji catalog.
 
 The published 2026-10-27 Worker result is **70.4% accept / 59.0% top-1** on its original 1,000 rows.
 The current deduplicated benchmark contains **969 names**. For an aligned comparison, replay the last

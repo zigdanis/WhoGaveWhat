@@ -12,8 +12,8 @@ struct AnalyticsEventCatalogTests {
         .giftDetailViewed,
         .personDetailViewed(isSelf: true, giftsCount: 3),
         .openedFromSpotlight,
-        .giftPickerOpened(.icon),
-        .giftIconPicked(custom: true),
+        .giftPickerOpened(.date),
+        .giftIconCycled(position: 1, fromAI: true),
         .giftPriceEdited(hadEstimate: false),
         .giftSuggestionCompleted(provider: .cloud, hasIcon: true, hasPrice: false, latencyMilliseconds: 420),
         .occasionAdded,
@@ -57,7 +57,10 @@ struct AnalyticsEventCatalogTests {
         let late = AnalyticsEvent.giftSuggestionCompleted(
             provider: .cloud, hasIcon: true, hasPrice: false, latencyMilliseconds: 2_400, afterSave: true)
         #expect(late.properties["after_save"] == .bool(true))
-        #expect(AnalyticsEvent.giftIconPicked(custom: false).properties["source"] == .string("list"))
+        #expect(
+            AnalyticsEvent.giftIconCycled(position: 2, fromAI: false).properties == [
+                "position": .int(2), "from_ai": .bool(false)
+            ])
     }
 
     @Test func occasionLabelKeepsBuiltInsAndHidesCustomText() {
@@ -273,9 +276,10 @@ struct AddGiftStateAnalyticsTests {
         )
 
         state.open(.from)
-        state.open(.emoji)
-        state.selectEmoji("🎸")
-        state.useCustomEmoji("Ж")
+        state.setName("bouquet")
+        // Without a model, a tap cycles between the keyword icon and the default gift.
+        state.cycleIcon()
+        state.cycleIcon()
         state.draft.estimatedValue = 900
         state.valueText = "1"
         state.valueText = "12"
@@ -283,9 +287,8 @@ struct AddGiftStateAnalyticsTests {
         #expect(
             analytics.events == [
                 .giftPickerOpened(.giver),
-                .giftPickerOpened(.icon),
-                .giftIconPicked(custom: false),
-                .giftIconPicked(custom: true),
+                .giftIconCycled(position: 1, fromAI: false),
+                .giftIconCycled(position: 0, fromAI: false),
                 .giftPriceEdited(hadEstimate: true)
             ])
     }
