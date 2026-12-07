@@ -58,6 +58,25 @@ struct IconCyclingTests {
             ])
     }
 
+    @Test func aCompositeIsShownFirstThenItsPartsThenTheGift() async throws {
+        let gateway = ScriptedIntelligenceGateway()
+        gateway.results["snowboard jacket"] = GiftIntelligenceResult(
+            emoji: "🏂🧥", value: nil, alternatives: ["🧥", "🏂"])
+        let state = try makeState(gateway)
+        state.setName("snowboard jacket")
+        await state.suggestionTask?.value
+        #expect(state.effectiveEmoji == "🏂🧥")
+
+        var shown: [String] = []
+        for _ in 0..<4 {
+            state.cycleIcon()
+            shown.append(state.effectiveEmoji)
+        }
+
+        #expect(shown == ["🧥", "🏂", "🎁", "🏂🧥"])
+        #expect(state.draft.emoji == "🏂🧥")
+    }
+
     @Test func anIconOutsideTheSuggestionsMovesToTheFirstOne() async throws {
         let gateway = ScriptedIntelligenceGateway()
         // Below the confidence threshold: no icon is shown, but candidates are listed.

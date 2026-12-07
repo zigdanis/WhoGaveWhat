@@ -4,7 +4,7 @@ import { IconLimiter } from "../src/limiter";
 import { handle, type Env } from "../src/index";
 import { ICONS, SUBGROUPS, GENERIC_KEY } from "../src/cldr-catalog";
 import { emojiCriteria, groupCriteria } from "../src/catalog";
-import { JEV_URL, parseAnswer, parseProbabilities, chooseIcon } from "../src/jev";
+import { JEV_URL, parseAnswer, parseProbabilities, partsCount, chooseIcon } from "../src/jev";
 import { PRICE_BUCKETS, explicitAmount, medianBucket, priceCriteria } from "../src/prices";
 
 const INSTALL = "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b";
@@ -84,7 +84,7 @@ describe("two-stage gift endpoint", () => {
     }
     const first = JSON.parse(jev.calls[0].init.body as string);
     const second = JSON.parse(jev.calls[1].init.body as string);
-    expect(Object.keys(first.questions)).toEqual(["group", "price"]);
+    expect(Object.keys(first.questions)).toEqual(["group", "parts", "price"]);
     expect(first.questions.group.criteria).toEqual(groupCriteria());
     expect(first.questions.price.criteria).toEqual(priceCriteria("RUB"));
     expect(Object.keys(second.questions)).toEqual(["icon"]);
@@ -378,6 +378,160 @@ describe("ranked alternatives", () => {
   });
 });
 
+describe("composite icons", () => {
+  const key = (emoji: string) => iconKey(emoji);
+  const parts = (probabilities: Record<string, number>) => ({
+    choice: Object.entries(probabilities).sort((a, b) => b[1] - a[1])[0][0],
+    confidence: 0.9,
+    probabilities,
+  });
+  const stageOne = (groups: Record<string, number>, partsAnswer: unknown) =>
+    replyWith({
+      group: { choice: Object.keys(groups)[0], confidence: Object.values(groups)[0], probabilities: groups },
+      parts: partsAnswer,
+    });
+  const choice = (probabilities: Record<string, number>) => ({
+    choice: Object.keys(probabilities)[0],
+    confidence: Object.values(probabilities)[0],
+    probabilities,
+  });
+
+  it("asks the next subgroups for a two-part gift and shows the other part first, the item last", async () => {
+    const jev = fakeJev(
+      stageOne({ clothing: 0.92, person_sport: 0.05, sport: 0.03 }, parts({ "1": 0.03, "2": 0.97 })),
+      replyWith({
+        icon: choice({ [key("🧥")]: 0.99, [key("🥽")]: 0.01 }),
+        icon2: choice({ [GENERIC_KEY]: 0.15, [key("🏂")]: 0.81 }),
+        icon3: choice({ [key("🎿")]: 0.38, [GENERIC_KEY]: 0.3 }),
+      }),
+    );
+    const fresh = await handle(request({ name: "сноубордическая куртка" }), testEnv(), deps(jev.fetcher));
+    const text = await fresh.text();
+    expect(JSON.parse(text)).toEqual({ emoji: "🧥", confidence: 0.92, alternatives: ["🧥", "🏂"], composite: "🏂🧥" });
+    const second = JSON.parse(jev.calls[1].init.body as string);
+    expect(Object.keys(second.questions)).toEqual(["icon", "icon2", "icon3"]);
+    expect(second.questions.icon3.criteria).toEqual(emojiCriteria("sport"));
+    // The cached answer keeps the composite, byte for byte.
+    expect(await (await handle(request({ name: "Сноубордическая куртка" }), testEnv(), deps(jev.fetcher))).text()).toBe(text);
+    expect(jev.calls).toHaveLength(2);
+  });
+
+  it("prefers a part from another Unicode group, then fills a three-part set from the primary subgroup", async () => {
+    const mug = fakeJev(
+      stageOne({ dishware: 0.46, drink: 0.36, cat_face: 0.16 }, parts({ "1": 0, "2": 1 })),
+      replyWith({
+        icon: choice({ [key("🏺")]: 0.49, [GENERIC_KEY]: 0.35 }),
+        icon2: choice({ [key("🍺")]: 0.58, [key("🍵")]: 0.19 }),
+        icon3: choice({ [GENERIC_KEY]: 0.74, [key("😺")]: 0.2 }),
+      }),
+    );
+    expect(await body(await handle(request({ name: "кружка с котиком" }), testEnv(), deps(mug.fetcher)))).toMatchObject({
+      emoji: "🏺",
+      composite: "😺🏺",
+    });
+    const set = fakeJev(
+      stageOne({ drink: 0.91, food_sweet: 0.08, event: 0.01 }, parts({ "1": 0.01, "2": 0.01, "3": 0.98 })),
+      replyWith({
+        icon: choice({ [key("☕")]: 0.6, [key("🍵")]: 0.3, [key("🫖")]: 0.1 }),
+        icon2: choice({ [key("🍫")]: 0.73, [GENERIC_KEY]: 0.18 }),
+        icon3: choice({ [GENERIC_KEY]: 0.51 }),
+      }),
+    );
+    expect(await body(await handle(request({ name: "чай кофе шоколад" }), testEnv(), deps(set.fetcher)))).toMatchObject({
+      emoji: "☕",
+      composite: "🍫🍵☕",
+    });
+    expect(Object.keys(JSON.parse(set.calls[1].init.body as string).questions)).toEqual(["icon", "icon2", "icon3"]);
+  });
+
+  it("sends no composite for one part, a part under 15%, a low-confidence icon, or a missing parts answer", async () => {
+    const single = fakeJev(
+      stageOne({ clothing: 0.92, person_sport: 0.08 }, parts({ "1": 0.6, "2": 0.4 })),
+      replyWith({ icon: choice({ [key("🧥")]: 0.99 }), icon2: choice({ [key("🏂")]: 0.81 }) }),
+    );
+    expect(await body(await handle(request({ name: "куртка" }), testEnv(), deps(single.fetcher)))).not.toHaveProperty(
+      "composite",
+    );
+    const weak = fakeJev(
+      stageOne({ clothing: 0.92, person_sport: 0.08 }, parts({ "2": 1 })),
+      replyWith({ icon: choice({ [key("🧥")]: 0.99 }), icon2: choice({ [GENERIC_KEY]: 0.9, [key("🏂")]: 0.1 }) }),
+    );
+    expect(await body(await handle(request({ name: "куртка лыжная" }), testEnv(), deps(weak.fetcher)))).not.toHaveProperty(
+      "composite",
+    );
+    const unsure = fakeJev(
+      stageOne({ clothing: 0.92, person_sport: 0.08 }, parts({ "2": 1 })),
+      replyWith({ icon: choice({ [key("🧥")]: 0.2, [key("🥽")]: 0.2 }), icon2: choice({ [key("🏂")]: 0.9 }) }),
+    );
+    const low = await body(await handle(request({ name: "куртка с чем-то" }), testEnv(), deps(unsure.fetcher)));
+    expect(low).toMatchObject({ emoji: null });
+    expect(low).not.toHaveProperty("composite");
+    const missing = fakeJev(
+      stageOne({ clothing: 0.92, person_sport: 0.08 }, { choice: "7", confidence: 0.9 }),
+      replyWith({ icon: choice({ [key("🧥")]: 0.99 }), icon2: choice({ [key("🏂")]: 0.81 }) }),
+    );
+    expect(await body(await handle(request({ name: "куртка зимняя" }), testEnv(), deps(missing.fetcher)))).not.toHaveProperty(
+      "composite",
+    );
+    expect(Object.keys(JSON.parse(missing.calls[1].init.body as string).questions)).toEqual(["icon", "icon2"]);
+  });
+
+  it("reads the parts answer from its distribution, falling back to the choice", () => {
+    const answer = (key: string, probabilities: Record<string, number> | null) => ({ key, confidence: 0.9, probabilities });
+    expect(partsCount(null)).toBe(1);
+    expect(partsCount(answer("2", null))).toBe(2);
+    expect(partsCount(answer("2", { "1": 0.5, "2": 0.5 }))).toBe(1);
+    expect(partsCount(answer("1", { "1": 0.32, "2": 0.68 }))).toBe(2);
+    expect(partsCount(answer("2", { "1": 0.2, "2": 0.35, "3": 0.45 }))).toBe(3);
+  });
+});
+
+describe("split flag subgroups", () => {
+  const key = (emoji: string) => iconKey(emoji);
+
+  it("asks both halves and takes the other half's flag when the selected half has none", async () => {
+    const jev = fakeJev(
+      replyWith({
+        group: {
+          choice: "country_flag_m_z",
+          confidence: 0.51,
+          probabilities: { country_flag_m_z: 0.51, country_flag_a_l: 0.3, place_map: 0.16 },
+        },
+      }),
+      replyWith({
+        icon: { choice: GENERIC_KEY, confidence: 0.55, probabilities: { [GENERIC_KEY]: 0.55, [key("🇦🇪")]: 0.03 } },
+        icon2: { choice: key("🇯🇵"), confidence: 0.9, probabilities: { [key("🇯🇵")]: 0.9, [key("🇨🇳")]: 0.02 } },
+      }),
+    );
+    // 🇯🇵 gets both halves' .81; the M–Z half keeps its own .51, so 🇦🇪 (.015) stays under the floor.
+    expect(await body(await handle(request({ name: "поездка в Японию" }), testEnv(), deps(jev.fetcher)))).toEqual({
+      emoji: "🇯🇵",
+      confidence: 0.81,
+      alternatives: ["🇯🇵"],
+    });
+    // The other half comes before the runner-up, whose missing answer only drops it.
+    const second = JSON.parse(jev.calls[1].init.body as string);
+    expect(Object.keys(second.questions)).toEqual(["icon", "icon2", "icon3"]);
+    expect(second.questions.icon2.criteria).toEqual(emojiCriteria("country_flag_a_l"));
+    expect(second.questions.icon3.criteria).toEqual(emojiCriteria("place_map"));
+  });
+
+  it("keeps the selected half's flag when it is the more confident one", async () => {
+    const jev = fakeJev(
+      replyWith({ group: { choice: "country_flag_m_z", confidence: 0.9, probabilities: { country_flag_m_z: 0.9 } } }),
+      replyWith({
+        icon: { choice: key("🇹🇷"), confidence: 0.95, probabilities: { [key("🇹🇷")]: 0.95 } },
+        icon2: { choice: key("🇨🇾"), confidence: 0.2, probabilities: { [key("🇨🇾")]: 0.2, [key("🇨🇿")]: 0.2 } },
+      }),
+    );
+    expect(await body(await handle(request({ name: "поездка в Турцию" }), testEnv(), deps(jev.fetcher)))).toEqual({
+      emoji: "🇹🇷",
+      confidence: 0.9,
+      alternatives: ["🇹🇷"],
+    });
+  });
+});
+
 describe("stage reply validation", () => {
   const json = (question: string, choice: unknown, confidence: unknown = 0.9) => ({
     answers: { [question]: { choice, confidence } },
@@ -386,8 +540,8 @@ describe("stage reply validation", () => {
   it("validates each stage against only the options actually asked", () => {
     const group = groupFor(guitar());
     expect(parseAnswer(json("group", group)).key).toBe(group);
-    expect(parseAnswer(json("icon", guitar()), group).key).toBe(guitar());
-    expect(() => parseAnswer(json("icon", iconKey("🌹")), group)).toThrow("unknown choice");
+    expect(parseAnswer(json("icon", guitar()), [group]).key).toBe(guitar());
+    expect(() => parseAnswer(json("icon", iconKey("🌹")), [group])).toThrow("unknown choice");
     expect(() => parseAnswer(json("group", "toString"))).toThrow();
     expect(() => parseAnswer(json("group", group, NaN))).toThrow();
     expect(() => parseAnswer({})).toThrow();
@@ -507,18 +661,20 @@ describe("limiter", () => {
       "price",
       "price_confidence",
       "alternatives",
+      "composite",
     ]);
     expect(migrated.cached).toEqual({
       kind: "cached",
       key: "rose",
       confidence: 0.8,
       alternatives: [],
+      composite: [],
       price: null,
       priceConfidence: null,
     });
   });
 
-  it("returns the cached alternatives, price and its confidence", async () => {
+  it("returns the cached alternatives, composite, price and its confidence", async () => {
     const stub = limiter();
     const admitted = await stub.admit({ cacheKey: "k1", ...client, now: NOW, limits, reservationMicros: 10 });
     if (admitted.kind !== "go") throw new Error("not admitted");
@@ -530,6 +686,7 @@ describe("limiter", () => {
         key: "guitar",
         confidence: 0.9,
         alternatives: ["guitar", "violin"],
+        composite: ["microphone", "guitar"],
         price: 5_000,
         priceConfidence: 0.4,
       },
@@ -541,6 +698,7 @@ describe("limiter", () => {
       key: "guitar",
       confidence: 0.9,
       alternatives: ["guitar", "violin"],
+      composite: ["microphone", "guitar"],
       price: 5_000,
       priceConfidence: 0.4,
     });
@@ -627,7 +785,15 @@ describe("limiter", () => {
     await stub.settle({
       reservationId: admitted.reservationId,
       costMicros: 5,
-      answer: { cacheKey: "k1", key: "rose", confidence: 0.9, alternatives: [], price: null, priceConfidence: null },
+      answer: {
+        cacheKey: "k1",
+        key: "rose",
+        confidence: 0.9,
+        alternatives: [],
+        composite: [],
+        price: null,
+        priceConfidence: null,
+      },
       now: Date.now() - 31 * 86_400_000,
     });
     await stub.admit({

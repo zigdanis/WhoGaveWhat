@@ -129,12 +129,16 @@ interface JevBody {
 }
 
 /**
- * Applies a variant to a serialized Jev request (stage two's runner-up `icon2` question too); throws if the option
+ * Applies a variant to a serialized Jev request (stage two's other `icon2`… questions too); throws if the option
  * keys or question set would change.
  */
 export function rewriteBody(variant: Variant, bodyText: string): { text: string; stage: Stage } {
   const body = JSON.parse(bodyText) as JevBody;
-  const names = body.questions.group ? ["group"] : body.questions.icon ? ["icon", "icon2"] : [];
+  const names = body.questions.group
+    ? ["group"]
+    : body.questions.icon
+      ? Object.keys(body.questions).filter((question) => /^icon\d*$/.test(question))
+      : [];
   if (!names.length) throw new Error("request has neither a group nor an icon question");
   const stage: Stage = names[0] === "group" ? 1 : 2;
   for (const name of names.filter((question) => body.questions[question])) {
@@ -563,7 +567,7 @@ export function variantInstructions(variant: Variant, currency: Currency | null 
       rewriteBody(
         variant,
         JSON.stringify(
-          jevRequestBody("x", "m", subgroup === undefined ? (currency ?? undefined) : undefined, subgroup),
+          jevRequestBody("x", "m", subgroup === undefined ? (currency ?? undefined) : undefined, subgroup === undefined ? [] : [subgroup]),
         ),
       ).text,
     ) as JevBody;
@@ -579,7 +583,7 @@ export function variantPrompts(variant: Variant, currency: Currency | null = DEF
       rewriteBody(
         variant,
         JSON.stringify(
-          jevRequestBody("x", "m", subgroup === undefined ? (currency ?? undefined) : undefined, subgroup),
+          jevRequestBody("x", "m", subgroup === undefined ? (currency ?? undefined) : undefined, subgroup === undefined ? [] : [subgroup]),
         ),
       ).text,
     ) as JevBody;
@@ -789,7 +793,7 @@ export function selfCheck(
   const gold = new Set(cases.flatMap((c) => c.accept.map(normalize)));
   const sizes: Record<string, { stage1: number; stage2: number }> = {};
   const bodies = [undefined, ...Object.keys(SUBGROUPS)].map((subgroup) =>
-    jevRequestBody("x", "m", subgroup === undefined ? (currency ?? undefined) : undefined, subgroup),
+    jevRequestBody("x", "m", subgroup === undefined ? (currency ?? undefined) : undefined, subgroup === undefined ? [] : [subgroup]),
   );
   for (const variant of variants) {
     let stage2 = 0;

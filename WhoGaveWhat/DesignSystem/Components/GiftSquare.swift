@@ -9,8 +9,7 @@ struct GiftSquare: View {
     var fontSize: CGFloat = 23
 
     var body: some View {
-        Text(emoji)
-            .font(.system(size: fontSize))
+        GiftIconText(icon: emoji, size: fontSize)
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(tint))
     }

@@ -12,8 +12,10 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
         let emoji: String?
         let price: Double?
         let alternatives: [String]
+        /// Two or three emoji in one icon, the shown `emoji` last; absent for a single icon and from older servers.
+        let composite: String?
 
-        enum CodingKeys: String, CodingKey { case emoji, price, alternatives }
+        enum CodingKeys: String, CodingKey { case emoji, price, alternatives, composite }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -21,6 +23,7 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
             // A malformed price or list must not discard a good icon. Older servers send no list.
             price = try? container.decodeIfPresent(Double.self, forKey: .price)
             alternatives = (try? container.decodeIfPresent([String].self, forKey: .alternatives)) ?? []
+            composite = try? container.decodeIfPresent(String.self, forKey: .composite)
         }
     }
 
@@ -107,10 +110,15 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
             let decoded = try JSONDecoder().decode(IconResponse.self, from: data)
             // The server applies the confidence thresholds and returns no emoji or price below them.
             // The price is not snapped: for money it can be an amount written in the name.
-            let emoji = decoded.emoji.flatMap(GiftEmoji.validated)
+            let single = decoded.emoji.flatMap(GiftEmoji.validated)
             let value = decoded.price.flatMap(Self.validatedPrice)
+            // A composite is shown first and its single emoji becomes the first candidate after it. It only comes
+            // with a shown emoji, which it ends with.
+            let composite = single == nil ? nil : decoded.composite.flatMap(GiftEmoji.validatedComposite)
+            let emoji = composite ?? single
+            let alternatives = composite == nil ? decoded.alternatives : [single].compactMap { $0 } + decoded.alternatives
             // Nothing usable is still an answer, so asking again would only repeat it.
-            let result = GiftIntelligenceResult(emoji: emoji, value: value, alternatives: decoded.alternatives)
+            let result = GiftIntelligenceResult(emoji: emoji, value: value, alternatives: alternatives)
             cache[cacheKey] = result
             cacheOrder.append(cacheKey)
             if cacheOrder.count > 100 {

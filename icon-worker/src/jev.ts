@@ -1,9 +1,9 @@
-import { GENERIC_KEY, ICONS } from "./cldr-catalog.ts";
+import { GENERIC_KEY, ICONS, SUBGROUPS } from "./cldr-catalog.ts";
 import { groupCriteria, emojiCriteria } from "./catalog.ts";
 import { bucketFromKey, medianBucket, priceCriteria, priceInstructions, type Currency } from "./prices.ts";
 
 /** Bump when routing, instructions, criteria formatting, confidence semantics or the alternatives change. */
-export const PICKER_VERSION = "jev-two-stage-v3";
+export const PICKER_VERSION = "jev-two-stage-v4";
 
 /** How many ranked icons an answer lists at most. */
 export const MAX_ALTERNATIVES = 5;
@@ -11,6 +11,22 @@ export const MAX_ALTERNATIVES = 5;
 export const SECOND_GROUP_MIN_PROBABILITY = 0.05;
 /** An alternative needs at least this probability: p(subgroup) × p(emoji | subgroup). */
 export const MIN_ALTERNATIVE_PROBABILITY = 0.02;
+/** A composite icon has at most this many emoji. */
+export const MAX_PARTS = 3;
+/** With a composite, stage two asks other subgroups that stage one gives at least this probability. */
+export const PART_GROUP_MIN_PROBABILITY = 0.01;
+/** A composite's other emoji needs at least this probability within its own subgroup's question. */
+export const MIN_PART_PROBABILITY = 0.15;
+/** Stage two asks at most this many questions in its one request. */
+export const MAX_STAGE_TWO_QUESTIONS = 4;
+/**
+ * Halves of a Unicode subgroup split for size. Stage one cannot reliably tell which half a country falls in, so stage
+ * two asks both halves and treats them as one subgroup.
+ */
+export const SPLIT_SIBLINGS: Readonly<Record<string, string>> = {
+  country_flag_a_l: "country_flag_m_z",
+  country_flag_m_z: "country_flag_a_l",
+};
 
 export const JEV_URL = "https://api.typesafe.ai/v1/systemone";
 
@@ -24,6 +40,20 @@ const INSTRUCTIONS =
   "Prefer the gift contents over generic packaging. Among similar variants prefer a common general depiction. " +
   "Use none only for an unknown, vague or abstract gift without a meaningful visual association.";
 
+const PARTS_INSTRUCTIONS =
+  "The state is the name of a present someone gave or received, written by the user in any language (often Russian). " +
+  "How many emoji are needed to show this gift clearly? Answer 1 when one emoji shows it well, including objects whose " +
+  "material, brand, size or color does not need its own picture. Answer 2 when the gift combines an item with a theme, " +
+  "activity, place, character or contents that one emoji cannot show together (a snowboard jacket is snowboarding plus " +
+  "a jacket; a mug with a cat is a cat plus a mug; a trip to Japan is Japan plus travel). Answer 3 only for a set or " +
+  "bundle of three clearly different things.";
+
+const PARTS_CRITERIA: Record<string, string> = {
+  "1": "one emoji is enough",
+  "2": "two emoji: an item plus its theme, activity, place or contents",
+  "3": "three emoji: a set of three different things",
+};
+
 export interface JevAnswer {
   key: string;
   confidence: number;
@@ -36,6 +66,11 @@ export interface JevAnswer {
    * stage one.
    */
   alternatives: string[];
+  /**
+   * Icon keys of a composite icon, the other parts first and `key` last, when stage one says the gift needs two or
+   * three emoji and the other subgroups give clear parts; empty otherwise.
+   */
+  composite: string[];
   /**
    * Only when a currency was asked for; null when the price answer is missing or invalid. `source` says
    * whether it came from the whole distribution or only from the top choice.
@@ -76,23 +111,20 @@ export interface JevOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
+/** The stage-two question for the subgroup at `index`: `icon`, then `icon2`, `icon3`, … */
+export const iconQuestion = (index: number) => (index === 0 ? "icon" : `icon${index + 1}`);
+
 /**
- * Stage one (no `subgroup`): the subgroup question, plus the price question with a currency. Stage two: the emoji
- * question for `subgroup` and, with `secondSubgroup`, a second one (`icon2`) for the runner-up subgroup; Jev answers
- * questions in parallel, so the second one adds tokens but no round trip.
+ * Stage one (no `subgroups`): the subgroup question and the parts question, plus the price question with a currency.
+ * Stage two: one emoji question per subgroup (`icon`, `icon2`, …); Jev answers questions in parallel, so each extra one
+ * adds tokens but no round trip.
  */
-export function jevRequestBody(
-  name: string,
-  model: string,
-  currency?: Currency,
-  subgroup?: string,
-  secondSubgroup?: string,
-) {
+export function jevRequestBody(name: string, model: string, currency?: Currency, subgroups: string[] = []) {
   return {
     state: name,
     model,
     questions:
-      subgroup === undefined
+      subgroups.length === 0
         ? {
             group: {
               type: "choice",
@@ -101,29 +133,31 @@ export function jevRequestBody(
                 " Choose the subgroup containing that closest recognizable representation, even when the gift itself is not a literal member of the subgroup.",
               criteria: groupCriteria(),
             },
+            parts: { type: "choice", instructions: PARTS_INSTRUCTIONS, criteria: PARTS_CRITERIA },
             ...(currency && {
               price: { type: "choice", instructions: priceInstructions(currency), criteria: priceCriteria(currency) },
             }),
           }
-        : {
-            icon: { type: "choice", instructions: INSTRUCTIONS, criteria: emojiCriteria(subgroup) },
-            ...(secondSubgroup !== undefined && {
-              icon2: { type: "choice", instructions: INSTRUCTIONS, criteria: emojiCriteria(secondSubgroup) },
-            }),
-          },
+        : Object.fromEntries(
+            subgroups.map((subgroup, index) => [
+              iconQuestion(index),
+              { type: "choice", instructions: INSTRUCTIONS, criteria: emojiCriteria(subgroup) },
+            ]),
+          ),
   };
 }
 
 /**
- * Two sequential choices; stage two gets only the selected subgroup, plus the runner-up subgroup when stage one gives
- * it enough probability. The primary answer is always the selected subgroup's top emoji.
+ * Two sequential choices; stage two gets the selected subgroup (with its other half when it was split), plus the
+ * runner-up subgroup when stage one gives it enough probability, or the next subgroups when the gift needs a composite.
+ * The primary answer is the selected subgroup's top emoji.
  */
 export async function chooseIcon(name: string, options: JevOptions): Promise<JevOutcome> {
   let inputTokens = 0;
   let unknownUsageAttempts = 0;
   const deadline = AbortSignal.timeout(options.totalTimeoutMs ?? 7_000);
-  const ask = async (subgroup?: string, secondSubgroup?: string) => {
-    const outcome = await requestStage(name, options, deadline, subgroup, secondSubgroup);
+  const ask = async (subgroups: string[] = []) => {
+    const outcome = await requestStage(name, options, deadline, subgroups);
     inputTokens += outcome.answer.inputTokens;
     unknownUsageAttempts += outcome.unknownUsageAttempts;
     return outcome.answer;
@@ -133,18 +167,37 @@ export async function chooseIcon(name: string, options: JevOptions): Promise<Jev
     const { key, confidence, model, price } = first;
     if (key === GENERIC_KEY) {
       return {
-        answer: { key, confidence, model, inputTokens, alternatives: [], ...(options.currency && { price }) },
+        answer: {
+          key,
+          confidence,
+          model,
+          inputTokens,
+          alternatives: [],
+          composite: [],
+          ...(options.currency && { price }),
+        },
         unknownUsageAttempts,
       };
     }
-    const second = await ask(key, runnerUp(first));
+    const parts = first.parts ?? 1;
+    const subgroups = stageTwoSubgroups(first, parts);
+    const second = await ask(subgroups);
+    const answers = [second, ...(second.others ?? [])].flatMap((answer, index) =>
+      answer ? [{ ...answer, subgroup: subgroups[index] }] : [],
+    );
+    const primary = primaryAnswer(answers, first.key);
     return {
       answer: {
-        key: second.key,
-        confidence: Math.min(first.confidence, second.confidence),
+        key: primary.key,
+        // Both halves of a split subgroup count toward stage one's confidence.
+        confidence: Math.min(
+          SPLIT_SIBLINGS[first.key] ? Math.max(first.confidence, groupProbability(first, first.key, true)) : first.confidence,
+          primary.confidence,
+        ),
         model: second.model,
         inputTokens,
-        alternatives: rankAlternatives(first, second),
+        alternatives: rankAlternatives(first, answers, primary),
+        composite: composeIcon(primary, answers, parts),
         ...(options.currency && { price: price ?? null }),
       },
       unknownUsageAttempts,
@@ -162,14 +215,12 @@ async function requestStage(
   name: string,
   options: JevOptions,
   deadline: AbortSignal,
-  subgroup?: string,
-  secondSubgroup?: string,
+  subgroups: string[],
 ): Promise<{ answer: StageAnswer; unknownUsageAttempts: number }> {
   const fetcher = options.fetcher ?? fetch;
   const sleep = options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
-  const body = JSON.stringify(
-    jevRequestBody(name, options.model, subgroup === undefined ? options.currency : undefined, subgroup, secondSubgroup),
-  );
+  const currency = subgroups.length === 0 ? options.currency : undefined;
+  const body = JSON.stringify(jevRequestBody(name, options.model, currency, subgroups));
   let lastError = new JevError("no attempt made");
   let unknownUsageAttempts = 0;
   let inputTokens = 0;
@@ -213,7 +264,7 @@ async function requestStage(
       // A malformed choice can still carry valid billable usage.
       inputTokens = parseUsage(json);
       return {
-        answer: parseAnswer(json, subgroup, subgroup === undefined ? options.currency : undefined, secondSubgroup),
+        answer: parseAnswer(json, subgroups, currency),
         unknownUsageAttempts,
       };
     } catch (error) {
@@ -267,41 +318,41 @@ export interface ChoiceAnswer {
   probabilities: Record<string, number> | null;
 }
 
-/** One stage's reply: the main choice (`group` or `icon`), and in stage two the runner-up subgroup's `icon2`. */
+/** One stage's reply: the main choice (`group` or `icon`), and in stage two the other subgroups' answers. */
 export interface StageAnswer extends ChoiceAnswer {
   inputTokens: number;
   model: string;
   price?: JevAnswer["price"];
-  /** The runner-up subgroup's answer, or null when it was not asked or came back unusable. */
-  second?: (ChoiceAnswer & { subgroup: string }) | null;
+  /** Stage one: how many emoji the gift needs, 1 when the parts answer is missing or invalid. */
+  parts?: number;
+  /** Stage two: the answers for the other subgroups asked, in order; null for one that came back unusable. */
+  others?: (ChoiceAnswer | null)[];
 }
 
 /**
- * Validates Jev's reply instead of trusting it: the choice must be one of our keys. A bad
- * price answer only drops the price, and a bad `icon2` answer only drops the runner-up; the icon is still usable.
- * The price is read from the whole distribution (`medianBucket`) when Jev sends one.
+ * Validates Jev's reply instead of trusting it: the choice must be one of our keys. A bad price or parts answer only
+ * drops that answer, and a bad answer for another subgroup only drops that subgroup; the icon is still usable.
+ * The price is read from the whole distribution (`medianBucket`) when Jev sends one. No `subgroups` means stage one.
  */
-export function parseAnswer(
-  json: unknown,
-  subgroup?: string,
-  currency?: Currency,
-  secondSubgroup?: string,
-): StageAnswer {
+export function parseAnswer(json: unknown, subgroups: string[] = [], currency?: Currency): StageAnswer {
   const root = json as {
     model?: unknown;
     answers?: Record<string, { choice?: unknown; confidence?: unknown; probabilities?: unknown } | undefined>;
     usage?: { input_tokens?: unknown };
   } | null;
   const inputTokens = parseUsage(json);
+  const stageOne = subgroups.length === 0;
   const main = parseChoice(
-    subgroup === undefined ? root?.answers?.group : root?.answers?.icon,
-    subgroup === undefined ? groupCriteria() : emojiCriteria(subgroup),
+    stageOne ? root?.answers?.group : root?.answers?.icon,
+    stageOne ? groupCriteria() : emojiCriteria(subgroups[0]),
   );
   if (main === null) throw new JevError("unknown choice");
   const result: StageAnswer = { ...main, inputTokens, model: typeof root?.model === "string" ? root.model : "unknown" };
-  if (secondSubgroup !== undefined) {
-    const second = parseChoice(root?.answers?.icon2, emojiCriteria(secondSubgroup));
-    result.second = second && { ...second, subgroup: secondSubgroup };
+  if (stageOne) result.parts = partsCount(parseChoice(root?.answers?.parts, PARTS_CRITERIA));
+  else {
+    result.others = subgroups
+      .slice(1)
+      .map((subgroup, index) => parseChoice(root?.answers?.[iconQuestion(index + 1)], emojiCriteria(subgroup)));
   }
   if (currency === undefined) return result;
   const price = root?.answers?.price;
@@ -314,6 +365,18 @@ export function parseAnswer(
     return { ...result, price: null };
   }
   return { ...result, price: { bucket, confidence: priceConfidence, source: "choice" } };
+}
+
+/**
+ * 1 unless the parts answer gives one emoji less than half the probability; then 2 or 3, whichever is likelier.
+ * Without a distribution the choice itself counts.
+ */
+export function partsCount(answer: ChoiceAnswer | null): number {
+  if (answer === null) return 1;
+  const p = answer.probabilities;
+  if (p === null) return Number(answer.key);
+  if ((p["1"] ?? 0) >= 0.5) return 1;
+  return (p["3"] ?? 0) > (p["2"] ?? 0) ? 3 : 2;
 }
 
 /** A choice among exactly `options`, with a confidence in 0…1; null when either is invalid. */
@@ -349,45 +412,111 @@ export function parseProbabilities(raw: unknown, options: Record<string, string>
 }
 
 /** The most probable other subgroup, when stage one gives it at least SECOND_GROUP_MIN_PROBABILITY. */
-export function runnerUp(first: ChoiceAnswer): string | undefined {
-  let best: string | undefined;
-  let bestProbability = SECOND_GROUP_MIN_PROBABILITY;
-  for (const [key, probability] of Object.entries(first.probabilities ?? {})) {
-    if (key === first.key || key === GENERIC_KEY) continue;
-    if (probability >= bestProbability && (best === undefined || probability > bestProbability)) {
-      best = key;
-      bestProbability = probability;
-    }
-  }
-  return best;
+export function runnerUp(first: ChoiceAnswer, exclude: string[] = [first.key]): string | undefined {
+  return otherSubgroups(first, exclude, SECOND_GROUP_MIN_PROBABILITY)[0];
+}
+
+/** Subgroups other than `exclude` and none, by stage one's probability, with at least `min` of it. */
+function otherSubgroups(first: ChoiceAnswer, exclude: string[], min: number): string[] {
+  return Object.entries(first.probabilities ?? {})
+    .filter(([key, probability]) => !exclude.includes(key) && key !== GENERIC_KEY && probability >= min)
+    .sort((a, b) => b[1] - a[1])
+    .map(([key]) => key);
+}
+
+/**
+ * Stage two's subgroups: the selected one first, its other half when it was split, then the runner-up for a single
+ * icon, or the next subgroups (one more than the parts still missing, so a part can be skipped) for a composite. At
+ * most MAX_STAGE_TWO_QUESTIONS. Another split subgroup asked for a part counts as itself only.
+ */
+export function stageTwoSubgroups(first: ChoiceAnswer, parts: number): string[] {
+  const subgroups = [first.key, ...(SPLIT_SIBLINGS[first.key] ? [SPLIT_SIBLINGS[first.key]] : [])];
+  const others =
+    parts < 2
+      ? [runnerUp(first, subgroups)].filter((key) => key !== undefined)
+      : otherSubgroups(first, subgroups, PART_GROUP_MIN_PROBABILITY).slice(0, parts);
+  return [...subgroups, ...others].slice(0, MAX_STAGE_TWO_QUESTIONS);
+}
+
+/** Stage one's probability for `subgroup`, with its other half added for a split one when `merged`. */
+function groupProbability(first: ChoiceAnswer, subgroup: string, merged: boolean): number {
+  const own = (key: string) => first.probabilities?.[key] ?? (key === first.key ? first.confidence : 0);
+  const sibling = SPLIT_SIBLINGS[subgroup];
+  return own(subgroup) + (merged && sibling !== undefined ? own(sibling) : 0);
 }
 
 /** The app's default icon. It ends every cycle on its own, so a ranked slot for it would be wasted. */
 export const GIFT_EMOJI = "🎁";
 
+const isIcon = (key: string) => key !== GENERIC_KEY && ICONS[key]?.emoji !== GIFT_EMOJI;
+
+/** A stage-two answer with the subgroup it was asked for. */
+export type SubgroupAnswer = ChoiceAnswer & { subgroup: string };
+
 /**
- * Icon keys from both stage-two questions ranked by p(subgroup) × p(emoji | subgroup), without `none` or the wrapped
- * gift (both are 🎁), which are left out before the list is cut to MAX_ALTERNATIVES. A missing
- * distribution falls back to the question's own choice with its confidence (and the selected subgroup to stage one's
- * confidence), so without any probabilities the list is just the primary choice.
+ * The selected subgroup's answer, or its other half's when that one is a real icon and the selected half's is not or
+ * is less confident. `answers[0]` is always the selected subgroup's.
  */
-export function rankAlternatives(first: ChoiceAnswer, second: StageAnswer): string[] {
-  const groupProbability = (subgroup: string) =>
-    first.probabilities?.[subgroup] ?? (subgroup === first.key ? first.confidence : 0);
-  const scored: { key: string; score: number }[] = [];
-  const add = (answer: ChoiceAnswer, subgroup: string) => {
-    const weight = groupProbability(subgroup);
-    const distribution = answer.probabilities ?? { [answer.key]: answer.confidence };
-    for (const [key, probability] of Object.entries(distribution)) {
-      if (key !== GENERIC_KEY && ICONS[key]?.emoji !== GIFT_EMOJI) scored.push({ key, score: weight * probability });
+function primaryAnswer(answers: SubgroupAnswer[], selected: string): SubgroupAnswer {
+  const [main] = answers;
+  const half = answers.find((answer) => answer.subgroup === SPLIT_SIBLINGS[selected]);
+  if (half === undefined || !isIcon(half.key)) return main;
+  return !isIcon(main.key) || half.confidence > main.confidence ? half : main;
+}
+
+/** The answer's options by probability, without none or the gift; its choice and confidence without a distribution. */
+function rankedIcons(answer: ChoiceAnswer): [string, number][] {
+  return Object.entries(answer.probabilities ?? { [answer.key]: answer.confidence })
+    .filter(([key]) => isIcon(key))
+    .sort((a, b) => b[1] - a[1]);
+}
+
+/**
+ * Icon keys from every stage-two question ranked by p(subgroup) × p(emoji | subgroup), without `none` or the wrapped
+ * gift (both are 🎁), which are left out before the list is cut to MAX_ALTERNATIVES. The half of a split subgroup that
+ * gave the primary icon gets both halves' probability; the other half keeps its own, so its spread over unrelated flags
+ * stays under the floor. A missing distribution falls back to the question's own choice with its confidence (and the
+ * selected subgroup to stage one's confidence), so without any probabilities the list is just the primary choice.
+ */
+export function rankAlternatives(first: ChoiceAnswer, answers: SubgroupAnswer[], primary = answers[0]): string[] {
+  const scored = answers.flatMap((answer) => {
+    const weight = groupProbability(first, answer.subgroup, answer === primary);
+    return rankedIcons(answer).map(([key, probability]) => ({ key, score: weight * probability }));
+  });
+  // A stable sort keeps the selected subgroup's options ahead on ties.
+  return [
+    ...new Set(
+      scored
+        .filter((candidate) => candidate.score >= MIN_ALTERNATIVE_PROBABILITY)
+        .sort((a, b) => b.score - a.score)
+        .map((candidate) => candidate.key),
+    ),
+  ].slice(0, MAX_ALTERNATIVES);
+}
+
+/**
+ * A composite for a gift that needs `parts` emoji: the primary icon plus the top icon of each next subgroup asked
+ * (MIN_PART_PROBABILITY or more within it, different emoji), subgroups of another Unicode group first (a mug with a
+ * cat is a cat and a mug, not a drink and a mug), then the primary subgroup's own runners-up. The other parts come
+ * first and the primary last, the way "snowboard jacket" reads 🏂🧥. Empty for one part, when the primary is not an
+ * icon, or when no second part qualifies.
+ */
+export function composeIcon(primary: SubgroupAnswer, answers: SubgroupAnswer[], parts: number): string[] {
+  if (parts < 2 || !isIcon(primary.key)) return [];
+  const chosen = [primary.key];
+  const emoji = (key: string) => ICONS[key]?.emoji;
+  const take = (answer: ChoiceAnswer, count: number) => {
+    for (const [key, probability] of rankedIcons(answer)) {
+      if (chosen.length >= Math.min(parts, MAX_PARTS) || count === 0 || probability < MIN_PART_PROBABILITY) break;
+      if (chosen.some((other) => emoji(other) === emoji(key))) continue;
+      chosen.push(key);
+      count -= 1;
     }
   };
-  add(second, first.key);
-  if (second.second) add(second.second, second.second.subgroup);
-  // A stable sort keeps the selected subgroup's options, in their criteria order, ahead on ties.
-  return scored
-    .filter((candidate) => candidate.score >= MIN_ALTERNATIVE_PROBABILITY)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, MAX_ALTERNATIVES)
-    .map((candidate) => candidate.key);
+  const halves = new Set([primary.subgroup, SPLIT_SIBLINGS[primary.subgroup]]);
+  const sameGroup = (answer: SubgroupAnswer) => SUBGROUPS[answer.subgroup]?.group === SUBGROUPS[primary.subgroup]?.group;
+  const others = answers.filter((answer) => !halves.has(answer.subgroup));
+  for (const answer of [...others.filter((a) => !sameGroup(a)), ...others.filter(sameGroup)]) take(answer, 1);
+  take(primary, MAX_PARTS);
+  return chosen.length < 2 ? [] : [...chosen.slice(1), chosen[0]];
 }

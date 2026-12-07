@@ -328,8 +328,7 @@ private struct GiftBasicsSection: View {
     /// pick when it arrives. Each tap shows the model's next suggestion and keeps it.
     private var emojiSlot: some View {
         Button(action: onCycleEmoji) {
-            Text(emoji)
-                .font(.system(size: 28))
+            GiftIconText(icon: emoji, size: 28)
                 .frame(width: 58, height: 58)
                 .background(fieldSurface)
                 .overlay(alignment: .bottomTrailing) {

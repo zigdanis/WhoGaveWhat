@@ -1,5 +1,5 @@
 import { CATALOG_VERSION, GENERIC_KEY, ICONS } from "./cldr-catalog";
-import { chooseIcon, GIFT_EMOJI, JevError, MAX_ALTERNATIVES, PICKER_VERSION, type JevOptions } from "./jev";
+import { chooseIcon, GIFT_EMOJI, JevError, MAX_ALTERNATIVES, MAX_PARTS, PICKER_VERSION, type JevOptions } from "./jev";
 import { CURRENCIES, PRICE_VERSION, priceFor, type Currency } from "./prices";
 import type { IconLimiter, Limits } from "./limiter";
 
@@ -85,6 +85,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
         key: admission.key,
         confidence: admission.confidence,
         alternatives: admission.alternatives,
+        composite: admission.composite,
         name,
         currency,
         bucket: admission.price,
@@ -121,6 +122,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
         key,
         confidence: answer.confidence,
         alternatives: answer.alternatives,
+        composite: answer.composite,
         price: currency === null ? null : (answer.price?.bucket ?? null),
         priceConfidence: currency === null ? null : (answer.price?.confidence ?? 0),
         ...(currency !== null && !answer.price && { ttlMs: MISSING_PRICE_TTL_MS }),
@@ -141,6 +143,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       key,
       confidence: answer.confidence,
       alternatives: answer.alternatives,
+      composite: answer.composite,
       name,
       currency,
       bucket: answer.price?.bucket ?? null,
@@ -241,6 +244,8 @@ interface Answer {
   confidence: number;
   /** Icon keys from Jev in score order; the response keeps that order and adds the shown emoji if it is missing. */
   alternatives: string[];
+  /** Composite icon keys, the shown icon last; empty for a single icon. */
+  composite: string[];
   name: string;
   currency: Currency | null;
   /** Jev's price bucket, null when it gave none. */
@@ -265,7 +270,15 @@ function answerResponse(answer: Answer): Response {
   if (emoji !== null && emoji !== GIFT_EMOJI && !alternatives.includes(emoji)) {
     alternatives.splice(Math.min(alternatives.length, MAX_ALTERNATIVES - 1), 1, emoji);
   }
-  if (answer.currency === null) return json({ ...icon, alternatives });
+  // Newer apps show 2–3 emoji in one tile; `emoji` stays a single emoji for older apps, which ignore `composite`.
+  // It is sent only with the shown emoji as its last part, so it never outlives the confidence threshold.
+  const parts = answer.composite.map((k) => ICONS[k]?.emoji);
+  const composite =
+    emoji !== null && parts.length >= 2 && parts.length <= MAX_PARTS && parts.at(-1) === emoji && parts.every(Boolean)
+      ? parts.join("")
+      : null;
+  const extra = composite === null ? {} : { composite };
+  if (answer.currency === null) return json({ ...icon, alternatives, ...extra });
   const price = priceFor(
     { key, confidence, minConfidence },
     answer.name,
@@ -273,7 +286,7 @@ function answerResponse(answer: Answer): Response {
     answer.priceConfidence,
     answer.minPriceConfidence,
   );
-  return json({ ...icon, price, priceConfidence: round(answer.priceConfidence), alternatives });
+  return json({ ...icon, price, priceConfidence: round(answer.priceConfidence), alternatives, ...extra });
 }
 
 function round(confidence: number): number {

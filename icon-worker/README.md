@@ -18,6 +18,9 @@ the app holds no secret.
   runner-up can outscore it; the app moves it to the front itself), and the gift 🎁 is never listed. It can list
   candidates while `emoji` is `null` (low confidence, or `none` in the second stage), and is empty after `none` in the
   first. Older apps ignore it.
+- `composite` (only when there is one): two or three emoji in one icon, e.g. `"🏂🧥"` for a snowboard jacket,
+  with the shown `emoji` last. It is sent only alongside a shown `emoji`; newer apps show it first and draw its parts
+  on a diagonal in the same tile, older apps ignore it and keep the single `emoji`.
 - With `currency`, the answer also has `"price": 10000, "priceConfidence": 0.44`. `price` is a whole
   number in that currency, or `null` when Jev is not sure enough (`priceConfidence` below
   `MIN_PRICE_CONFIDENCE`) or gave no usable price. `priceConfidence` says how concentrated Jev's
@@ -92,6 +95,21 @@ the app holds no secret.
   distribution (not an object, a value outside 0…1, a total of 0 or above 1.1) falls back to that question's own choice and
   confidence, so without probabilities the list is just the primary; an unusable `icon2` answer only drops the
   runner-up. `none` at stage one skips stage two as before, so vague gifts get no alternatives.
+
+  **Composite icons.** Stage one also asks `parts`, a three-option choice (1, 2 or 3 emoji) that adds almost no
+  tokens: one when the gift is a single recognizable thing, two for an item with a theme, activity, place, character or
+  contents ("snowboard jacket", "mug with a cat", "trip to Japan"), three for a set of three different things. Unless
+  one emoji gets at least half the probability, stage two asks the next `parts` subgroups (at least 1% each) instead
+  of the runner-up, as `icon2`, `icon3`, … in the same request, at most four questions. The composite is the primary
+  icon plus the top icon (15% or more within its question, a different emoji) of each further subgroup, subgroups of
+  another Unicode group first (a cat mug is 😺🏺, not 🍺🏺), then the primary subgroup's own runners-up (a tea, coffee
+  and chocolate set is 🍫🍵☕). The other parts come first and the item last, as the name reads. Without a second part
+  there is no composite.
+
+  **Country flags.** The two halves of `country-flag` (A–L, M–Z) are one subgroup to stage two: whichever half stage one
+  picks, the other half is asked too, and the more confident real flag wins, because stage one cannot reliably tell
+  which half a country's English name falls in (it put Japan in M–Z and the answer was 🇦🇪). The winning half is ranked
+  with both halves' probability, the other with its own, so its spread over unrelated flags stays under the 2% floor.
   The price from stage one survives an icon `none`. Each attempt times out after 3 seconds and gets
   one retry for throttling, overload, server errors or network timeouts. A successful first stage is
   never repeated when the second stage retries. A shared seven-second deadline covers both stages
@@ -116,8 +134,8 @@ the app holds no secret.
   It caches answers for 30 days by a SHA-256 of the normalized name, catalog version, picker/instruction version,
   model (and, with a currency, the price version and currency). A reply that asked for a price but has no usable price answer
   is cached for only an hour, so one bad reply doesn't hide the price for a month. The cache table gained nullable `price` and
-  `price_confidence` columns and an `alternatives` column (the ranked icon keys as JSON), added on startup to a table that
-  predates them; `PICKER_VERSION` `jev-two-stage-v3` keeps older rows, which have no alternatives, from being served.
+  `price_confidence` columns and `alternatives` and `composite` columns (icon keys as JSON), added on startup to a table
+  that predates them; `PICKER_VERSION` `jev-two-stage-v4` keeps older rows, which have no composite, from being served.
   Fresh and cached answers go through the same response builder, so they are identical. Install IDs and IP addresses are counted under HMACs with a
   random key per UTC day; each key and its counters are deleted within about two days. Raw names, install IDs
   and IP addresses are not stored, and logs contain only model, token count, latency and where the price came from.

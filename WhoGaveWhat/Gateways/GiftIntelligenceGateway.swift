@@ -1,4 +1,5 @@
 struct GiftIntelligenceResult: Equatable {
+    /// One emoji, or from the cloud service a composite of two or three (`GiftEmoji.validatedComposite`).
     let emoji: String?
     /// Approximate price in the requested currency; nil when there is no estimate.
     let value: Int?

@@ -25,7 +25,7 @@ import { CATALOG_VERSION, GENERIC_KEY, ICONS, SUBGROUPS, describeIcon } from "..
 import { emojiCriteria as iconCriteria, groupCriteria as subgroupCriteria } from "../src/catalog";
 import committedModule from "../src/cldr-catalog.ts?raw";
 import emojiTest from "../eval/data/emoji-test.txt?raw";
-import { jevRequestBody } from "../src/jev";
+import { MAX_STAGE_TWO_QUESTIONS, SPLIT_SIBLINGS, jevRequestBody } from "../src/jev";
 import cldrEn from "../eval/data/cldr-en.json";
 import cldrRu from "../eval/data/cldr-ru.json";
 import cldrDerivedEn from "../eval/data/cldr-derived-en.json";
@@ -368,14 +368,15 @@ describe("criteria", () => {
     expect("group" in questions && JSON.stringify(questions.group).length).toBeLessThanOrEqual(52_000);
   });
 
-  it("keeps the largest stage-2 request, two subgroups' questions, well below the limits", () => {
+  it("keeps the largest stage-2 request, four subgroups' questions, well below the limits", () => {
     const sizes = Object.keys(SUBGROUPS)
-      .map((id) => ({ id, size: JSON.stringify(jevRequestBody("x", "jev-1.14.0", undefined, id).questions).length }))
+      .map((id) => ({ id, size: JSON.stringify(jevRequestBody("x", "jev-1.14.0", undefined, [id]).questions).length }))
       .sort((a, b) => b.size - a.size);
     expect(sizes.slice(0, 2).map(({ id }) => id).sort()).toEqual(["country_flag_a_l", "country_flag_m_z"]);
-    const pair = jevRequestBody("флаг", "jev-1.14.0", undefined, "country_flag_a_l", "country_flag_m_z").questions;
-    expect("icon" in pair && JSON.stringify(pair.icon).length).toBeLessThanOrEqual(26_000);
-    expect(JSON.stringify(pair).length).toBeLessThanOrEqual(52_000);
+    const largest = sizes.slice(0, MAX_STAGE_TWO_QUESTIONS).map(({ id }) => id);
+    const four = jevRequestBody("флаг", "jev-1.14.0", undefined, largest).questions;
+    expect("icon" in four && JSON.stringify(four.icon).length).toBeLessThanOrEqual(26_000);
+    expect(JSON.stringify(four).length).toBeLessThanOrEqual(52_000);
   });
 
   it("describes an icon by its names and keywords in both languages", () => {

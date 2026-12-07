@@ -16,6 +16,8 @@ export type Admission =
       confidence: number;
       /** Ranked icon keys; empty for a row written before alternatives existed. */
       alternatives: string[];
+      /** Composite icon keys; empty for a single icon or a row written before composites existed. */
+      composite: string[];
       price: number | null;
       priceConfidence: number | null;
     }
@@ -46,6 +48,8 @@ export interface SettleInput {
     confidence: number;
     /** Ranked icon keys, stored as JSON. */
     alternatives: string[];
+    /** Composite icon keys, stored as JSON; empty for a single icon. */
+    composite: string[];
     /** The price bucket and its confidence; both null for requests without a currency. */
     price: number | null;
     priceConfidence: number | null;
@@ -79,7 +83,7 @@ export class IconLimiter extends DurableObject<unknown> {
       CREATE TABLE IF NOT EXISTS counters (scope TEXT NOT NULL, bucket TEXT NOT NULL, value INTEGER NOT NULL,
         PRIMARY KEY (scope, bucket));
       CREATE TABLE IF NOT EXISTS cache (hash TEXT PRIMARY KEY, icon TEXT, confidence REAL NOT NULL, created INTEGER NOT NULL,
-        price REAL, price_confidence REAL, alternatives TEXT);
+        price REAL, price_confidence REAL, alternatives TEXT, composite TEXT);
       CREATE INDEX IF NOT EXISTS cache_created ON cache (created);
       CREATE TABLE IF NOT EXISTS reservations (id INTEGER PRIMARY KEY AUTOINCREMENT, micros INTEGER NOT NULL,
         day TEXT NOT NULL, month TEXT NOT NULL, created INTEGER NOT NULL);
@@ -89,7 +93,7 @@ export class IconLimiter extends DurableObject<unknown> {
   }
 
   /**
-   * The cache table predates the price and alternatives columns in production, and CREATE TABLE IF NOT EXISTS keeps
+   * The cache table predates the price, alternatives and composite columns in production, and CREATE TABLE IF NOT EXISTS keeps
    * it as it was.
    */
   private addMissingCacheColumns(): void {
@@ -98,6 +102,7 @@ export class IconLimiter extends DurableObject<unknown> {
       ["price", "REAL"],
       ["price_confidence", "REAL"],
       ["alternatives", "TEXT"],
+      ["composite", "TEXT"],
     ]) {
       if (!existing.has(column)) this.sql.exec(`ALTER TABLE cache ADD COLUMN ${column} ${type}`);
     }
@@ -128,14 +133,19 @@ export class IconLimiter extends DurableObject<unknown> {
         price: number | null;
         price_confidence: number | null;
         alternatives: string | null;
-      }>("SELECT icon, confidence, created, price, price_confidence, alternatives FROM cache WHERE hash = ?", input.cacheKey)
+        composite: string | null;
+      }>(
+        "SELECT icon, confidence, created, price, price_confidence, alternatives, composite FROM cache WHERE hash = ?",
+        input.cacheKey,
+      )
       .toArray()[0];
     if (cached && now - cached.created < CACHE_TTL_MS) {
       return {
         kind: "cached",
         key: cached.icon,
         confidence: cached.confidence,
-        alternatives: parseAlternatives(cached.alternatives),
+        alternatives: parseKeys(cached.alternatives),
+        composite: parseKeys(cached.composite),
         price: cached.price,
         priceConfidence: cached.price_confidence,
       };
@@ -192,8 +202,8 @@ export class IconLimiter extends DurableObject<unknown> {
       // A shorter-lived row is stored as if written earlier, so the same 30-day expiry and pruning drop it sooner.
       const ttl = Math.min(input.answer.ttlMs ?? CACHE_TTL_MS, CACHE_TTL_MS);
       this.sql.exec(
-        `INSERT OR REPLACE INTO cache (hash, icon, confidence, created, price, price_confidence, alternatives)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO cache (hash, icon, confidence, created, price, price_confidence, alternatives, composite)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         input.answer.cacheKey,
         input.answer.key,
         input.answer.confidence,
@@ -201,6 +211,7 @@ export class IconLimiter extends DurableObject<unknown> {
         input.answer.price,
         input.answer.priceConfidence,
         JSON.stringify(input.answer.alternatives),
+        JSON.stringify(input.answer.composite),
       );
     }
     this.prune(input.now);
@@ -288,7 +299,7 @@ export class IconLimiter extends DurableObject<unknown> {
 }
 
 /** The stored JSON list of icon keys; empty when missing (older rows) or unreadable. */
-function parseAlternatives(stored: string | null): string[] {
+function parseKeys(stored: string | null): string[] {
   if (stored === null) return [];
   try {
     const value: unknown = JSON.parse(stored);

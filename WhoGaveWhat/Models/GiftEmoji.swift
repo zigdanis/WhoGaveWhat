@@ -1,7 +1,10 @@
 import Foundation
 
-/// Validation for emoji text produced by the on-device model.
+/// Validation for emoji text produced by the on-device model and the icon server.
 enum GiftEmoji {
+    /// A composite icon has at most this many emoji, like the server's.
+    static let maximumParts = 3
+
     private static let variationSelector: UInt32 = 0xFE0F
     private static let keycap: UInt32 = 0x20E3
     private static let zeroWidthJoiner: UInt32 = 0x200D
@@ -14,6 +17,19 @@ enum GiftEmoji {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count == 1, let character = trimmed.first else { return nil }
         return isEmoji(character) ? trimmed : nil
+    }
+
+    /// A composite icon of two or three emoji graphemes (whitespace trimmed), or nil when it has fewer or more, or
+    /// any part is not an emoji by the rules of `validated(_:)`.
+    static func validatedComposite(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (2...maximumParts).contains(trimmed.count), trimmed.allSatisfy(isEmoji) else { return nil }
+        return trimmed
+    }
+
+    /// The emoji graphemes of an icon: one for a single emoji, two or three for a composite.
+    static func parts(of icon: String) -> [String] {
+        icon.map(String.init)
     }
 
     private static func isEmoji(_ character: Character) -> Bool {

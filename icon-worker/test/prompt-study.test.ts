@@ -58,7 +58,7 @@ describe("variants", () => {
         expect(variantPrompts(variant, currency).stage1.price).toEqual(price);
       }
     }
-    expect(Object.keys(variantPrompts(VARIANTS.baseline, null).stage1)).toEqual(["group"]);
+    expect(Object.keys(variantPrompts(VARIANTS.baseline, null).stage1)).toEqual(["group", "parts"]);
   });
 
   it("rejects a variant that changes the keys", () => {
@@ -77,7 +77,7 @@ describe("variants", () => {
 
   it("rewrites the runner-up icon2 question of stage two like icon", () => {
     const [first, second] = Object.keys(SUBGROUPS);
-    const sent = JSON.stringify(jevRequestBody("гитара", "jev-test", undefined, first, second));
+    const sent = JSON.stringify(jevRequestBody("гитара", "jev-test", undefined, [first, second]));
     const original = JSON.parse(sent);
     const { text, stage } = rewriteBody(VARIANTS.short, sent);
     const body = JSON.parse(text);

@@ -35,6 +35,8 @@ interface Pick {
   inputTokens?: number;
   unknownUsageAttempts?: number;
   failed?: boolean;
+  /** The composite icon the Worker would send next to `emoji` (jev-two-stage only); not scored. */
+  composite?: string | null;
 }
 interface Result extends Case {
   pick: Pick;
@@ -193,8 +195,10 @@ function makeJevTwoStagePicker() {
         attemptTimeoutMs: 3_000,
         maxAttempts: 2,
       });
+      const emoji = answer.key !== GENERIC_KEY && answer.confidence >= 0.35 ? (ICONS[answer.key]?.emoji ?? null) : null;
       return {
-        emoji: answer.key !== GENERIC_KEY && answer.confidence >= 0.35 ? (ICONS[answer.key]?.emoji ?? null) : null,
+        emoji,
+        composite: emoji === null || answer.composite.length < 2 ? null : answer.composite.map((k) => ICONS[k]?.emoji).join(""),
         confidence: answer.confidence,
         ms: performance.now() - started,
         inputTokens: answer.inputTokens,
@@ -247,6 +251,11 @@ function summarize(label: string, results: Result[]) {
   const tokens = results.map((r) => r.pick.inputTokens ?? 0);
   if (results.some((r) => r.pick.inputTokens !== undefined))
     lines.push(`mean input tokens ${(tokens.reduce((a, b) => a + b, 0) / tokens.length).toFixed(0)}`);
+  const composites = results.filter((r) => r.pick.composite);
+  if (results.some((r) => r.pick.composite !== undefined))
+    lines.push(
+      `composite icons ${composites.length} (${pct(composites.length, results.length)}; ${composites.filter((r) => [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(r.pick.composite!)].length === 3).length} of three)`,
+    );
   const unknown = results.reduce((n, r) => n + (r.pick.unknownUsageAttempts ?? 0), 0);
   const failed = results.filter((r) => failedPick(r.pick)).length;
   lines.push(`failed requests ${failed}; client validation rejections (HTTP 400) ${results.filter((r) => r.pick.status === 400).length}`);
