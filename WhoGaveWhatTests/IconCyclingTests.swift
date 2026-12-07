@@ -134,6 +134,29 @@ struct IconCyclingTests {
         #expect(state.effectiveEmoji == "🏂🧥")
     }
 
+    @Test func aCompositeKeepsItsOrderWhenTheShownIconIsOneOfItsParts() async throws {
+        let gateway = ScriptedIntelligenceGateway()
+        gateway.holdsRequests = true
+        gateway.results["theatre tickets"] = GiftIntelligenceResult(
+            emoji: "🎭🎟️", value: nil, alternatives: ["🎟️", "🎭"])
+        let state = try makeState(gateway, debounce: .seconds(60))
+        state.setName("theatre tickets")
+        // The icon shown before the answer is the composite's own ticket.
+        state.draft.aiEmoji = "🎟️"
+
+        state.cycleIcon()
+        await gateway.waitForRequests(1)
+        gateway.releaseRequests()
+        await state.suggestionTask?.value
+        var shown = [state.effectiveEmoji]
+        for _ in 0..<4 {
+            state.cycleIcon()
+            shown.append(state.effectiveEmoji)
+        }
+
+        #expect(shown == ["🎭🎟️", "🎟️", "🎭", "🎁", "🎭🎟️"])
+    }
+
     @Test func aTapBeforeAnAnswerWithAnotherIconMovesToTheBestRankedOne() async throws {
         let gateway = ScriptedIntelligenceGateway()
         gateway.holdsRequests = true

@@ -504,6 +504,28 @@ describe("composite icons", () => {
     );
   });
 
+  it("asks a flag part with both halves or not at all when the four-question budget is short", async () => {
+    const jev = fakeJev(
+      stageOne({ drink: 0.5, food_sweet: 0.3, event: 0.1, country_flag_m_z: 0.1 }, parts({ "3": 1 })),
+      replyWith({ icon: choice({ [key("☕")]: 0.9 }) }),
+    );
+    await handle(request({ name: "чай кофе шоколад" }), testEnv(), deps(jev.fetcher));
+    const asked = Object.values(JSON.parse(jev.calls[1].init.body as string).questions).map(
+      (q) => (q as { criteria: unknown }).criteria,
+    );
+    expect(asked).toEqual(["drink", "food_sweet", "event"].map(emojiCriteria));
+  });
+
+  it("fills a set of three from the item's own subgroup only after another subgroup gave a part", async () => {
+    const jev = fakeJev(
+      stageOne({ clothing: 0.92, person_sport: 0.08 }, parts({ "3": 1 })),
+      replyWith({ icon: choice({ [key("🧥")]: 0.62, [key("🥼")]: 0.38 }), icon2: choice({ [GENERIC_KEY]: 1 }) }),
+    );
+    expect(await body(await handle(request({ name: "куртки" }), testEnv(), deps(jev.fetcher)))).not.toHaveProperty(
+      "composite",
+    );
+  });
+
   it("reads the parts answer from its distribution, falling back to the choice", () => {
     const answer = (key: string, probabilities: Record<string, number> | null) => ({ key, confidence: 0.9, probabilities });
     expect(partsCount(null)).toBe(1);
@@ -559,6 +581,33 @@ describe("split flag subgroups", () => {
       confidence: 0.9,
       alternatives: ["🇯🇵"],
     });
+  });
+
+  it("fails rather than cache no icon when the selected half is unusable and the other says none", async () => {
+    const jev = fakeJev(
+      replyWith({ group: { choice: "country_flag_m_z", confidence: 0.9, probabilities: { country_flag_m_z: 0.9 } } }),
+      replyWith({ icon: { choice: "toString", confidence: 0.9 }, icon2: { choice: GENERIC_KEY, confidence: 0.9 } }),
+    );
+    expect((await handle(request({ name: "поездка куда-то" }), testEnv(), deps(jev.fetcher))).status).toBe(503);
+    expect(jev.calls).toHaveLength(2);
+  });
+
+  it("leaves the losing half's flags out of the alternatives even when stage one favoured it", async () => {
+    const jev = fakeJev(
+      replyWith({
+        group: {
+          choice: "country_flag_m_z",
+          confidence: 0.9,
+          probabilities: { country_flag_m_z: 0.9, country_flag_a_l: 0.05, place_map: 0.05 },
+        },
+      }),
+      replyWith({
+        icon: { choice: GENERIC_KEY, confidence: 0.9, probabilities: { [GENERIC_KEY]: 0.9, [key("🇦🇪")]: 0.05 } },
+        icon2: { choice: key("🇯🇵"), confidence: 0.95, probabilities: { [key("🇯🇵")]: 0.95 } },
+      }),
+    );
+    const answer = await body(await handle(request({ name: "поездка в Японию" }), testEnv(), deps(jev.fetcher)));
+    expect(answer).toMatchObject({ emoji: "🇯🇵", alternatives: ["🇯🇵"] });
   });
 
   it("keeps the selected half's flag when it is the more confident one", async () => {

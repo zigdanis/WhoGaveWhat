@@ -345,12 +345,13 @@ export function parseAnswer(json: unknown, subgroups: string[] = [], currency?: 
     stageOne ? root?.answers?.group : root?.answers?.icon,
     stageOne ? groupCriteria() : emojiCriteria(subgroups[0]),
   );
-  // An unusable half of a split subgroup counts as `none` when its other half, asked next, answered.
-  const halfAnswered =
-    !stageOne &&
-    subgroups[1] !== undefined &&
-    subgroups[1] === SPLIT_SIBLINGS[subgroups[0]] &&
-    parseChoice(root?.answers?.icon2, emojiCriteria(subgroups[1])) !== null;
+  // An unusable half of a split subgroup counts as `none` when its other half, asked next, found a real icon;
+  // otherwise the stage fails, so the next request asks again instead of a cached answer without an icon.
+  const half =
+    !stageOne && subgroups[1] !== undefined && subgroups[1] === SPLIT_SIBLINGS[subgroups[0]]
+      ? parseChoice(root?.answers?.icon2, emojiCriteria(subgroups[1]))
+      : null;
+  const halfAnswered = half !== null && isIcon(half.key);
   const main = parsed ?? (halfAnswered ? { key: GENERIC_KEY, confidence: 0, probabilities: null } : null);
   if (main === null) throw new JevError("unknown choice");
   const result: StageAnswer = { ...main, inputTokens, model: typeof root?.model === "string" ? root.model : "unknown" };
@@ -441,8 +442,16 @@ export function stageTwoSubgroups(first: ChoiceAnswer, parts: number): string[] 
   const others =
     parts < 2
       ? [runnerUp(first, subgroups)].filter((key) => key !== undefined)
-      : otherSubgroups(first, subgroups, PART_GROUP_MIN_PROBABILITY).slice(0, parts).flatMap(withHalf);
-  return [...new Set([...subgroups, ...others])].slice(0, MAX_STAGE_TWO_QUESTIONS);
+      : otherSubgroups(first, subgroups, PART_GROUP_MIN_PROBABILITY)
+          // Both halves of a split subgroup are one candidate part.
+          .filter((key, index, keys) => !keys.slice(0, index).includes(SPLIT_SIBLINGS[key]))
+          .slice(0, parts);
+  // A split subgroup goes in with both halves or not at all, so the budget never asks only the wrong half.
+  for (const key of others) {
+    const group = withHalf(key).filter((member) => !subgroups.includes(member));
+    if (subgroups.length + group.length <= MAX_STAGE_TWO_QUESTIONS) subgroups.push(...group);
+  }
+  return subgroups;
 }
 
 /** Stage one's probability for `subgroup`, with its other half added for a split one when `merged`. */
@@ -481,12 +490,14 @@ function rankedIcons(answer: ChoiceAnswer): [string, number][] {
 /**
  * Icon keys from every stage-two question ranked by p(subgroup) × p(emoji | subgroup), without `none` or the wrapped
  * gift (both are 🎁), which are left out before the list is cut to MAX_ALTERNATIVES. The half of a split subgroup that
- * gave the primary icon gets both halves' probability; the other half keeps its own, so its spread over unrelated flags
- * stays under the floor. A missing distribution falls back to the question's own choice with its confidence (and the
+ * gave the primary icon gets both halves' probability, and the other half is left out: its spread over unrelated flags
+ * is noise. A missing distribution falls back to the question's own choice with its confidence (and the
  * selected subgroup to stage one's confidence), so without any probabilities the list is just the primary choice.
  */
 export function rankAlternatives(first: ChoiceAnswer, answers: SubgroupAnswer[], primary = answers[0]): string[] {
   const scored = answers.flatMap((answer) => {
+    // The primary's other half lent its probability to the primary; its own options are noise around a miss.
+    if (answer !== primary && answer.subgroup === SPLIT_SIBLINGS[primary.subgroup]) return [];
     const weight = groupProbability(first, answer.subgroup, answer === primary);
     return rankedIcons(answer).map(([key, probability]) => ({ key, score: weight * probability }));
   });
@@ -506,7 +517,7 @@ export function rankAlternatives(first: ChoiceAnswer, answers: SubgroupAnswer[],
  * (MIN_PART_PROBABILITY or more within its question, a different emoji),
  * subgroups of another Unicode group first (a mug with a cat is a cat and a mug, not a drink and a mug). Both halves
  * of a split subgroup make one part, from the more confident half. Only a set of three may also use the primary
- * subgroup's own runners-up (a tea, coffee and chocolate set is 🍫🍵☕); for two parts, two guesses for the same item
+ * subgroup's own runners-up for its last part (a tea, coffee and chocolate set is 🍫🍵☕); for two parts, two guesses for the same item
  * are not a composite. The other parts come first and the primary last, the way "snowboard jacket" reads 🏂🧥. Empty
  * for one part, when the primary is not an icon, or when no second part qualifies.
  */
@@ -539,6 +550,7 @@ export function composeIcon(primary: SubgroupAnswer, answers: SubgroupAnswer[], 
   const others = [...best.values()];
   const sameGroup = (answer: SubgroupAnswer) => SUBGROUPS[answer.subgroup]?.group === SUBGROUPS[primary.subgroup]?.group;
   for (const answer of [...others.filter((a) => !sameGroup(a)), ...others.filter(sameGroup)]) take(answer, 1);
-  if (limit === 3) take(primary, MAX_PARTS);
+  // Only after another subgroup gave a part, so a set is never two guesses for one item.
+  if (limit === 3 && chosen.length >= 2) take(primary, MAX_PARTS);
   return chosen.length < 2 ? [] : [...chosen.slice(1), chosen[0]];
 }

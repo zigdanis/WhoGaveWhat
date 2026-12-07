@@ -112,7 +112,8 @@ the app holds no secret.
   **Country flags.** The two halves of `country-flag` (A–L, M–Z) are one subgroup to stage two: whichever half stage one
   picks, the other half is asked too, and the more confident real flag wins, because stage one cannot reliably tell
   which half a country's English name falls in (it put Japan in M–Z and the answer was 🇦🇪). The winning half is ranked
-  with both halves' probability, the other with its own, so its spread over unrelated flags stays under the 2% floor.
+  with both halves' probability and the other half is left out of the alternatives: its spread over unrelated flags is
+  noise.
   The price from stage one survives an icon `none`. Each attempt times out after 3 seconds and gets
   one retry for throttling, overload, server errors or network timeouts. A successful first stage is
   never repeated when the second stage retries. A shared seven-second deadline covers both stages

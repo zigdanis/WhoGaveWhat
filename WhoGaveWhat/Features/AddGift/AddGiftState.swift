@@ -367,18 +367,25 @@ final class AddGiftState {
     /// before the first tap, then the suggested icons in their order, then the default gift; without suggestions,
     /// the icon shown before cycling, the automatic one and the gift. Leading with the icon first shown keeps the
     /// best-ranked suggestion right after it, wherever the answer listed that icon (or when it listed it not at all).
+    /// A composite answer keeps its own order instead (the composite, then its parts, then the others) with the
+    /// icon first shown after them, and the first pick moves to the composite from whatever icon was shown.
     private func showIcon(after current: String) {
         let fromAI = !iconAlternatives.isEmpty
         let automatic = draft.aiEmoji ?? suggestGift.instantSuggestion(for: draft.name).emoji
         let first = iconBeforeCycling ?? current
+        let composite = iconAlternatives.first.flatMap { GiftEmoji.parts(of: $0).count > 1 ? $0 : nil }
+        let shownFirst = [first].filter { $0 != Self.defaultEmoji }
         let candidates =
-            fromAI
-            ? [first].filter { $0 != Self.defaultEmoji } + iconAlternatives + [Self.defaultEmoji]
-            : [first, automatic, Self.defaultEmoji]
+            !fromAI
+            ? [first, automatic, Self.defaultEmoji]
+            : composite == nil
+                ? shownFirst + iconAlternatives + [Self.defaultEmoji]
+                : iconAlternatives + shownFirst + [Self.defaultEmoji]
         var seen = Set<String>()
         let cycle = candidates.filter { seen.insert($0).inserted }
         guard cycle.count > 1 || cycle.first != current else { return }
-        let position = cycle.firstIndex(of: current).map { ($0 + 1) % cycle.count } ?? 0
+        let picksComposite = composite != nil && current != composite && draft.emoji == nil
+        let position = picksComposite ? 0 : cycle.firstIndex(of: current).map { ($0 + 1) % cycle.count } ?? 0
         selectEmoji(cycle[position])
         analytics.track(.giftIconCycled(position: position, fromAI: fromAI))
     }

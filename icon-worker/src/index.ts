@@ -273,8 +273,9 @@ function answerResponse(answer: Answer): Response {
   // Newer apps show 2–3 emoji in one tile; `emoji` stays a single emoji for older apps, which ignore `composite`.
   // It is sent only with the shown emoji as its last part, so it never outlives the confidence threshold.
   const parts = answer.composite.map((k) => ICONS[k]?.emoji);
+  const validParts = parts.every((part) => part && part !== GIFT_EMOJI);
   const composite =
-    emoji !== null && parts.length >= 2 && parts.length <= MAX_PARTS && parts.at(-1) === emoji && parts.every((part) => part && part !== GIFT_EMOJI)
+    emoji !== null && parts.length >= 2 && parts.length <= MAX_PARTS && parts.at(-1) === emoji && validParts
       ? parts.join("")
       : null;
   const extra = composite === null ? {} : { composite };
