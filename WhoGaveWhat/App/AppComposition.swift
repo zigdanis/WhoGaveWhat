@@ -33,7 +33,6 @@ final class AppComposition {
     let pendingGiftIcons: PendingGiftIcons
     private let applyLateGiftIcon: ApplyLateGiftIconUseCase
     let buildTimeline = BuildGiftTimelineUseCase()
-    let loadPersonGifts = LoadPersonGiftsUseCase()
     let loadPeopleUseCase: LoadPeopleUseCase
     let createPersonUseCase: CreatePersonUseCase
     let renamePersonUseCase: RenamePersonUseCase
@@ -536,7 +535,7 @@ final class AppComposition {
             noteReviewSetback()
             return .failed
         }
-        let removedGiftIDs = data.gifts.filter { $0.giverID == id || $0.recipientID == id }.map(\.id)
+        let removedGiftIDs = PersonGiftHistory(personID: id, gifts: data.gifts).all.map(\.id)
         let giftsRemoved = removedGiftIDs.count
         let deleted: Bool
         do {

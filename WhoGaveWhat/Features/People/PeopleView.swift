@@ -91,49 +91,27 @@ struct PeopleView: View {
     }
 
     private func personRow(_ person: Person) -> some View {
-        let count = giftsCount(involving: person.id)
+        let history = PersonGiftHistory(personID: person.id, gifts: composition.data.gifts)
+        let count = history.all.count
         return NavigationLink(value: person.id) {
             PersonRow(
-                entityId: person.id, name: person.name, color: person.color,
+                name: person.name, color: person.color,
                 imageData: person.imageData,
                 isSelf: composition.data.isSelf(person.id),
-                gifts: gifts(for: person.id),
+                history: history,
                 preferredCurrency: composition.defaultCurrency)
         }
         .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 12))
         .swipeToDelete(
             title: Text(verbatim: String(format: NSLocalizedString("Delete %@?", comment: ""), person.name)),
-            confirmLabel: Text(verbatim: deletePersonActionLabel(count)),
-            message: Text(verbatim: personDeleteMessage(person.name, count: count)),
+            confirmLabel: Text(verbatim: PersonDeletionText.actionLabel(giftsCount: count)),
+            message: Text(verbatim: PersonDeletionText.message(name: person.name, giftsCount: count)),
             allowsFullSwipe: false,
             isEnabled: composition.deletePersonUseCase.canDelete(id: person.id),
             failureTitle: Text("Could not delete this person")
         ) {
             composition.deletePerson(id: person.id, source: .peopleList)
         }
-    }
-
-    private func personDeleteMessage(_ name: String, count: Int) -> String {
-        let fmt = NSLocalizedString(
-            "This permanently deletes %1$@ and all %2$lld of their gifts. This cannot be undone.",
-            comment: "")
-        return String(format: fmt, name, count)
-    }
-
-    private func deletePersonActionLabel(_ count: Int) -> String {
-        let fmt = NSLocalizedString("Delete person and %lld gifts", comment: "")
-        return String(format: fmt, count)
-    }
-
-    private func gifts(for id: String) -> [Gift] {
-        composition.loadPersonGifts.execute(
-            personID: id,
-            gifts: composition.data.gifts
-        )
-    }
-
-    private func giftsCount(involving id: String) -> Int {
-        composition.data.gifts.filter { $0.giverID == id || $0.recipientID == id }.count
     }
 }
 
@@ -164,31 +142,15 @@ private struct AddPersonFloatingAction: View {
 }
 
 struct PersonRow: View {
-    let entityId: String
     let name: String
     let color: Color
     let imageData: Data?
     let isSelf: Bool
-    let gifts: [Gift]
+    let history: PersonGiftHistory
     /// Listed first when the person's gifts are in several currencies.
     let preferredCurrency: SupportedCurrency
 
     var body: some View {
-        let r = gifts.filter {
-            GiftDirectionResolver.resolve(
-                giverID: $0.giverID,
-                recipientID: $0.recipientID,
-                relativeTo: entityId
-            ) == .received
-        }.count
-        let gv = gifts.filter {
-            GiftDirectionResolver.resolve(
-                giverID: $0.giverID,
-                recipientID: $0.recipientID,
-                relativeTo: entityId
-            ) == .given
-        }.count
-
         HStack(spacing: 12) {
             AvatarView(initials: name.initials, color: color, size: .regular, imageData: imageData)
             VStack(alignment: .leading, spacing: 2) {
@@ -200,12 +162,12 @@ struct PersonRow: View {
                             .accessibilityIdentifier("people.you-badge")
                     }
                 }
-                Text("\(r) received · \(gv) given")
+                Text("\(history.received.count) received · \(history.given.count) given")
                     .font(Font.app(13, .regular)).foregroundColor(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            AmountsText(amounts: gifts.totals, preferred: preferredCurrency, alignment: .trailing)
+            AmountsText(amounts: history.all.totals, preferred: preferredCurrency, alignment: .trailing)
                 .font(Font.app(15, .semibold, rounded: true)).foregroundColor(Color.textPrimary)
                 .lineLimit(1)
                 .layoutPriority(1)
