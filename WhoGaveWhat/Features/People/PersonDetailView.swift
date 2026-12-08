@@ -8,7 +8,7 @@ struct PersonDetailView: View {
     @Environment(\.dismiss) private var dismiss
     let entityId: String
     let composition: AppComposition
-    @State private var filter: String = "all"
+    @State private var filter: PersonGiftFilter = .all
     /// Rename sheet state.
     @State private var renaming = false
     /// Set once this screen is on its way out, so it pops only once.
@@ -16,35 +16,18 @@ struct PersonDetailView: View {
 
     private var filterOptions: [Segmented.Option] {
         [
-            .init(key: "all", label: "All"),
-            .init(key: "received", label: "Received"),
-            .init(key: "given", label: "Given")
+            .init(key: PersonGiftFilter.all.rawValue, label: "All"),
+            .init(key: PersonGiftFilter.received.rawValue, label: "Received"),
+            .init(key: PersonGiftFilter.given.rawValue, label: "Given")
         ]
     }
 
     var body: some View {
         let name = composition.data.entityName(entityId)
         let color = Color(personHex: composition.data.entityColorHex(entityId))
-        let gs = composition.loadPersonGifts.execute(
-            personID: entityId,
-            gifts: composition.data.gifts
-        )
-        let recv = gs.filter {
-            GiftDirectionResolver.resolve(
-                giverID: $0.giverID,
-                recipientID: $0.recipientID,
-                relativeTo: entityId
-            ) == .received
-        }
-        let given = gs.filter {
-            GiftDirectionResolver.resolve(
-                giverID: $0.giverID,
-                recipientID: $0.recipientID,
-                relativeTo: entityId
-            ) == .given
-        }
+        let history = PersonGiftHistory(personID: entityId, gifts: composition.data.gifts)
         let isSelf = composition.data.isSelf(entityId)
-        let list = filter == "received" ? recv : (filter == "given" ? given : gs)
+        let list = history.gifts(for: filter)
 
         List {
             if composition.data.isLoadFailing {
@@ -73,18 +56,18 @@ struct PersonDetailView: View {
                 HStack(spacing: 10) {
                     statCard(
                         arrow: "↙", label: "Received", color: Color.received,
-                        count: recv.count, value: recv.totals)
+                        count: history.received.count, value: history.received.totals)
                     statCard(
                         arrow: "↗", label: "Given", color: Color.given,
-                        count: given.count, value: given.totals)
+                        count: history.given.count, value: history.given.totals)
                 }
                 // Both cards take the taller one's height, so a caption that wraps (several currencies)
                 // keeps them aligned.
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 18)
 
-                Segmented(options: filterOptions, selected: filter) { key in
-                    withAnimation(.easeOut(duration: 0.18)) { filter = key }
+                Segmented(options: filterOptions, selected: filter.rawValue) { key in
+                    withAnimation(.easeOut(duration: 0.18)) { filter = PersonGiftFilter(rawValue: key) ?? .all }
                 }
                 .padding(.top, 18)
             }
@@ -130,7 +113,7 @@ struct PersonDetailView: View {
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .addGiftAction(composition: composition, personID: entityId)
-        .onAppear { composition.analytics.track(.personDetailViewed(isSelf: isSelf, giftsCount: gs.count)) }
+        .onAppear { composition.analytics.track(.personDetailViewed(isSelf: isSelf, giftsCount: history.all.count)) }
         // The person was deleted elsewhere, for example from People while this screen sat in Home's stack.
         // Only a current snapshot can say so; after a failed load the screen stays with its retry card.
         .onChange(of: isMissingFromCurrentSnapshot, initial: true) { _, isMissing in
@@ -154,7 +137,7 @@ struct PersonDetailView: View {
         }
         // Rename the person (with a Delete person option at the bottom).
         .sheet(isPresented: $renaming) {
-            renameSheet(name: name, count: giftsCount)
+            renameSheet(name: name, count: history.all.count)
         }
     }
 
@@ -177,7 +160,7 @@ struct PersonDetailView: View {
             title: "Edit person",
             initialName: name,
             initialImageData: composition.data.entityImageData(entityId),
-            deleteConfirmationMessage: personDeleteMessage(name, count: count),
+            deleteConfirmationMessage: PersonDeletionText.message(name: name, giftsCount: count),
             focusesNameOnAppear: false,
             onCancel: { renaming = false },
             onSave: { newName, imageData in
@@ -196,23 +179,12 @@ struct PersonDetailView: View {
         )
     }
 
-    private func personDeleteMessage(_ name: String, count: Int) -> String {
-        let fmt = NSLocalizedString(
-            "This permanently deletes %1$@ and all %2$lld of their gifts. This cannot be undone.",
-            comment: "")
-        return String(format: fmt, name, count)
-    }
-
     private var emptyText: String {
         switch filter {
-        case "given": return "No gifts given yet."
-        case "received": return "No gifts received yet."
-        default: return "No gifts yet"
+        case .given: "No gifts given yet."
+        case .received: "No gifts received yet."
+        case .all: "No gifts yet"
         }
-    }
-
-    private var giftsCount: Int {
-        composition.data.gifts.filter { $0.giverID == entityId || $0.recipientID == entityId }.count
     }
 
     private func statCard(arrow: String, label: String, color: Color, count: Int, value: CurrencyAmounts) -> some View {
