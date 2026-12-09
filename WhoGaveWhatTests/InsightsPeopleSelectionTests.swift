@@ -27,8 +27,7 @@ struct InsightsPeopleSelectionTests {
     }
 
     private func shown(_ selection: InsightsPeopleSelection, in context: InsightsPeopleSelection.Context) -> [String?] {
-        let shown = selection.people(in: context)
-        return [shown.subject?.id, shown.compareA?.id, shown.compareB?.id]
+        [.subject, .compareA, .compareB].map { selection.person(for: $0, in: context)?.id }
     }
 
     @Test func defaultsWithoutViewpointStartFromTheFirstPersonAlphabetically() {
@@ -48,8 +47,8 @@ struct InsightsPeopleSelectionTests {
     @Test func subjectPickApplesOnlyWithoutViewpoint() {
         var selection = InsightsPeopleSelection()
         selection.select("dave", for: .subject, in: context())
-        #expect(selection.people(in: context()).subject?.id == "dave")
-        #expect(selection.people(in: context(selfPersonID: "bob")).subject?.id == "bob")
+        #expect(selection.person(for: .subject, in: context())?.id == "dave")
+        #expect(selection.person(for: .subject, in: context(selfPersonID: "bob"))?.id == "bob")
     }
 
     @Test func pickingAnotherPersonReplacesOnlyThatSlot() {

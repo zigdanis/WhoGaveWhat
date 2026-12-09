@@ -177,16 +177,12 @@ struct InsightsView: View {
             gifts: data.gifts, people: data.people, selfPersonID: data.selfPersonID, year: year, insights: useCase)
     }
 
-    private var shownPeople: InsightsPeopleSelection.People {
-        selection.people(in: selectionContext)
-    }
-
-    private var subject: Person? { shownPeople.subject }
-    private var compareA: Person? { shownPeople.compareA }
-    private var compareB: Person? { shownPeople.compareB }
+    private var subject: Person? { selection.person(for: .subject, in: selectionContext) }
+    private var compareA: Person? { selection.person(for: .compareA, in: selectionContext) }
+    private var compareB: Person? { selection.person(for: .compareB, in: selectionContext) }
 
     private func selectedID(for slot: InsightsPickerSlot) -> String? {
-        shownPeople.person(for: slot)?.id
+        selection.person(for: slot, in: selectionContext)?.id
     }
 
     // MARK: Balances

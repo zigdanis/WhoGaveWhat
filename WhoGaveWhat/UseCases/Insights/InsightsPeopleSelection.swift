@@ -23,40 +23,34 @@ struct InsightsPeopleSelection: Equatable {
         }
     }
 
-    /// Who each slot shows.
-    struct People: Equatable {
-        /// Whose balances are listed: you, or the person picked under "Balances for".
-        let subject: Person?
-        let compareA: Person?
-        let compareB: Person?
-
-        func person(for slot: InsightsPickerSlot) -> Person? {
-            switch slot {
-            case .subject: subject
-            case .compareA: compareA
-            case .compareB: compareB
-            }
-        }
-    }
-
     private(set) var subjectID: String?
     private(set) var compareAID: String?
     private(set) var compareBID: String?
 
-    func people(in context: Context) -> People {
-        let subject =
-            context.selfPerson
+    /// Who the slot shows. Each slot is resolved on its own, since Person B's default scans the year's gifts.
+    func person(for slot: InsightsPickerSlot, in context: Context) -> Person? {
+        switch slot {
+        case .subject: subject(in: context)
+        case .compareA: compareA(in: context)
+        case .compareB: compareB(in: context)
+        }
+    }
+
+    /// Whose balances are listed: you, or the person picked under "Balances for".
+    private func subject(in context: Context) -> Person? {
+        context.selfPerson
             ?? context.person(id: subjectID)
             ?? context.insights.focusPerson(people: context.people, selfPersonID: nil)
-        let compareA =
-            context.person(id: compareAID)
+    }
+
+    private func compareA(in context: Context) -> Person? {
+        context.person(id: compareAID)
             ?? context.insights.focusPerson(people: context.people, selfPersonID: context.selfPersonID)
-        return People(subject: subject, compareA: compareA, compareB: compareB(for: compareA, in: context))
     }
 
     /// Person B never repeats Person A; without another pick it is A's default counterpart that year.
-    private func compareB(for compareA: Person?, in context: Context) -> Person? {
-        guard let compareA else { return nil }
+    private func compareB(in context: Context) -> Person? {
+        guard let compareA = compareA(in: context) else { return nil }
         if let explicit = context.person(id: compareBID), explicit.id != compareA.id { return explicit }
         return context.insights.defaultCounterpart(
             gifts: context.gifts, people: context.people, for: compareA, year: context.year)
@@ -64,23 +58,24 @@ struct InsightsPeopleSelection: Equatable {
 
     /// Choosing the person already on the other side swaps the two.
     mutating func select(_ id: String, for slot: InsightsPickerSlot, in context: Context) {
-        let shown = people(in: context)
         switch slot {
         case .subject:
             subjectID = id
         case .compareA:
-            if id == shown.compareB?.id { compareBID = shown.compareA?.id }
+            let previous = compareA(in: context)?.id
+            if id == compareB(in: context)?.id { compareBID = previous }
             compareAID = id
         case .compareB:
-            if id == shown.compareA?.id { compareAID = shown.compareB?.id }
+            let previous = compareB(in: context)?.id
+            if id == compareA(in: context)?.id { compareAID = previous }
             compareBID = id
         }
     }
 
     /// Swaps Person A and Person B, so the flows and net read from the other side.
     mutating func swapCompared(in context: Context) {
-        let shown = people(in: context)
-        compareAID = shown.compareB?.id
-        compareBID = shown.compareA?.id
+        let previousA = compareA(in: context)?.id
+        compareAID = compareB(in: context)?.id
+        compareBID = previousA
     }
 }
