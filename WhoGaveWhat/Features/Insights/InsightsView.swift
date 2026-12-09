@@ -25,10 +25,7 @@ struct InsightsView: View {
     @Environment(\.adaptiveLayout) private var layout
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var selectedYear: Int?
-    /// Person whose balances are listed when no one is marked as "You".
-    @State private var subjectID: String?
-    @State private var compareAID: String?
-    @State private var compareBID: String?
+    @State private var selection = InsightsPeopleSelection()
     @State private var picker: InsightsPickerSlot?
     @State private var width: CGFloat = 0
 
@@ -123,7 +120,7 @@ struct InsightsView: View {
             onSelect: { id in
                 if id != selectedID(for: slot) { composition.haptics.play(.selection) }
                 composition.recordInsightsPick(id, for: slot)
-                select(id, for: slot)
+                selection.select(id, for: slot, in: selectionContext)
                 picker = nil
             })
     }
@@ -163,11 +160,6 @@ struct InsightsView: View {
             })
     }
 
-    private func person(id: String?) -> Person? {
-        guard let id else { return nil }
-        return data.people.first { $0.id == id }
-    }
-
     private var selfPerson: Person? {
         data.selfPerson
     }
@@ -180,43 +172,21 @@ struct InsightsView: View {
         }
     }
 
-    /// Whose balances are listed: you, or the person picked as "Person A".
-    private var subject: Person? {
-        selfPerson ?? person(id: subjectID) ?? useCase.focusPerson(people: data.people, selfPersonID: nil)
+    private var selectionContext: InsightsPeopleSelection.Context {
+        InsightsPeopleSelection.Context(
+            gifts: data.gifts, people: data.people, selfPersonID: data.selfPersonID, year: year, insights: useCase)
     }
 
-    private var compareA: Person? {
-        person(id: compareAID) ?? useCase.focusPerson(people: data.people, selfPersonID: data.selfPersonID)
+    private var shownPeople: InsightsPeopleSelection.People {
+        selection.people(in: selectionContext)
     }
 
-    private var compareB: Person? {
-        guard let compareA else { return nil }
-        if let explicit = person(id: compareBID), explicit.id != compareA.id { return explicit }
-        return useCase.defaultCounterpart(gifts: data.gifts, people: data.people, for: compareA, year: year)
-    }
+    private var subject: Person? { shownPeople.subject }
+    private var compareA: Person? { shownPeople.compareA }
+    private var compareB: Person? { shownPeople.compareB }
 
     private func selectedID(for slot: InsightsPickerSlot) -> String? {
-        switch slot {
-        case .subject: subject?.id
-        case .compareA: compareA?.id
-        case .compareB: compareB?.id
-        }
-    }
-
-    /// Choosing the person already on the other side swaps the two.
-    private func select(_ id: String, for slot: InsightsPickerSlot) {
-        switch slot {
-        case .subject:
-            subjectID = id
-        case .compareA:
-            let previous = compareA?.id
-            if id == compareB?.id { compareBID = previous }
-            compareAID = id
-        case .compareB:
-            let previous = compareB?.id
-            if id == compareA?.id { compareAID = previous }
-            compareBID = id
-        }
+        shownPeople.person(for: slot)?.id
     }
 
     // MARK: Balances
@@ -302,10 +272,8 @@ struct InsightsView: View {
     private var swapButton: some View {
         Button {
             composition.haptics.play(.selection)
-            let previousA = compareA?.id
             withAnimation(.easeInOut(duration: 0.2)) {
-                compareAID = compareB?.id
-                compareBID = previousA
+                selection.swapCompared(in: selectionContext)
             }
         } label: {
             Image(systemName: "arrow.left.arrow.right")
