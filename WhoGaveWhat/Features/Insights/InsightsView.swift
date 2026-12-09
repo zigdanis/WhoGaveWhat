@@ -174,7 +174,8 @@ struct InsightsView: View {
 
     private var selectionContext: InsightsPeopleSelection.Context {
         InsightsPeopleSelection.Context(
-            gifts: data.gifts, people: data.people, selfPersonID: data.selfPersonID, year: year, insights: useCase)
+            gifts: data.gifts, people: data.people, selfPersonID: data.selfPersonID, selectedYear: selectedYear,
+            insights: useCase)
     }
 
     private var subject: Person? { selection.person(for: .subject, in: selectionContext) }

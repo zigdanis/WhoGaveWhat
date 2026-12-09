@@ -23,7 +23,7 @@ struct InsightsPeopleSelectionTests {
 
     private func context(people: [Person]? = nil, selfPersonID: String? = nil) -> InsightsPeopleSelection.Context {
         InsightsPeopleSelection.Context(
-            gifts: gifts, people: people ?? self.people, selfPersonID: selfPersonID, year: year)
+            gifts: gifts, people: people ?? self.people, selfPersonID: selfPersonID, selectedYear: year)
     }
 
     private func shown(_ selection: InsightsPeopleSelection, in context: InsightsPeopleSelection.Context) -> [String?] {
@@ -44,7 +44,7 @@ struct InsightsPeopleSelectionTests {
         #expect(shown(InsightsPeopleSelection(), in: context(people: [alice])) == ["alice", "alice", nil])
     }
 
-    @Test func subjectPickApplesOnlyWithoutViewpoint() {
+    @Test func subjectPickAppliesOnlyWithoutViewpoint() {
         var selection = InsightsPeopleSelection()
         selection.select("dave", for: .subject, in: context())
         #expect(selection.person(for: .subject, in: context())?.id == "dave")
@@ -84,6 +84,7 @@ struct InsightsPeopleSelectionTests {
         var selection = InsightsPeopleSelection()
         selection.swapCompared(in: context(people: [alice]))
         #expect(selection.compareAID == nil)
+        #expect(selection.compareBID == "alice")
         #expect(shown(selection, in: context(people: [alice])) == ["alice", "alice", nil])
     }
 

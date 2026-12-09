@@ -9,8 +9,8 @@ struct InsightsPeopleSelection: Equatable {
         let gifts: [Gift]
         let people: [Person]
         let selfPersonID: String?
-        /// The resolved year, which picks Person B's default.
-        let year: Int
+        /// The year picked on the summary card, if any. Person B's default is resolved for that year.
+        let selectedYear: Int?
         var insights = BuildInsightsUseCase()
 
         fileprivate func person(id: String?) -> Person? {
@@ -53,7 +53,8 @@ struct InsightsPeopleSelection: Equatable {
         guard let compareA = compareA(in: context) else { return nil }
         if let explicit = context.person(id: compareBID), explicit.id != compareA.id { return explicit }
         return context.insights.defaultCounterpart(
-            gifts: context.gifts, people: context.people, for: compareA, year: context.year)
+            gifts: context.gifts, people: context.people, for: compareA,
+            year: context.insights.resolvedYear(selected: context.selectedYear, gifts: context.gifts))
     }
 
     /// Choosing the person already on the other side swaps the two.
