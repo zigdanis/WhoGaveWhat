@@ -353,7 +353,7 @@ final class AddGiftState {
         }
     }
 
-    /// The icon after `current` in the cycle (`GiftIconCycle.step(after:)`), stored as the user's pick.
+    /// The icon after `current` in the cycle (`GiftIconCycle.step(after:automatic:hasUserPick:)`), stored as the user's pick.
     private func showIcon(after current: String) {
         let automatic = draft.aiEmoji ?? suggestGift.instantSuggestion(for: draft.name).emoji
         guard let step = iconCycle.step(after: current, automatic: automatic, hasUserPick: draft.emoji != nil)

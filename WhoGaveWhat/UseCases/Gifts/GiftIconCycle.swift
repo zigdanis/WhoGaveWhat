@@ -68,7 +68,7 @@ struct GiftIconCycle: Equatable {
 
     /// The answer's icons to cycle through, in the answer's own score order, with its icon added last when the
     /// list left it out. A composite icon leads instead: it is the answer's best, and a tap from any other icon
-    /// should reach it first. `step(after:)` puts the icon shown before the first tap in front, so the best-ranked
+    /// should reach it first. `step(after:automatic:hasUserPick:)` puts the icon shown before the first tap in front, so the best-ranked
     /// other candidate always comes next. The gift is left out: the cycle always ends with it.
     private static func choices(for result: GiftIntelligenceResult) -> [String] {
         var seen: Set<String> = [defaultEmoji]

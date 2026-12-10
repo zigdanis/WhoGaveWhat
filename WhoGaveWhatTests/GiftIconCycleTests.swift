@@ -71,7 +71,7 @@ struct GiftIconCycleTests {
     @Test func theFirstPickMovesToTheCompositeFromAnyIcon() {
         let composite = cycle(GiftIntelligenceResult(emoji: "🎂🎈", value: nil, alternatives: ["🎈", "🎂"]))
         #expect(composite.step(after: "🎂", automatic: "🎁", hasUserPick: false)?.emoji == "🎂🎈")
-        #expect(composite.step(after: "🎂", automatic: "🎁", hasUserPick: true)?.emoji != "🎂🎈")
+        #expect(composite.step(after: "🎂", automatic: "🎁", hasUserPick: true)?.emoji == "🎁")
         #expect(taps(5, from: "🎉", in: composite) == ["🎂🎈", "🎈", "🎂", "🎉", "🎁"])
     }
 
