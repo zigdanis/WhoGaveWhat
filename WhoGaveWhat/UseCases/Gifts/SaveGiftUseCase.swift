@@ -32,6 +32,14 @@ struct SaveGiftInput: Equatable {
     }
 }
 
+extension SaveGiftInput {
+    var price: GiftPrice {
+        GiftPrice(
+            value: value, valueTouched: valueTouched, estimatedValue: estimatedValue,
+            estimatedCurrency: estimatedCurrency, currency: currency)
+    }
+}
+
 @MainActor
 struct SaveGiftUseCase {
     let giftGateway: GiftGateway
@@ -47,12 +55,7 @@ struct SaveGiftUseCase {
 
         let suggestion = suggestGift.instantSuggestion(for: input.name)
         let savedAt = now()
-        // By design an untouched estimate is saved as the gift's value, so gifts get approximate
-        // amounts instead of 0. Once the user edits the field, their value (even empty = 0) wins.
-        // An estimate keeps the currency it was asked for.
-        let usesEstimate = !input.valueTouched && input.estimatedValue != nil
-        let value = input.valueTouched ? (input.value ?? 0) : (input.estimatedValue ?? 0)
-        let currency = usesEstimate ? (input.estimatedCurrency ?? input.currency) : input.currency
+        let price = input.price
         let gift = Gift(
             id: input.editingGiftID ?? "g\(UUID().uuidString)",
             emoji: input.emoji ?? input.aiEmoji ?? suggestion.emoji,
@@ -62,8 +65,8 @@ struct SaveGiftUseCase {
             paidByYou: input.paidByYou,
             occasion: input.occasion ?? "Just because",
             date: input.date,
-            value: Double(value),
-            currency: currency,
+            value: Double(price.savedValue),
+            currency: price.savedCurrency,
             createdAt: input.createdAt ?? savedAt,
             emojiPickedByUser: input.emoji != nil,
             lastSavedAt: savedAt

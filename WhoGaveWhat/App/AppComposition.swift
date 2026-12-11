@@ -400,17 +400,11 @@ final class AppComposition {
         } else {
             direction = .noViewpoint
         }
-        let valueSource: GiftValueSource
-        if input.valueTouched {
-            valueSource = (input.value ?? 0) > 0 ? .user : .none
-        } else {
-            valueSource = input.estimatedValue == nil ? .none : .estimate
-        }
         return GiftSavedProperties(
             mode: input.editingGiftID == nil ? .create : .edit,
             direction: direction,
             iconSource: input.emoji == nil ? .inferred : .user,
-            valueSource: valueSource,
+            valueSource: input.price.source,
             occasion: GiftSavedProperties.occasionLabel(gift.occasion, defaults: AppData.defaultOccasions.map(\.name)),
             currency: gift.currency.code,
             paidByYou: gift.paidByYou,
