@@ -150,10 +150,10 @@ final class AddGiftState {
     }
 
     /// True while the shown value is the inferred estimate rather than something the user entered.
-    var showsEstimate: Bool { !draft.valueTouched && draft.estimatedValue != nil }
+    var showsEstimate: Bool { draft.price.showsEstimate }
 
     /// The value the gift would be saved with, if any: the user's, or else the estimate.
-    var effectiveValue: Int? { draft.valueTouched ? draft.value : draft.estimatedValue }
+    var effectiveValue: Int? { draft.price.shownValue }
 
     var valueText: String {
         get {
