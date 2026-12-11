@@ -19,3 +19,11 @@ struct AddGiftDraft: Equatable {
     var createdAt: Date?
     var aiEmoji: String?
 }
+
+extension AddGiftDraft {
+    var price: GiftPrice {
+        GiftPrice(
+            value: value, valueTouched: valueTouched, estimatedValue: estimatedValue,
+            estimatedCurrency: estimatedCurrency, currency: currency)
+    }
+}

@@ -32,6 +32,14 @@ struct SaveGiftInput: Equatable {
     }
 }
 
+extension SaveGiftInput {
+    var price: GiftPrice {
+        GiftPrice(
+            value: value, valueTouched: valueTouched, estimatedValue: estimatedValue,
+            estimatedCurrency: estimatedCurrency, currency: currency)
+    }
+}
+
 @MainActor
 struct SaveGiftUseCase {
     let giftGateway: GiftGateway
