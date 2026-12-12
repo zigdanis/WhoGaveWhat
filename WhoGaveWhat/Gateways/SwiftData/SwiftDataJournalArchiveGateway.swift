@@ -59,7 +59,7 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
         summary.restoredIntoEmptyJournal = storedPeople.isEmpty && storedGiftIDs.isEmpty
 
         var peopleByID = Dictionary(storedPeople.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        // Names identify people in the app (see `CreatePersonUseCase`), so a backup person with the name
+        // Names identify people in the app (see `PersonRoster`), so a backup person with the name
         // of someone already here is that person, whatever id each install gave them.
         var peopleByName = Dictionary(
             storedPeople.map { (Self.nameKey($0.name), $0) }, uniquingKeysWith: { first, _ in first })
