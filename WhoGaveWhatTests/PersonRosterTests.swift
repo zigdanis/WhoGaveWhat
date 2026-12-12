@@ -65,6 +65,12 @@ struct PersonRosterTests {
         #expect(gateway.writes == [.update(id: "maria", name: "MARIA", imageData: Data([1]))])
     }
 
+    @Test func updatingToAFreeNameSavesIt() throws {
+        try roster.update(id: "maria", name: " Masha ", imageData: nil, current: current)
+
+        #expect(gateway.writes == [.update(id: "maria", name: "Masha", imageData: nil)])
+    }
+
     @Test func aBlankNameUpdatesNothing() throws {
         try roster.update(id: "maria", name: "  ", imageData: Data([1]), current: current)
 
