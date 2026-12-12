@@ -122,17 +122,15 @@ struct PersonDetailView: View {
             dismiss()
         }
         .toolbar {
-            if composition.deletePersonUseCase.canDelete(id: entityId) {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        renaming = true
-                    } label: {
-                        Label("Edit person", systemImage: "pencil")
-                            .font(.system(size: 17, weight: .semibold))
-                    }
-                    .tint(Color.brand)
-                    .accessibilityIdentifier("person-detail.edit")
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    renaming = true
+                } label: {
+                    Label("Edit person", systemImage: "pencil")
+                        .font(.system(size: 17, weight: .semibold))
                 }
+                .tint(Color.brand)
+                .accessibilityIdentifier("person-detail.edit")
             }
         }
         // Rename the person (with a Delete person option at the bottom).

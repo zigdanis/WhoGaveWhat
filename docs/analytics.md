@@ -56,7 +56,7 @@ Handled failures (`AnalyticsFailure`) go to Sentry only, tagged with `operation`
 opened but could not save the currency of gifts from 1.2.0 and earlier; they still show in it and the next
 open tries again), `load_gifts` and `load_people` (extra `has_snapshot`: whether earlier records stay on
 screen), `save_gift`, `save_late_gift_icon` (an icon that arrived after Save could not be stored; the gift keeps
-the icon it was saved with), `delete_gift`, `create_person`, `rename_person`, `update_person`, `delete_person`,
+the icon it was saved with), `delete_gift`, `create_person`, `update_person`, `delete_person`,
 `load_person_photo`, `cloud_icon_request`, `cloud_icon_decode`, `on_device_inference`, `spotlight_index`,
 `read_backup` (the journal could not be read for a backup or export), `write_backup` (the iCloud backup
 could not be written; once per launch), `restore_backup` (extra `source`: the store refused a restore,

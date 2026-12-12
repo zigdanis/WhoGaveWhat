@@ -34,9 +34,7 @@ final class AppComposition {
     private let applyLateGiftIcon: ApplyLateGiftIconUseCase
     let buildTimeline = BuildGiftTimelineUseCase()
     let loadPeopleUseCase: LoadPeopleUseCase
-    let createPersonUseCase: CreatePersonUseCase
-    let renamePersonUseCase: RenamePersonUseCase
-    let deletePersonUseCase: DeletePersonUseCase
+    private let personRoster: PersonRoster
     let buildInsights = BuildInsightsUseCase()
     let rankPickerOptions = RankPickerOptionsUseCase()
 
@@ -133,7 +131,6 @@ final class AppComposition {
         let (giftGateway, peopleGateway) = Self.applyingWriteFailures(
             gifts: giftGateway, people: peopleGateway, launchEnvironment: launchEnvironment)
         let suggestGift = SuggestGiftUseCase(intelligenceGateway: intelligence)
-        let createPerson = CreatePersonUseCase(gateway: peopleGateway)
 
         self.preferences = preferences
         self.analytics = analytics
@@ -153,12 +150,7 @@ final class AppComposition {
         pendingGiftIcons = PendingGiftIcons(suggestGift: suggestGift)
         applyLateGiftIcon = ApplyLateGiftIconUseCase(giftGateway: giftGateway)
         loadPeopleUseCase = LoadPeopleUseCase(gateway: peopleGateway)
-        createPersonUseCase = createPerson
-        renamePersonUseCase = RenamePersonUseCase(
-            gateway: peopleGateway,
-            createPerson: createPerson
-        )
-        deletePersonUseCase = DeletePersonUseCase(peopleGateway: peopleGateway)
+        personRoster = PersonRoster(gateway: peopleGateway)
 
         // Verification launches can start without a viewpoint left over from an earlier run.
         if launchEnvironment["KS_RESET_SELF"] == "1" {
@@ -464,7 +456,7 @@ final class AppComposition {
         guard refreshStaleSnapshot() else { return nil }
         let id: String?
         do {
-            id = try createPersonUseCase.execute(name: name, current: data.peopleSnapshot)
+            id = try personRoster.create(name: name, current: data.peopleSnapshot)
         } catch {
             analytics.report(AnalyticsFailure(operation: "create_person", error: error))
             reloadData()
@@ -479,23 +471,11 @@ final class AppComposition {
         return id
     }
 
-    func renamePerson(id: String, newName: String) {
-        guard refreshStaleSnapshot() else { return }
-        do {
-            try renamePersonUseCase.execute(id: id, newName: newName, current: data.peopleSnapshot)
-        } catch {
-            if !(error is PersonUpdateError) {
-                analytics.report(AnalyticsFailure(operation: "rename_person", error: error))
-            }
-        }
-        reloadData()
-    }
-
     func updatePerson(id: String, name: String, imageData: Data?) throws {
         guard refreshStaleSnapshot() else { throw StaleSnapshotError() }
         let previous = data.people.first { $0.id == id }
         do {
-            try renamePersonUseCase.update(id: id, newName: name, imageData: imageData, current: data.peopleSnapshot)
+            try personRoster.update(id: id, name: name, imageData: imageData, current: data.peopleSnapshot)
         } catch {
             // A duplicate name is the user's to fix; only unexpected failures are reported.
             if !(error is PersonUpdateError) {
@@ -533,7 +513,7 @@ final class AppComposition {
         let giftsRemoved = removedGiftIDs.count
         let deleted: Bool
         do {
-            try deletePersonUseCase.execute(id: id)
+            try personRoster.delete(id: id)
             deleted = true
             // Their gifts went with them, so nothing waits for those icons any more.
             removedGiftIDs.forEach { pendingGiftIcons.stop(giftID: $0) }

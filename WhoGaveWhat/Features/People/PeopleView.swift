@@ -107,7 +107,6 @@ struct PeopleView: View {
             confirmLabel: Text(verbatim: PersonDeletionText.actionLabel(giftsCount: count)),
             message: Text(verbatim: PersonDeletionText.message(name: person.name, giftsCount: count)),
             allowsFullSwipe: false,
-            isEnabled: composition.deletePersonUseCase.canDelete(id: person.id),
             failureTitle: Text("Could not delete this person")
         ) {
             composition.deletePerson(id: person.id, source: .peopleList)
