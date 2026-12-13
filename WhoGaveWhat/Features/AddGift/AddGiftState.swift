@@ -51,50 +51,16 @@ final class AddGiftState {
         self.analytics = analytics
         editingGiftID = route.editingGiftID
         returnsHomeAfterSave = route == .create
-        // A new gift starts in the default currency; an edited one keeps its own below.
-        draft.currency = preferences?.defaultCurrency ?? .usd
-
-        if let giftID = route.editingGiftID,
-            let gift = data.gifts.first(where: { $0.id == giftID })
-        {
-            // An emoji the user picked stays sticky; an inferred one is re-inferred on rename.
-            draft = AddGiftDraft(
-                name: gift.name,
-                emoji: gift.emojiPickedByUser ? gift.emoji : nil,
-                value: Int(gift.value),
-                valueTouched: true,
-                currency: gift.currency,
-                fromID: gift.giverID,
-                toID: gift.recipientID,
-                paidByYou: gift.paidByYou,
-                occasion: gift.occasion,
-                date: gift.date,
-                createdAt: gift.createdAt,
-                aiEmoji: gift.emojiPickedByUser ? nil : gift.emoji
-            )
-            if !gift.emojiPickedByUser {
-                storedEmoji = gift.emoji
-                inheritsStoredEmoji = true
-            }
-        } else if let personID = route.prefilledPersonID {
-            prefill(personID: personID, data: data)
-        }
-    }
-
-    /// From a person's screen the person is usually the giver and the viewpoint ("This is me") the recipient;
-    /// on the viewpoint's own screen they are the recipient. The swap button turns either around.
-    private func prefill(personID: String, data: AppData) {
-        guard data.people.contains(where: { $0.id == personID }) else { return }
-        guard let selfID = data.selfPersonID, data.people.contains(where: { $0.id == selfID }) else {
-            draft.fromID = personID
-            return
-        }
-        if selfID == personID {
-            draft.toID = personID
-        } else {
-            draft.fromID = personID
-            draft.toID = selfID
-        }
+        let start = AddGiftStart(
+            route: route,
+            gifts: data.gifts,
+            people: data.people,
+            selfPersonID: data.selfPersonID,
+            defaultCurrency: preferences?.defaultCurrency ?? .usd
+        )
+        draft = start.draft
+        storedEmoji = start.storedEmoji
+        inheritsStoredEmoji = start.storedEmoji != nil
     }
 
     /// True when at least one side is chosen, so swapping would change something.
