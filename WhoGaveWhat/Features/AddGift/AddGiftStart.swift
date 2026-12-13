@@ -15,7 +15,8 @@ struct AddGiftStart: Equatable {
         defaultCurrency: SupportedCurrency
     ) {
         if let giftID = route.editingGiftID, let gift = gifts.first(where: { $0.id == giftID }) {
-            self.init(editing: gift)
+            draft = Self.draft(editing: gift)
+            storedEmoji = gift.emojiPickedByUser ? nil : gift.emoji
             return
         }
         // A new gift starts in the default currency; an edited one keeps its own.
@@ -29,8 +30,8 @@ struct AddGiftStart: Equatable {
     }
 
     /// An emoji the user picked stays sticky; an inferred one is re-inferred on rename.
-    private init(editing gift: Gift) {
-        draft = AddGiftDraft(
+    private static func draft(editing gift: Gift) -> AddGiftDraft {
+        AddGiftDraft(
             name: gift.name,
             emoji: gift.emojiPickedByUser ? gift.emoji : nil,
             value: Int(gift.value),
@@ -44,7 +45,6 @@ struct AddGiftStart: Equatable {
             createdAt: gift.createdAt,
             aiEmoji: gift.emojiPickedByUser ? nil : gift.emoji
         )
-        storedEmoji = gift.emojiPickedByUser ? nil : gift.emoji
     }
 
     /// From a person's screen the person is usually the giver and the viewpoint ("This is me") the recipient;
