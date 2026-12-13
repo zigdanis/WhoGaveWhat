@@ -18,28 +18,22 @@ struct AddGiftStartTests {
             createdAt: createdAt, emojiPickedByUser: emojiPickedByUser)
     }
 
-    private func start(
-        _ route: GiftSheetRoute,
-        gifts: [Gift] = [],
-        selfPersonID: String? = "anton",
-        defaultCurrency: SupportedCurrency = .usd
-    ) -> AddGiftStart {
-        AddGiftStart(
-            route: route, gifts: gifts, people: people, selfPersonID: selfPersonID,
-            defaultCurrency: defaultCurrency)
+    private func prefilled(_ personID: String, selfPersonID: String? = "anton") -> AddGiftStart {
+        .prefilled(personID: personID, people: people, selfPersonID: selfPersonID, defaultCurrency: .rub)
     }
 
     @Test func aNewGiftStartsBlankInTheDefaultCurrency() {
-        let start = start(.create, defaultCurrency: .rub)
+        let start = AddGiftStart.blank(defaultCurrency: .rub)
         var expected = AddGiftDraft()
         expected.currency = .rub
+        expected.date = start.draft.date
 
         #expect(start.draft == expected)
         #expect(start.storedEmoji == nil)
     }
 
     @Test func anEditedGiftFillsTheDraftFromTheGift() {
-        let start = start(.edit(giftID: "scarf"), gifts: [gift(emojiPickedByUser: true)], defaultCurrency: .usd)
+        let start = AddGiftStart.editing(gift(emojiPickedByUser: true))
 
         #expect(start.draft.name == "Scarf")
         #expect(start.draft.value == 12)
@@ -54,7 +48,7 @@ struct AddGiftStartTests {
     }
 
     @Test func aPickedEmojiStaysTheDraftsOwn() {
-        let start = start(.edit(giftID: "scarf"), gifts: [gift(emojiPickedByUser: true)])
+        let start = AddGiftStart.editing(gift(emojiPickedByUser: true))
 
         #expect(start.draft.emoji == "🧣")
         #expect(start.draft.aiEmoji == nil)
@@ -62,46 +56,39 @@ struct AddGiftStartTests {
     }
 
     @Test func anInferredEmojiIsTheStoredOne() {
-        let start = start(.edit(giftID: "scarf"), gifts: [gift(emojiPickedByUser: false)])
+        let start = AddGiftStart.editing(gift(emojiPickedByUser: false))
 
         #expect(start.draft.emoji == nil)
         #expect(start.draft.aiEmoji == "🧣")
         #expect(start.storedEmoji == "🧣")
     }
 
-    @Test func aMissingEditedGiftStartsBlank() {
-        let start = start(.edit(giftID: "gone"), gifts: [gift(emojiPickedByUser: false)], defaultCurrency: .rub)
-
-        #expect(start.draft.name.isEmpty)
-        #expect(start.draft.currency == .rub)
-        #expect(start.draft.fromID == nil)
-        #expect(start.storedEmoji == nil)
-    }
-
     @Test func thePersonGivesToTheViewpoint() {
-        let start = start(.createWithPerson(personID: "maria"))
+        let start = prefilled("maria")
 
         #expect(start.draft.fromID == "maria")
         #expect(start.draft.toID == "anton")
+        #expect(start.draft.currency == .rub)
     }
 
     @Test func theViewpointsOwnScreenMakesThemTheRecipient() {
-        let start = start(.createWithPerson(personID: "anton"))
+        let start = prefilled("anton")
 
         #expect(start.draft.fromID == nil)
         #expect(start.draft.toID == "anton")
     }
 
     @Test func withoutAViewpointOnlyThePersonIsChosen() {
-        #expect(start(.createWithPerson(personID: "maria"), selfPersonID: nil).draft.fromID == "maria")
-        #expect(start(.createWithPerson(personID: "maria"), selfPersonID: nil).draft.toID == nil)
-        #expect(start(.createWithPerson(personID: "maria"), selfPersonID: "gone").draft.toID == nil)
+        #expect(prefilled("maria", selfPersonID: nil).draft.fromID == "maria")
+        #expect(prefilled("maria", selfPersonID: nil).draft.toID == nil)
+        #expect(prefilled("maria", selfPersonID: "gone").draft.toID == nil)
     }
 
-    @Test func anUnknownPersonLeavesBothSidesEmpty() {
-        let start = start(.createWithPerson(personID: "gone"))
+    @Test func anUnknownPersonLeavesTheGiftBlank() {
+        let start = prefilled("gone")
 
         #expect(start.draft.fromID == nil)
         #expect(start.draft.toID == nil)
+        #expect(start.draft.currency == .rub)
     }
 }

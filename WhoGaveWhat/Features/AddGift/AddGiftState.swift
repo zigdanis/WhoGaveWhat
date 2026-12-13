@@ -51,13 +51,18 @@ final class AddGiftState {
         self.analytics = analytics
         editingGiftID = route.editingGiftID
         returnsHomeAfterSave = route == .create
-        let start = AddGiftStart(
-            route: route,
-            gifts: data.gifts,
-            people: data.people,
-            selfPersonID: data.selfPersonID,
-            defaultCurrency: preferences?.defaultCurrency ?? .usd
-        )
+        // A new gift starts in the default currency; an edited one keeps its own.
+        let defaultCurrency = preferences?.defaultCurrency ?? .usd
+        let start: AddGiftStart
+        if let giftID = route.editingGiftID, let gift = data.gifts.first(where: { $0.id == giftID }) {
+            start = .editing(gift)
+        } else if let personID = route.prefilledPersonID {
+            start = .prefilled(
+                personID: personID, people: data.people, selfPersonID: data.selfPersonID,
+                defaultCurrency: defaultCurrency)
+        } else {
+            start = .blank(defaultCurrency: defaultCurrency)
+        }
         draft = start.draft
         storedEmoji = start.storedEmoji
         inheritsStoredEmoji = start.storedEmoji != nil
