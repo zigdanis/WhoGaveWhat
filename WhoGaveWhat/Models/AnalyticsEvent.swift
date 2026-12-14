@@ -121,12 +121,6 @@ struct GiftSavedProperties: Equatable {
     var paidByYou: Bool
     var dateOffset: GiftDateOffset
     var giftsCount: Int
-
-    /// Built-in occasions keep their English key; anything else is `custom`.
-    static func occasionLabel(_ occasion: String, defaults: [String]) -> String {
-        guard defaults.contains(occasion) else { return "custom" }
-        return occasion.lowercased().replacingOccurrences(of: " ", with: "_")
-    }
 }
 
 /// Every product event the app records. Names are snake_case; properties never carry

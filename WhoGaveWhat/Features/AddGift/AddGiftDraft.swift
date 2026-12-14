@@ -14,7 +14,7 @@ struct AddGiftDraft: Equatable {
     var fromID: String?
     var toID: String?
     var paidByYou = false
-    var occasion: String? = "Just because"
+    var occasion: String? = OccasionCatalog.fallback
     var date = AppDate.today
     var createdAt: Date?
     var aiEmoji: String?

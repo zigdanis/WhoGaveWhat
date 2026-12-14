@@ -397,7 +397,7 @@ final class AppComposition {
             direction: direction,
             iconSource: input.emoji == nil ? .inferred : .user,
             valueSource: input.price.source,
-            occasion: GiftSavedProperties.occasionLabel(gift.occasion, defaults: AppData.defaultOccasions.map(\.name)),
+            occasion: OccasionCatalog.analyticsLabel(for: gift.occasion),
             currency: gift.currency.code,
             paidByYou: gift.paidByYou,
             dateOffset: GiftDateOffset.bucket(for: gift.date, today: AppDate.today),

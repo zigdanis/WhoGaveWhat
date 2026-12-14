@@ -147,7 +147,7 @@ struct RankPickerPeopleTests {
 @MainActor
 struct RankPickerOccasionTests {
     private let useCase = RankPickerOptionsUseCase()
-    private let occasions = AppData.defaultOccasions
+    private let occasions = OccasionCatalog.builtIn
 
     private func names(_ gifts: [Gift]) -> [String] {
         useCase.rankOccasions(occasions, in: gifts).map(\.name)

@@ -64,10 +64,9 @@ struct AnalyticsEventCatalogTests {
     }
 
     @Test func occasionLabelKeepsBuiltInsAndHidesCustomText() {
-        let defaults = AppData.defaultOccasions.map(\.name)
-        #expect(GiftSavedProperties.occasionLabel("Just because", defaults: defaults) == "just_because")
-        #expect(GiftSavedProperties.occasionLabel("New Year", defaults: defaults) == "new_year")
-        #expect(GiftSavedProperties.occasionLabel("Grandma's 80th", defaults: defaults) == "custom")
+        #expect(OccasionCatalog.analyticsLabel(for: "Just because") == "just_because")
+        #expect(OccasionCatalog.analyticsLabel(for: "New Year") == "new_year")
+        #expect(OccasionCatalog.analyticsLabel(for: "Grandma's 80th") == "custom")
     }
 
     @Test func dateOffsetBuckets() {

@@ -7,31 +7,22 @@ final class AppData {
     private(set) var gifts: [Gift] = []
     private(set) var people: [Person] = []
     private(set) var selfPersonID: String?
-    private(set) var occasions: [Occasion] = AppData.defaultOccasions
+    private var occasionCatalog = OccasionCatalog()
     /// Whether `gifts` and `people` hold a complete snapshot from the store. Until the first load
     /// succeeds both are empty without meaning that the journal is.
     private(set) var hasLoadedSnapshot = false
     /// Whether the latest load failed. The previous snapshot, if any, stays on screen meanwhile.
     private(set) var isLoadFailing = false
 
-    static let defaultOccasions = [
-        Occasion(name: "Birthday"),
-        Occasion(name: "New Year"),
-        Occasion(name: "Wedding"),
-        Occasion(name: "Anniversary"),
-        Occasion(name: "Graduation"),
-        Occasion(name: "Housewarming"),
-        Occasion(name: "Just because")
-    ]
+    var occasions: [Occasion] {
+        occasionCatalog.occasions
+    }
 
     /// Publishes gifts and people loaded together, so the screens never mix two loads.
     func replaceSnapshot(gifts: [Gift], people: PeopleSnapshot) {
         self.gifts = gifts
         self.people = people.people
-        let savedOccasions = gifts.map(\.occasion).filter { !$0.isEmpty }
-        occasions = savedOccasions.reduce(into: Self.defaultOccasions) { result, name in
-            if !result.contains(where: { $0.name == name }) { result.append(Occasion(name: name)) }
-        }
+        occasionCatalog = OccasionCatalog(gifts: gifts)
         hasLoadedSnapshot = true
         isLoadFailing = false
     }
@@ -58,13 +49,10 @@ final class AppData {
     }
 
     func addOccasion(_ occasion: String) {
-        let occasion = occasion.trimmingCharacters(in: .whitespaces)
-        guard !occasion.isEmpty else { return }
-        if !occasions.contains(where: {
-            $0.name.caseInsensitiveCompare(occasion) == .orderedSame
-        }) {
-            occasions.insert(Occasion(name: occasion), at: 0)
-        }
+        // Mutating the observed catalog in place would notify observers even when the add is refused.
+        var catalog = occasionCatalog
+        catalog.add(occasion)
+        if catalog != occasionCatalog { occasionCatalog = catalog }
     }
 
     var peopleSnapshot: PeopleSnapshot {
