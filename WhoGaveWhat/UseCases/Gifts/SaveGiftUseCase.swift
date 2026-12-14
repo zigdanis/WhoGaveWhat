@@ -63,7 +63,7 @@ struct SaveGiftUseCase {
             giverID: fromID,
             recipientID: toID,
             paidByYou: input.paidByYou,
-            occasion: input.occasion ?? "Just because",
+            occasion: input.occasion ?? OccasionCatalog.fallback,
             date: input.date,
             value: Double(price.savedValue),
             currency: price.savedCurrency,
