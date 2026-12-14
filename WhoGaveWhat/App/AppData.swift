@@ -49,7 +49,10 @@ final class AppData {
     }
 
     func addOccasion(_ occasion: String) {
-        occasionCatalog.add(occasion)
+        // Mutating the observed catalog in place would notify observers even when the add is refused.
+        var catalog = occasionCatalog
+        catalog.add(occasion)
+        if catalog != occasionCatalog { occasionCatalog = catalog }
     }
 
     var peopleSnapshot: PeopleSnapshot {
