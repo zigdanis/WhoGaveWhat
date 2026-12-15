@@ -6,12 +6,11 @@ import Foundation
 struct ApplyLateGiftIconUseCase {
     let giftGateway: GiftGateway
 
-    /// Says whether the gift was changed. `requestedName` is the trimmed name the icon was asked for.
+    /// Says whether the gift was changed. `requestedName` is the name the icon was asked for.
     @discardableResult
-    func execute(emoji: String, giftID: String, requestedName: String, gifts: [Gift]) throws -> Bool {
+    func execute(emoji: String, giftID: String, requestedName: GiftInferenceName, gifts: [Gift]) throws -> Bool {
         guard var gift = gifts.first(where: { $0.id == giftID }),
-            !gift.emojiPickedByUser,
-            gift.name.trimmingCharacters(in: .whitespacesAndNewlines) == requestedName,
+            requestedName.iconStillFits(gift),
             gift.emoji != emoji
         else { return false }
         gift.emoji = emoji

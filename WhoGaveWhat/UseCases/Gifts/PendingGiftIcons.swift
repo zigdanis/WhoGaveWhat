@@ -4,8 +4,7 @@ import Observation
 /// An icon inference that can outlive the gift sheet: the gift name it was asked for, its currency
 /// and, once it was sent, the request itself.
 struct GiftIconRequest {
-    /// The trimmed gift name the icon is for.
-    let name: String
+    let name: GiftInferenceName
     let currency: SupportedCurrency
     let startedAt: Date
     /// The request already on its way, or nil when the gift was saved before it was sent.
@@ -21,8 +20,8 @@ final class PendingGiftIcons {
     /// Gifts whose icon is still being inferred.
     private(set) var giftIDs: Set<String> = []
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
-    /// The trimmed name each pending icon is for.
-    @ObservationIgnored private var names: [String: String] = [:]
+    /// The name each pending icon is for.
+    @ObservationIgnored private var names: [String: GiftInferenceName] = [:]
     @ObservationIgnored private let suggestGift: SuggestGiftUseCase
 
     init(suggestGift: SuggestGiftUseCase) {
@@ -51,7 +50,7 @@ final class PendingGiftIcons {
         let suggestGift = suggestGift
         let inference =
             request.task
-            ?? Task { await suggestGift.intelligentSuggestion(for: request.name, currency: request.currency) }
+            ?? Task { await suggestGift.intelligentSuggestion(for: request.name.text, currency: request.currency) }
         tasks[giftID] = Task {
             let result = await withTaskCancellationHandler {
                 await inference.value
@@ -70,10 +69,7 @@ final class PendingGiftIcons {
     /// Stops waiting when the saved gift no longer wants the answer: it was renamed or has a hand-picked
     /// icon. Its row then drops the spinner at once instead of when the request ends.
     func stopIfOutdated(giftID: String, current gift: Gift) {
-        guard let name = names[giftID] else { return }
-        guard gift.emojiPickedByUser || gift.name.trimmingCharacters(in: .whitespacesAndNewlines) != name else {
-            return
-        }
+        guard let name = names[giftID], !name.iconStillFits(gift) else { return }
         stop(giftID: giftID)
     }
 
