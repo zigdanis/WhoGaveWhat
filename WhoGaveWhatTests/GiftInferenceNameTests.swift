@@ -26,6 +26,8 @@ struct GiftInferenceNameTests {
         #expect(!GiftInferenceName("").isLongEnough)
         #expect(!GiftInferenceName("a").isLongEnough)
         #expect(!GiftInferenceName("  a\n").isLongEnough)
+        // An emoji is one character, however many code units it takes.
+        #expect(!GiftInferenceName("🛹").isLongEnough)
         #expect(GiftInferenceName("ab").isLongEnough)
     }
 
