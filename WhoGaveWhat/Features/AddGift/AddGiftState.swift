@@ -18,8 +18,8 @@ final class AddGiftState {
     private let analytics: AnalyticsGateway
     private var hasEditedPrice = false
     private(set) var suggestionTask: Task<Void, Never>?
-    /// The trimmed name whose inference is scheduled or running and has not answered yet.
-    private var pendingSuggestionName: String?
+    /// The name whose inference is scheduled or running and has not answered yet.
+    private var pendingSuggestionName: GiftInferenceName?
     /// The request that inference sent, once it was sent. Saving can hand it over to the app.
     private var inFlightRequest: GiftIconRequest?
     /// The automatically chosen emoji a gift being edited already has; kept until a rename yields a better guess.
@@ -29,9 +29,9 @@ final class AddGiftState {
     private var inheritsStoredEmoji = false
     /// The icons a tap on the gift's icon cycles through for the current name; a rename starts it over.
     private var iconCycle = GiftIconCycle()
-    /// The trimmed name the model has answered for, with or without icons or a price. A failed request (offline,
+    /// The name the model has answered for, with or without icons or a price. A failed request (offline,
     /// rate limited, timed out) is no answer, so the next tap asks again.
-    private var answeredName: String?
+    private var answeredName: GiftInferenceName?
     /// The icon shown when the icon was tapped before any answer had arrived; the answer moves on from it.
     private var iconTappedBeforeAnswer: String?
 
@@ -161,9 +161,7 @@ final class AddGiftState {
     func setName(_ name: String) {
         guard name != draft.name else { return }
         // An estimate and suggested icons belong to the name they were made for; a hand-picked icon stays.
-        if name.trimmingCharacters(in: .whitespacesAndNewlines)
-            != draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        {
+        if GiftInferenceName(name) != GiftInferenceName(draft.name) {
             clearEstimate()
             iconCycle.reset()
             answeredName = nil
@@ -179,19 +177,19 @@ final class AddGiftState {
 
     private func scheduleSuggestion(after delay: Duration) {
         cancelSuggestion()
-        let trimmed = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = GiftInferenceName(draft.name)
         // A hand-picked emoji still leaves the price to estimate while the user hasn't entered one,
         // and a tap on the icon still wants the alternatives.
         let wantsAnswer = draft.emoji == nil || !draft.valueTouched || iconTappedBeforeAnswer != nil
-        guard wantsAnswer, trimmed.count >= 2, suggestGift.isIntelligenceAvailable else {
+        guard wantsAnswer, name.isLongEnough, suggestGift.isIntelligenceAvailable else {
             // No answer is coming for this name, so an estimate for an earlier one would be stale.
             clearEstimate()
             return
         }
-        pendingSuggestionName = trimmed
+        pendingSuggestionName = name
         suggestionTask = Task {
             try? await Task.sleep(for: delay)
-            guard !isStale(trimmed) else { return }
+            guard !isStale(name) else { return }
             // The spinner belongs to the icon, so it stays hidden over a hand-picked emoji unless a tap waits.
             aiLoading = draft.emoji == nil || iconTappedBeforeAnswer != nil
             let started = Date()
@@ -199,12 +197,12 @@ final class AddGiftState {
             let currency = draft.currency
             // A separate task, so that a Save can hand the request over instead of cutting it off.
             let suggestGift = suggestGift
-            let request = Task { await suggestGift.intelligentSuggestion(for: trimmed, currency: currency) }
-            inFlightRequest = GiftIconRequest(name: trimmed, currency: currency, startedAt: started, task: request)
+            let request = Task { await suggestGift.intelligentSuggestion(for: name.text, currency: currency) }
+            inFlightRequest = GiftIconRequest(name: name, currency: currency, startedAt: started, task: request)
             let result = await request.value
             // A request the user typed past was cancelled; only answers that arrive are measured.
             // After a Save handed it over, the app measures and uses the answer instead.
-            guard !isStale(trimmed) else { return }
+            guard !isStale(name) else { return }
             pendingSuggestionName = nil
             inFlightRequest = nil
             analytics.track(
@@ -214,7 +212,7 @@ final class AddGiftState {
                     hasPrice: result?.value != nil,
                     latencyMilliseconds: Int(Date().timeIntervalSince(started) * 1_000)))
             aiLoading = false
-            if result != nil { answeredName = trimmed }
+            if result != nil { answeredName = name }
             if let result { iconCycle.absorb(result) }
             if let emoji = result?.emoji, draft.emoji == nil {
                 draft.aiEmoji = emoji
@@ -246,10 +244,10 @@ final class AddGiftState {
     /// The icon inference to keep following after Save: the icon is still inferred and the model has not
     /// answered for the saved name yet. It reuses the request already sent, if any.
     var pendingIconRequest: GiftIconRequest? {
-        let trimmed = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard draft.emoji == nil, pendingSuggestionName == trimmed else { return nil }
-        if let inFlightRequest, inFlightRequest.name == trimmed { return inFlightRequest }
-        return GiftIconRequest(name: trimmed, currency: draft.currency, startedAt: Date(), task: nil)
+        let name = GiftInferenceName(draft.name)
+        guard draft.emoji == nil, pendingSuggestionName == name else { return nil }
+        if let inFlightRequest, inFlightRequest.name == name { return inFlightRequest }
+        return GiftIconRequest(name: name, currency: draft.currency, startedAt: Date(), task: nil)
     }
 
     private func clearEstimate() {
@@ -269,9 +267,8 @@ final class AddGiftState {
 
     /// True once this inference was cancelled or the name moved on. Whoever cancelled it
     /// already reset `aiLoading` or started the newer inference that now owns it.
-    private func isStale(_ trimmedName: String) -> Bool {
-        Task.isCancelled
-            || draft.name.trimmingCharacters(in: .whitespacesAndNewlines) != trimmedName
+    private func isStale(_ name: GiftInferenceName) -> Bool {
+        Task.isCancelled || GiftInferenceName(draft.name) != name
     }
 
     func open(_ picker: AddGiftPicker) {
@@ -307,16 +304,16 @@ final class AddGiftState {
     func cycleIcon() {
         let shown = effectiveEmoji
         iconCycle.noteTap(showing: shown)
-        let trimmed = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let canAsk = trimmed.count >= 2 && suggestGift.isIntelligenceAvailable
-        guard iconAlternatives.isEmpty, answeredName != trimmed, canAsk else {
+        let name = GiftInferenceName(draft.name)
+        let canAsk = name.isLongEnough && suggestGift.isIntelligenceAvailable
+        guard iconAlternatives.isEmpty, answeredName != name, canAsk else {
             showIcon(after: shown)
             return
         }
         // A later tap while waiting changes nothing: the answer moves one step from the icon first tapped.
-        if iconTappedBeforeAnswer != nil, pendingSuggestionName == trimmed { return }
+        if iconTappedBeforeAnswer != nil, pendingSuggestionName == name { return }
         iconTappedBeforeAnswer = shown
-        if let inFlightRequest, inFlightRequest.name == trimmed {
+        if let inFlightRequest, inFlightRequest.name == name {
             // The request already sent for this name brings the icons; show that it is on its way.
             aiLoading = true
         } else {
