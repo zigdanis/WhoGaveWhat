@@ -250,7 +250,7 @@ struct DataLoadRecoveryTests {
             intelligence: TestIntelligenceGateway(), launchEnvironment: [:], launchArguments: arguments)
 
         #expect(composition.saveGift(makeGiftInput(name: "Book", fromID: "ann", toID: "me")) == .saved)
-        #expect(composition.isReviewRequestPending == arguments.isEmpty)
+        #expect(composition.reviewPrompt.isRequestPending == arguments.isEmpty)
     }
 
     @Test(arguments: ["gift", "person"])
@@ -265,7 +265,7 @@ struct DataLoadRecoveryTests {
             giftGateway: gifts, peopleGateway: people, preferences: preferences,
             intelligence: TestIntelligenceGateway(), launchEnvironment: [:])
         #expect(composition.saveGift(makeGiftInput(name: "Book", fromID: "ann", toID: "me")) == .saved)
-        #expect(composition.isReviewRequestPending)
+        #expect(composition.reviewPrompt.isRequestPending)
 
         gifts.loadError = TestStoreError()
         #expect(!composition.reloadData())
@@ -276,12 +276,12 @@ struct DataLoadRecoveryTests {
             #expect(composition.deletePerson(id: "bob", source: .peopleList) == .failed)
             #expect(people.people.contains { $0.id == "bob" })
         }
-        #expect(!composition.isReviewRequestPending)
+        #expect(!composition.reviewPrompt.isRequestPending)
 
         // After recovery the setback still holds for this session.
         gifts.loadError = nil
         #expect(composition.saveGift(makeGiftInput(name: "Scarf", fromID: "ann", toID: "me")) == .saved)
-        #expect(!composition.isReviewRequestPending)
+        #expect(!composition.reviewPrompt.isRequestPending)
     }
 
     @Test func theViewpointNeedsAPersonFromACurrentSnapshot() {

@@ -42,7 +42,7 @@ struct RootAppView: View {
         .sheet(item: giftSheetBinding) { route in
             AddGiftSheet(route: route, composition: composition)
         }
-        .task(id: composition.isReviewRequestPending) {
+        .task(id: composition.reviewPrompt.isRequestPending) {
             await requestReviewIfPending()
         }
     }
@@ -50,14 +50,14 @@ struct RootAppView: View {
     /// Asks for an App Store rating a moment after a new gift lands on Home, unless the user has
     /// moved on in the meantime: left Home, opened the gift sheet again or left the app.
     private func requestReviewIfPending() async {
-        guard composition.isReviewRequestPending else { return }
+        guard composition.reviewPrompt.isRequestPending else { return }
         // Lets the gift sheet finish closing and the saved gift show up before the system sheet.
         try? await Task.sleep(for: .seconds(2))
         // Another window of the app may have taken this moment already.
-        guard !Task.isCancelled, composition.isReviewRequestPending else { return }
+        guard !Task.isCancelled, composition.reviewPrompt.isRequestPending else { return }
         // Only Home is checked: the other tabs' sheets (Add person, Rename, Insights pickers) live there.
         guard composition.isSceneActive, composition.router.tab == .home, composition.router.giftSheet == nil else {
-            composition.reviewRequestSkipped()
+            composition.reviewPrompt.requestSkipped()
             return
         }
         requestReview()

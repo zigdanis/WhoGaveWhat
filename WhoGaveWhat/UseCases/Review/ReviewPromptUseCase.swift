@@ -1,9 +1,15 @@
 import Foundation
+import Observation
 
 /// Tracks days of use and new gifts, and decides when the app asks for an App Store rating.
-/// The decision rules live in `ReviewPromptPolicy`; this keeps the stored state and the session.
+/// The decision rules live in `ReviewPromptPolicy`; this keeps the stored state, the session and the
+/// request that is waiting to be shown.
 @MainActor
+@Observable
 final class ReviewPromptUseCase {
+    /// Set when a new gift makes this the moment to ask for an App Store rating; the root view
+    /// asks once the gift sheet has closed, then reports back.
+    private(set) var isRequestPending = false
     private let preferences: PreferencesGateway
     private let policy: ReviewPromptPolicy
     private let version: String
@@ -11,8 +17,8 @@ final class ReviewPromptUseCase {
     private let now: () -> Date
     private let calendar: Calendar
     /// A failed save or a deletion this session: not a moment to ask.
-    private var hadSetbackThisSession = false
-    private var requestedThisSession = false
+    @ObservationIgnored private var hadSetbackThisSession = false
+    @ObservationIgnored private var requestedThisSession = false
 
     init(
         preferences: PreferencesGateway,
@@ -38,28 +44,43 @@ final class ReviewPromptUseCase {
         update { policy.recordingActiveDay($0, now: now(), calendar: calendar) }
     }
 
-    /// The app left the screen; the next foreground use is a new session.
+    /// The app left the screen: a waiting request is dropped and the next foreground use is a new session.
     func appEnteredBackground() {
         hadSetbackThisSession = false
         requestedThisSession = false
+        isRequestPending = false
     }
 
+    /// A failed save or a deletion: no rating request this session, including one already waiting.
     func noteSetback() {
         hadSetbackThisSession = true
+        isRequestPending = false
     }
 
-    /// Counts a newly created gift and reports whether this is the moment to ask.
-    func newGiftSaved(giftsCount: Int, peopleCount: Int) -> Bool {
+    /// Counts a newly created gift and makes the request pending when this is the moment to ask.
+    /// A request that is already waiting stays.
+    func newGiftSaved(giftsCount: Int, peopleCount: Int) {
         // A session that runs past midnight is already on the next day of use.
         update { policy.recordingNewGift(policy.recordingActiveDay($0, now: now(), calendar: calendar)) }
-        guard isEnabled, !hadSetbackThisSession, !requestedThisSession else { return false }
-        return policy.shouldRequest(
+        guard isEnabled, !hadSetbackThisSession, !requestedThisSession else { return }
+        if policy.shouldRequest(
             preferences.reviewPromptState, now: now(), version: version,
             giftsCount: giftsCount, peopleCount: peopleCount)
+        {
+            isRequestPending = true
+        }
     }
 
-    /// Records a request handed to the system and returns its analytics event.
-    func recordRequest(giftsCount: Int, peopleCount: Int) -> AnalyticsEvent {
+    /// The moment passed without a request, e.g. the user left Home; a later new gift can try again.
+    func requestSkipped() {
+        isRequestPending = false
+    }
+
+    /// Records the waiting request as handed to the system and returns its analytics event; nil when
+    /// nothing was waiting.
+    func requestPresented(giftsCount: Int, peopleCount: Int) -> AnalyticsEvent? {
+        guard isRequestPending else { return nil }
+        isRequestPending = false
         requestedThisSession = true
         let date = now()
         update { policy.recordingRequest($0, now: date, version: version) }
