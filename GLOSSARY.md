@@ -10,3 +10,9 @@ _Avoid_: Trimmed name
 
 **Late icon**:
 An inferred icon that arrives after its gift was saved. It still fits the gift while the gift has the **Inference name** the icon was asked for and no hand-picked icon.
+
+**Rating request**:
+Asking for an App Store rating through the system sheet. It is pending from the new gift that makes this the moment until it is presented, skipped or cancelled by a **Setback** or by leaving the app.
+
+**Setback**:
+A failed gift save, or a gift or person deletion whether it worked or not. It rules out a **Rating request** until the app next comes back from the background.

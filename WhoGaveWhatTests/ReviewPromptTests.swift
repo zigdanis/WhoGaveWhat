@@ -107,22 +107,76 @@ struct ReviewPromptUseCaseTests {
 
     @Test func asksOncePerSessionAndRecordsTheRequest() {
         let (useCase, preferences) = makeUseCase()
-        #expect(useCase.newGiftSaved(giftsCount: 5, peopleCount: 2))
+        useCase.newGiftSaved(giftsCount: 5, peopleCount: 2)
+        #expect(useCase.isRequestPending)
         #expect(preferences.reviewPromptState.giftsCreatedSinceRequest == 1)
 
-        let event = useCase.recordRequest(giftsCount: 5, peopleCount: 2)
+        let event = useCase.requestPresented(giftsCount: 5, peopleCount: 2)
         #expect(
             event == .reviewPromptRequested(activeDays: 3, daysSinceFirstLaunch: 2, giftsCount: 5, peopleCount: 2, requestNumber: 1))
         #expect(preferences.reviewPromptState.lastRequestVersion == "1.1")
-        #expect(!useCase.newGiftSaved(giftsCount: 6, peopleCount: 2))
+        useCase.newGiftSaved(giftsCount: 6, peopleCount: 2)
+        #expect(!useCase.isRequestPending)
     }
 
     @Test func aSetbackWaitsForTheNextSession() {
         let (useCase, _) = makeUseCase()
         useCase.noteSetback()
-        #expect(!useCase.newGiftSaved(giftsCount: 5, peopleCount: 2))
+        useCase.newGiftSaved(giftsCount: 5, peopleCount: 2)
+        #expect(!useCase.isRequestPending)
         useCase.appEnteredBackground()
-        #expect(useCase.newGiftSaved(giftsCount: 6, peopleCount: 2))
+        useCase.newGiftSaved(giftsCount: 6, peopleCount: 2)
+        #expect(useCase.isRequestPending)
+    }
+
+    @Test func aSetbackCancelsTheWaitingRequest() {
+        let (useCase, _) = makeUseCase()
+        useCase.newGiftSaved(giftsCount: 5, peopleCount: 2)
+        #expect(useCase.isRequestPending)
+        useCase.noteSetback()
+        #expect(!useCase.isRequestPending)
+    }
+
+    @Test func leavingTheAppCancelsTheWaitingRequest() {
+        let (useCase, _) = makeUseCase()
+        useCase.newGiftSaved(giftsCount: 5, peopleCount: 2)
+        #expect(useCase.isRequestPending)
+        useCase.appEnteredBackground()
+        #expect(!useCase.isRequestPending)
+    }
+
+    @Test func aSkippedRequestLetsALaterGiftAskInTheSameSession() {
+        let (useCase, preferences) = makeUseCase()
+        useCase.newGiftSaved(giftsCount: 5, peopleCount: 2)
+        useCase.requestSkipped()
+        #expect(!useCase.isRequestPending)
+        #expect(preferences.reviewPromptState.requestCount == 0)
+        useCase.newGiftSaved(giftsCount: 6, peopleCount: 2)
+        #expect(useCase.isRequestPending)
+    }
+
+    @Test func presentingWithNothingWaitingRecordsNothing() {
+        let (useCase, preferences) = makeUseCase()
+        #expect(useCase.requestPresented(giftsCount: 5, peopleCount: 2) == nil)
+        #expect(preferences.reviewPromptState == thirdDayState())
+        // It does not use up the session's request either.
+        useCase.newGiftSaved(giftsCount: 5, peopleCount: 2)
+        #expect(useCase.isRequestPending)
+    }
+
+    @Test func aPresentedRequestDoesNotRepeatInTheSession() {
+        let (useCase, preferences) = makeUseCase()
+        useCase.newGiftSaved(giftsCount: 5, peopleCount: 2)
+        #expect(useCase.requestPresented(giftsCount: 5, peopleCount: 2) != nil)
+        #expect(!useCase.isRequestPending)
+
+        // The stored rules would allow another request here, so only the session holds it back.
+        preferences.reviewPromptState = thirdDayState()
+        useCase.newGiftSaved(giftsCount: 6, peopleCount: 2)
+        #expect(!useCase.isRequestPending)
+        useCase.appEnteredBackground()
+        useCase.newGiftSaved(giftsCount: 7, peopleCount: 2)
+        #expect(useCase.isRequestPending)
     }
 
     @Test func aSessionPastMidnightCountsTheNewDayBeforeDeciding() {
@@ -130,13 +184,15 @@ struct ReviewPromptUseCaseTests {
         state.activeDays = 2
         state.lastActiveDay = "2026-10-31"
         let (useCase, preferences) = makeUseCase(state: state)
-        #expect(useCase.newGiftSaved(giftsCount: 5, peopleCount: 2))
+        useCase.newGiftSaved(giftsCount: 5, peopleCount: 2)
+        #expect(useCase.isRequestPending)
         #expect(preferences.reviewPromptState.activeDays == 3)
     }
 
     @Test func aDisabledLaunchStillCountsGiftsButNeverAsks() {
         let (useCase, preferences) = makeUseCase(isEnabled: false)
-        #expect(!useCase.newGiftSaved(giftsCount: 5, peopleCount: 2))
+        useCase.newGiftSaved(giftsCount: 5, peopleCount: 2)
+        #expect(!useCase.isRequestPending)
         #expect(preferences.reviewPromptState.giftsCreatedSinceRequest == 1)
     }
 
@@ -148,7 +204,8 @@ struct ReviewPromptUseCaseTests {
         useCase.appBecameActive()
         useCase.appBecameActive()
         #expect(preferences.reviewPromptState.activeDays == 3)
-        #expect(useCase.newGiftSaved(giftsCount: 5, peopleCount: 2))
+        useCase.newGiftSaved(giftsCount: 5, peopleCount: 2)
+        #expect(useCase.isRequestPending)
     }
 }
 
@@ -179,15 +236,15 @@ struct ReviewPromptCompositionTests {
         let analytics = RecordingAnalyticsGateway()
         let (composition, preferences) = try makeComposition(analytics: analytics)
         #expect(composition.saveGift(newGift) == .saved)
-        #expect(composition.isReviewRequestPending)
+        #expect(composition.reviewPrompt.isRequestPending)
 
         composition.reviewRequestPresented()
-        #expect(!composition.isReviewRequestPending)
+        #expect(!composition.reviewPrompt.isRequestPending)
         #expect(analytics.eventNames.last == "review_prompt_requested")
         #expect(preferences.reviewPromptState.requestCount == 1)
 
         #expect(composition.saveGift(newGift) == .saved)
-        #expect(!composition.isReviewRequestPending)
+        #expect(!composition.reviewPrompt.isRequestPending)
     }
 
     @Test func editsAndEarlyDaysDoNotAsk() throws {
@@ -197,7 +254,7 @@ struct ReviewPromptCompositionTests {
         early.lastActiveDay = ReviewPromptPolicy.dayKey(for: Date(), calendar: .autoupdatingCurrent)
         let (earlyComposition, _) = try makeComposition(state: early)
         #expect(earlyComposition.saveGift(newGift) == .saved)
-        #expect(!earlyComposition.isReviewRequestPending)
+        #expect(!earlyComposition.reviewPrompt.isRequestPending)
 
         let (composition, preferences) = try makeComposition()
         let existing = try #require(composition.data.gifts.first)
@@ -205,7 +262,7 @@ struct ReviewPromptCompositionTests {
         edit.editingGiftID = existing.id
         edit.createdAt = existing.createdAt
         #expect(composition.saveGift(edit) == .saved)
-        #expect(!composition.isReviewRequestPending)
+        #expect(!composition.reviewPrompt.isRequestPending)
         #expect(preferences.reviewPromptState.giftsCreatedSinceRequest == 0)
     }
 
@@ -214,42 +271,42 @@ struct ReviewPromptCompositionTests {
         let existing = try #require(composition.data.gifts.first)
         composition.deleteGift(id: existing.id, source: .home)
         #expect(composition.saveGift(newGift) == .saved)
-        #expect(!composition.isReviewRequestPending)
+        #expect(!composition.reviewPrompt.isRequestPending)
 
         composition.sceneEnteredBackground()
         #expect(!composition.isSceneActive)
         composition.sceneBecameActive()
         #expect(composition.isSceneActive)
         #expect(composition.saveGift(newGift) == .saved)
-        #expect(composition.isReviewRequestPending)
+        #expect(composition.reviewPrompt.isRequestPending)
 
         composition.sceneBecameInactive()
         #expect(!composition.isSceneActive)
-        composition.reviewRequestSkipped()
-        #expect(!composition.isReviewRequestPending)
+        composition.reviewPrompt.requestSkipped()
+        #expect(!composition.reviewPrompt.isRequestPending)
         #expect(composition.saveGift(newGift) == .saved)
-        #expect(composition.isReviewRequestPending)
+        #expect(composition.reviewPrompt.isRequestPending)
     }
 
     @Test func aDeletionDuringThePauseCancelsTheWaitingRequest() throws {
         let (composition, _) = try makeComposition()
         #expect(composition.saveGift(newGift) == .saved)
-        #expect(composition.isReviewRequestPending)
+        #expect(composition.reviewPrompt.isRequestPending)
         let existing = try #require(composition.data.gifts.first)
         composition.deleteGift(id: existing.id, source: .home)
-        #expect(!composition.isReviewRequestPending)
+        #expect(!composition.reviewPrompt.isRequestPending)
     }
 
     @Test func verificationLaunchesAskOnlyWhenReady() throws {
         let (silent, _) = try makeComposition(launchEnvironment: ["KS_TAB": "home"])
         #expect(silent.saveGift(newGift) == .saved)
-        #expect(!silent.isReviewRequestPending)
+        #expect(!silent.reviewPrompt.isRequestPending)
 
         let (ready, preferences) = try makeComposition(
             state: ReviewPromptState(), launchEnvironment: ["KS_REVIEW_PROMPT": "ready"])
         #expect(preferences.reviewPromptState.activeDays == 3)
         #expect(ready.saveGift(newGift) == .saved)
-        #expect(ready.isReviewRequestPending)
+        #expect(ready.reviewPrompt.isRequestPending)
     }
 
     @Test func userDefaultsGatewayKeepsTheState() throws {

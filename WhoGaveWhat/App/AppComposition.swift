@@ -11,9 +11,6 @@ final class AppComposition {
     let haptics: HapticsGateway
     /// The currency new gifts start in. Saved gifts keep their own currency whatever this is.
     private(set) var defaultCurrency: SupportedCurrency
-    /// Set when a new gift makes this the moment to ask for an App Store rating; the root view
-    /// asks once the gift sheet has closed, then reports back.
-    private(set) var isReviewRequestPending = false
     /// Whether the app is in the foreground and taking input, kept live from the scene phase.
     private(set) var isSceneActive = false
     let reviewPrompt: ReviewPromptUseCase
@@ -271,7 +268,7 @@ final class AppComposition {
         guard refreshStaleSnapshot() else {
             analytics.track(.giftSaveFailed(mode: mode))
             haptics.play(.error)
-            noteReviewSetback()
+            reviewPrompt.noteSetback()
             return .failed
         }
         var input = input
@@ -289,7 +286,7 @@ final class AppComposition {
             analytics.report(AnalyticsFailure(operation: "save_gift", error: error))
             analytics.track(.giftSaveFailed(mode: mode))
             haptics.play(.error)
-            noteReviewSetback()
+            reviewPrompt.noteSetback()
             return .failed
         }
         reloadData()
@@ -304,10 +301,8 @@ final class AppComposition {
             // This save decided the icon itself; an older request must not overwrite it.
             pendingGiftIcons.stop(giftID: gift.id)
         }
-        if input.editingGiftID == nil,
+        if input.editingGiftID == nil {
             reviewPrompt.newGiftSaved(giftsCount: data.gifts.count, peopleCount: data.people.count)
-        {
-            isReviewRequestPending = true
         }
         return .saved
     }
@@ -359,26 +354,16 @@ final class AppComposition {
     func sceneEnteredBackground() {
         isSceneActive = false
         reviewPrompt.appEnteredBackground()
-        isReviewRequestPending = false
         iCloudBackup?.flushPendingBackup()
     }
 
     /// The root view handed the pending moment to the system rating request.
     func reviewRequestPresented() {
-        guard isReviewRequestPending else { return }
-        isReviewRequestPending = false
-        analytics.track(reviewPrompt.recordRequest(giftsCount: data.gifts.count, peopleCount: data.people.count))
-    }
-
-    /// A failed save or a deletion: no rating request this session, including one already waiting.
-    private func noteReviewSetback() {
-        reviewPrompt.noteSetback()
-        isReviewRequestPending = false
-    }
-
-    /// The moment passed without a request, e.g. the user left Home; a later new gift can try again.
-    func reviewRequestSkipped() {
-        isReviewRequestPending = false
+        guard
+            let event = reviewPrompt.requestPresented(
+                giftsCount: data.gifts.count, peopleCount: data.people.count)
+        else { return }
+        analytics.track(event)
     }
 
     private func giftSavedProperties(for gift: Gift, input: SaveGiftInput) -> GiftSavedProperties {
@@ -409,7 +394,7 @@ final class AppComposition {
     func deleteGift(id: String, source: GiftDeletionSource) -> DeletionResult {
         guard refreshStaleSnapshot() else {
             haptics.play(.error)
-            noteReviewSetback()
+            reviewPrompt.noteSetback()
             return .failed
         }
         do {
@@ -417,11 +402,11 @@ final class AppComposition {
         } catch {
             analytics.report(AnalyticsFailure(operation: "delete_gift", error: error))
             haptics.play(.error)
-            noteReviewSetback()
+            reviewPrompt.noteSetback()
             reloadData()
             return .failed
         }
-        noteReviewSetback()
+        reviewPrompt.noteSetback()
         pendingGiftIcons.stop(giftID: id)
         reloadData()
         analytics.track(.giftDeleted(source: source, giftsCount: data.gifts.count))
@@ -506,7 +491,7 @@ final class AppComposition {
     func deletePerson(id: String, source: PersonDeletionSource) -> DeletionResult {
         guard refreshStaleSnapshot() else {
             haptics.play(.error)
-            noteReviewSetback()
+            reviewPrompt.noteSetback()
             return .failed
         }
         let removedGiftIDs = PersonGiftHistory(personID: id, gifts: data.gifts).all.map(\.id)
@@ -523,7 +508,7 @@ final class AppComposition {
             deleted = false
         }
         // Removing someone, or failing to, is not a moment to ask for a rating.
-        noteReviewSetback()
+        reviewPrompt.noteSetback()
         // Clear the viewpoint before reloading so a failing reload cannot leave it pointing at a deleted person.
         if deleted, data.isSelf(id) {
             setSelfPerson(nil)
