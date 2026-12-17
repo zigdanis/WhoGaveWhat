@@ -32,9 +32,10 @@ final class GiftInference {
         }
     }
 
-    /// Asks the model about `name` after a pause, instead of whatever was running. `currency` is read only when
-    /// the request is sent, right after `onSend`. `onAnswer` gets the answer (nil when the request failed) once
-    /// nothing waits any more. A cancelled or handed over inference calls neither.
+    /// Asks the model about `name` after a pause, instead of whatever was running. `currency` is read when the
+    /// request is sent, right after `onSend`, or earlier by whoever reads the unsent `request`. `onAnswer` gets
+    /// the answer (nil when the request failed) once nothing waits any more. A cancelled or handed over
+    /// inference calls neither.
     func start(
         _ name: GiftInferenceName,
         after delay: Duration,
@@ -48,6 +49,8 @@ final class GiftInference {
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
             onSend()
+            // The callback may have cancelled or replaced this inference.
+            guard !Task.isCancelled else { return }
             let startedAt = Date()
             let sentCurrency = currency()
             let suggestGift = suggestGift

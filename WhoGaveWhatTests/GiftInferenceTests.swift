@@ -111,6 +111,20 @@ struct GiftInferenceTests {
         #expect(sheet.log.isEmpty)
     }
 
+    @Test func cancellingFromOnSendSendsNothing() async throws {
+        let sheet = Sheet()
+        sheet.inference.start(
+            GiftInferenceName("guitar"), after: .zero,
+            currency: { .usd },
+            onSend: { sheet.inference.cancel() },
+            onAnswer: { _, _ in Issue.record("A cancelled inference answered") })
+        let task = try #require(sheet.inference.task)
+        await task.value
+
+        #expect(sheet.gateway.requests.isEmpty)
+        #expect(sheet.inference.request == nil)
+    }
+
     @Test func cancellingAfterSendCancelsTheRequestAndDropsItsAnswer() async throws {
         let sheet = Sheet()
         sheet.gateway.holdsRequests = true
@@ -144,7 +158,8 @@ struct GiftInferenceTests {
         await first.value
         // The old answer does not end the wait for the new one.
         #expect(sheet.inference.request?.name == GiftInferenceName("violin"))
-        await sheet.gateway.waitForRequests(2)
+        // Whether the new request is already held or not sent yet, it now gets its answer.
+        sheet.gateway.holdsRequests = false
         sheet.gateway.releaseRequests()
         await sheet.inference.task?.value
 
