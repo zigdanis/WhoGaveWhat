@@ -4,6 +4,7 @@ import Observation
 @MainActor
 @Observable
 final class AddGiftState {
+    /// Its name changes only through `setName`, which cancels the inference for the earlier name.
     var draft = AddGiftDraft()
     var picker: AddGiftPicker?
     var aiLoading = false
@@ -17,11 +18,8 @@ final class AddGiftState {
     private let debounce: Duration
     private let analytics: AnalyticsGateway
     private var hasEditedPrice = false
-    private(set) var suggestionTask: Task<Void, Never>?
-    /// The name whose inference is scheduled or running and has not answered yet.
-    private var pendingSuggestionName: GiftInferenceName?
-    /// The request that inference sent, once it was sent. Saving can hand it over to the app.
-    private var inFlightRequest: GiftIconRequest?
+    /// The icon and price inference for the current name. Saving can hand its request over to the app.
+    private let inference: GiftInference
     /// The automatically chosen emoji a gift being edited already has; kept until a rename yields a better guess.
     private var storedEmoji: String?
     /// True while the inferred icon is still the one the edited gift was stored with: nothing in this sheet
@@ -38,6 +36,9 @@ final class AddGiftState {
     /// The suggested icons a tap cycles through (`GiftIconCycle.alternatives`).
     var iconAlternatives: [String] { iconCycle.alternatives }
 
+    /// The inference that runs or finished last (`GiftInference.task`); tests await it.
+    var suggestionTask: Task<Void, Never>? { inference.task }
+
     init(
         route: GiftSheetRoute,
         data: AppData,
@@ -47,6 +48,7 @@ final class AddGiftState {
         analytics: AnalyticsGateway = NoopAnalyticsGateway()
     ) {
         self.suggestGift = suggestGift
+        inference = GiftInference(suggestGift: suggestGift)
         self.debounce = debounce
         self.analytics = analytics
         editingGiftID = route.editingGiftID
@@ -186,69 +188,52 @@ final class AddGiftState {
             clearEstimate()
             return
         }
-        pendingSuggestionName = name
-        suggestionTask = Task {
-            try? await Task.sleep(for: delay)
-            guard !isStale(name) else { return }
-            // The spinner belongs to the icon, so it stays hidden over a hand-picked emoji unless a tap waits.
-            aiLoading = draft.emoji == nil || iconTappedBeforeAnswer != nil
-            let started = Date()
+        inference.start(
+            name, after: delay,
             // The price comes back in the currency it was asked for, which the gift keeps if saved with it.
-            let currency = draft.currency
-            // A separate task, so that a Save can hand the request over instead of cutting it off.
-            let suggestGift = suggestGift
-            let request = Task { await suggestGift.intelligentSuggestion(for: name.text, currency: currency) }
-            inFlightRequest = GiftIconRequest(name: name, currency: currency, startedAt: started, task: request)
-            let result = await request.value
-            // A request the user typed past was cancelled; only answers that arrive are measured.
-            // After a Save handed it over, the app measures and uses the answer instead.
-            guard !isStale(name) else { return }
-            pendingSuggestionName = nil
-            inFlightRequest = nil
-            analytics.track(
-                .giftSuggestionCompleted(
-                    provider: result?.provider ?? .cloud,
-                    hasIcon: result?.emoji != nil,
-                    hasPrice: result?.value != nil,
-                    latencyMilliseconds: Int(Date().timeIntervalSince(started) * 1_000)))
-            aiLoading = false
-            if result != nil { answeredName = name }
-            if let result { iconCycle.absorb(result) }
-            if let emoji = result?.emoji, draft.emoji == nil {
-                draft.aiEmoji = emoji
-                inheritsStoredEmoji = false
-            }
-            if let tapped = iconTappedBeforeAnswer {
-                iconTappedBeforeAnswer = nil
-                showIcon(after: tapped)
-            }
-            // The user's own value always wins; an answer without a price clears an earlier estimate.
-            // A price for a currency the user has since switched away from is dropped; the switch asked again.
-            if !draft.valueTouched, draft.currency == currency {
-                draft.estimatedValue = result?.value
-                draft.estimatedCurrency = result?.value == nil ? nil : currency
-            }
+            currency: { self.draft.currency },
+            // The spinner belongs to the icon, so it stays hidden over a hand-picked emoji unless a tap waits.
+            onSend: { self.aiLoading = self.draft.emoji == nil || self.iconTappedBeforeAnswer != nil },
+            onAnswer: { self.suggestionArrived($0, for: $1) })
+    }
+
+    /// Only answers that arrive here are measured: a request the user typed past was cancelled, and after a
+    /// Save handed one over, the app measures and uses its answer instead.
+    private func suggestionArrived(_ result: GiftIntelligenceResult?, for request: GiftIconRequest) {
+        analytics.track(
+            .giftSuggestionCompleted(
+                provider: result?.provider ?? .cloud,
+                hasIcon: result?.emoji != nil,
+                hasPrice: result?.value != nil,
+                latencyMilliseconds: Int(Date().timeIntervalSince(request.startedAt) * 1_000)))
+        aiLoading = false
+        if result != nil { answeredName = request.name }
+        if let result { iconCycle.absorb(result) }
+        if let emoji = result?.emoji, draft.emoji == nil {
+            draft.aiEmoji = emoji
+            inheritsStoredEmoji = false
+        }
+        if let tapped = iconTappedBeforeAnswer {
+            iconTappedBeforeAnswer = nil
+            showIcon(after: tapped)
+        }
+        // The user's own value always wins; an answer without a price clears an earlier estimate.
+        // A price for a currency the user has since switched away from is dropped; the switch asked again.
+        if !draft.valueTouched, draft.currency == request.currency {
+            draft.estimatedValue = result?.value
+            draft.estimatedCurrency = result?.value == nil ? nil : request.currency
         }
     }
 
     /// Stops the inference in progress, including a request already sent.
     private func cancelSuggestion() {
-        suggestionTask?.cancel()
-        suggestionTask = nil
-        inFlightRequest?.task?.cancel()
-        inFlightRequest = nil
-        pendingSuggestionName = nil
+        inference.cancel()
         aiLoading = false
     }
 
     /// The icon inference to keep following after Save: the icon is still inferred and the model has not
     /// answered for the saved name yet. It reuses the request already sent, if any.
-    var pendingIconRequest: GiftIconRequest? {
-        let name = GiftInferenceName(draft.name)
-        guard draft.emoji == nil, pendingSuggestionName == name else { return nil }
-        if let inFlightRequest, inFlightRequest.name == name { return inFlightRequest }
-        return GiftIconRequest(name: name, currency: draft.currency, startedAt: Date(), task: nil)
-    }
+    var pendingIconRequest: GiftIconRequest? { draft.emoji == nil ? inference.request : nil }
 
     private func clearEstimate() {
         draft.estimatedValue = nil
@@ -263,12 +248,6 @@ final class AddGiftState {
         guard !draft.valueTouched else { return }
         clearEstimate()
         scheduleSuggestion(after: .zero)
-    }
-
-    /// True once this inference was cancelled or the name moved on. Whoever cancelled it
-    /// already reset `aiLoading` or started the newer inference that now owns it.
-    private func isStale(_ name: GiftInferenceName) -> Bool {
-        Task.isCancelled || GiftInferenceName(draft.name) != name
     }
 
     func open(_ picker: AddGiftPicker) {
@@ -310,10 +289,11 @@ final class AddGiftState {
             showIcon(after: shown)
             return
         }
+        let waiting = inference.request
         // A later tap while waiting changes nothing: the answer moves one step from the icon first tapped.
-        if iconTappedBeforeAnswer != nil, pendingSuggestionName == name { return }
+        if iconTappedBeforeAnswer != nil, waiting != nil { return }
         iconTappedBeforeAnswer = shown
-        if let inFlightRequest, inFlightRequest.name == name {
+        if waiting?.task != nil {
             // The request already sent for this name brings the icons; show that it is on its way.
             aiLoading = true
         } else {
@@ -351,7 +331,7 @@ final class AddGiftState {
         switch composition.saveGift(input, iconRequest: iconRequest) {
         case .saved:
             // The app now owns the request and keeps it running after the sheet closes.
-            if iconRequest != nil { inFlightRequest = nil }
+            if iconRequest != nil { inference.handOver() }
             cancel()
             isShowingSaveError = false
             // A programmatic switch, not a tab tap, so it sets the tab directly.
