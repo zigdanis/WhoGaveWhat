@@ -11,9 +11,11 @@ struct GiftIconRequest {
     let task: Task<GiftIntelligenceResult?, Never>?
 }
 
-/// Icon inferences for gifts saved before the model answered. They are owned by the app rather than
-/// the gift sheet, so a quick Save no longer cuts them off: each one keeps running after the sheet closes
-/// and its answer is handed back once it arrives. A newer request for the same gift replaces the older one.
+/// The **Late icon** of every saved gift. Icon inferences for gifts saved before the model answered are
+/// owned by the app rather than the gift sheet, so a quick Save no longer cuts them off: each one keeps
+/// running after the sheet closes and its answer is handed back once it arrives. A newer request for the
+/// same gift replaces the older one. This module also decides, after each save, whether a gift still waits
+/// for its icon, and stores the icon on the gift when it still fits.
 @MainActor
 @Observable
 final class PendingGiftIcons {
@@ -23,9 +25,11 @@ final class PendingGiftIcons {
     /// The name each pending icon is for.
     @ObservationIgnored private var names: [String: GiftInferenceName] = [:]
     @ObservationIgnored private let suggestGift: SuggestGiftUseCase
+    @ObservationIgnored private let giftGateway: GiftGateway
 
-    init(suggestGift: SuggestGiftUseCase) {
+    init(suggestGift: SuggestGiftUseCase, giftGateway: GiftGateway) {
         self.suggestGift = suggestGift
+        self.giftGateway = giftGateway
     }
 
     func contains(_ giftID: String) -> Bool {
@@ -37,9 +41,49 @@ final class PendingGiftIcons {
         tasks[giftID]
     }
 
+    /// Decides what the stored gift still waits for after a save. `iconRequest` is an inference that had
+    /// not answered yet: the gift follows it, and `onAnswer` gets whatever comes back with that request.
+    /// Without one, a gift that left its icon to the stored one (`keepsStoredEmoji`) keeps waiting while
+    /// the pending icon still fits it; any other save decided the icon itself, so an older request must not
+    /// overwrite it.
+    func giftSaved(
+        _ gift: Gift,
+        keepsStoredEmoji: Bool,
+        iconRequest: GiftIconRequest?,
+        onAnswer: @escaping @MainActor (GiftIntelligenceResult?, GiftIconRequest) -> Void
+    ) {
+        if let iconRequest {
+            follow(iconRequest, giftID: gift.id) { result in onAnswer(result, iconRequest) }
+        } else if keepsStoredEmoji {
+            stopIfOutdated(giftID: gift.id, current: gift)
+        } else {
+            stop(giftID: gift.id)
+        }
+    }
+
+    /// The gifts were deleted, so nothing waits for their icons any more.
+    func giftsRemoved(_ giftIDs: some Sequence<String>) {
+        giftIDs.forEach { stop(giftID: $0) }
+    }
+
+    /// Gives a saved gift the icon `request` returned and says whether the gift was changed. The answer is
+    /// dropped when it no longer fits: the gift was deleted or renamed since, or the user picked its icon
+    /// by hand. `gifts` are the records as stored now.
+    @discardableResult
+    func applyLateIcon(_ emoji: String, for request: GiftIconRequest, giftID: String, gifts: [Gift]) throws -> Bool {
+        guard var gift = gifts.first(where: { $0.id == giftID }),
+            request.name.iconStillFits(gift),
+            gift.emoji != emoji
+        else { return false }
+        gift.emoji = emoji
+        // The user did not touch the gift, so `lastSavedAt` (its last use) stays as it was.
+        try giftGateway.save(gift)
+        return true
+    }
+
     /// Follows the request for the saved gift: reuses the one already sent, or sends it now, and calls
     /// `onAnswer` with whatever comes back. A replaced request is cancelled and never answers.
-    func follow(
+    private func follow(
         _ request: GiftIconRequest,
         giftID: String,
         onAnswer: @escaping @MainActor (GiftIntelligenceResult?) -> Void
@@ -68,13 +112,13 @@ final class PendingGiftIcons {
 
     /// Stops waiting when the saved gift no longer wants the answer: it was renamed or has a hand-picked
     /// icon. Its row then drops the spinner at once instead of when the request ends.
-    func stopIfOutdated(giftID: String, current gift: Gift) {
+    private func stopIfOutdated(giftID: String, current gift: Gift) {
         guard let name = names[giftID], !name.iconStillFits(gift) else { return }
         stop(giftID: giftID)
     }
 
     /// Stops waiting for a gift's icon; its answer, if any comes, is dropped.
-    func stop(giftID: String) {
+    private func stop(giftID: String) {
         tasks[giftID]?.cancel()
         tasks[giftID] = nil
         names[giftID] = nil
