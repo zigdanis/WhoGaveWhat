@@ -63,15 +63,18 @@ struct PendingGiftIconsTests {
         let gift = makeGift()
         var answered: [GiftInferenceName] = []
 
-        icons.giftSaved(gift, keepsStoredEmoji: false, iconRequest: waitingRequest("Skateboard")) {
-            answered.append($1.name)
-        }
+        let older = waitingRequest("Skate")
+        icons.giftSaved(gift, keepsStoredEmoji: false, iconRequest: older) { answered.append($1.name) }
+        let olderWait = icons.task(for: gift.id)
         icons.giftSaved(
             gift, keepsStoredEmoji: false,
             iconRequest: answeringRequest("Skateboard", result: GiftIntelligenceResult(emoji: "🛹", value: nil))
         ) { answered.append($1.name) }
         await icons.task(for: gift.id)?.value
+        await olderWait?.value
 
+        // The older request was cancelled and never answered.
+        #expect(older.task?.isCancelled == true)
         #expect(answered == [GiftInferenceName("Skateboard")])
         #expect(icons.giftIDs.isEmpty)
     }
