@@ -28,7 +28,6 @@ final class AppComposition {
     let suggestGift: SuggestGiftUseCase
     /// Icon inferences that keep running after a quick Save closed the gift sheet.
     let pendingGiftIcons: PendingGiftIcons
-    private let applyLateGiftIcon: ApplyLateGiftIconUseCase
     let buildTimeline = BuildGiftTimelineUseCase()
     let loadPeopleUseCase: LoadPeopleUseCase
     private let personRoster: PersonRoster
@@ -144,8 +143,7 @@ final class AppComposition {
         saveGiftUseCase = SaveGiftUseCase(giftGateway: giftGateway, suggestGift: suggestGift)
         deleteGiftUseCase = DeleteGiftUseCase(gateway: giftGateway)
         self.suggestGift = suggestGift
-        pendingGiftIcons = PendingGiftIcons(suggestGift: suggestGift)
-        applyLateGiftIcon = ApplyLateGiftIconUseCase(giftGateway: giftGateway)
+        pendingGiftIcons = PendingGiftIcons(suggestGift: suggestGift, giftGateway: giftGateway)
         loadPeopleUseCase = LoadPeopleUseCase(gateway: peopleGateway)
         personRoster = PersonRoster(gateway: peopleGateway)
 
@@ -271,13 +269,8 @@ final class AppComposition {
             reviewPrompt.noteSetback()
             return .failed
         }
-        var input = input
         // Read only now: the refresh above may have brought a late icon the sheet never saw.
-        if input.keepsStoredEmoji, input.emoji == nil, let id = input.editingGiftID,
-            let stored = data.gifts.first(where: { $0.id == id }), !stored.emojiPickedByUser
-        {
-            input.aiEmoji = stored.emoji
-        }
+        let input = input.keepingStoredIcon(of: data.gifts)
         let gift: Gift
         do {
             guard let saved = try saveGiftUseCase.execute(input) else { return .invalid }
@@ -292,14 +285,9 @@ final class AppComposition {
         reloadData()
         analytics.track(.giftSaved(giftSavedProperties(for: gift, input: input)))
         haptics.play(.success)
-        if let iconRequest {
-            followIcon(iconRequest, giftID: gift.id)
-        } else if input.keepsStoredEmoji {
-            // The icon was left to the gift, so a late one may still replace it if the name is unchanged.
-            pendingGiftIcons.stopIfOutdated(giftID: gift.id, current: gift)
-        } else {
-            // This save decided the icon itself; an older request must not overwrite it.
-            pendingGiftIcons.stop(giftID: gift.id)
+        pendingGiftIcons.giftSaved(gift, keepsStoredEmoji: input.keepsStoredEmoji, iconRequest: iconRequest) {
+            [weak self] result, request in
+            self?.lateIconArrived(result, for: request, giftID: gift.id)
         }
         if input.editingGiftID == nil {
             reviewPrompt.newGiftSaved(giftsCount: data.gifts.count, peopleCount: data.people.count)
@@ -308,12 +296,6 @@ final class AppComposition {
     }
 
     // MARK: - Icons that arrive after Save
-
-    private func followIcon(_ request: GiftIconRequest, giftID: String) {
-        pendingGiftIcons.follow(request, giftID: giftID) { [weak self] result in
-            self?.lateIconArrived(result, for: request, giftID: giftID)
-        }
-    }
 
     /// Stores the late icon on the gift unless the gift moved on meanwhile. Like any change, it is not
     /// written over records that could not be reloaded; the gift then keeps the icon it was saved with.
@@ -327,9 +309,7 @@ final class AppComposition {
                 afterSave: true))
         guard let emoji = result?.emoji, refreshStaleSnapshot() else { return }
         do {
-            guard
-                try applyLateGiftIcon.execute(
-                    emoji: emoji, giftID: giftID, requestedName: request.name, gifts: data.gifts)
+            guard try pendingGiftIcons.applyLateIcon(emoji, for: request, giftID: giftID, gifts: data.gifts)
             else { return }
         } catch {
             analytics.report(AnalyticsFailure(operation: "save_late_gift_icon", error: error))
@@ -407,7 +387,7 @@ final class AppComposition {
             return .failed
         }
         reviewPrompt.noteSetback()
-        pendingGiftIcons.stop(giftID: id)
+        pendingGiftIcons.giftsRemoved([id])
         reloadData()
         analytics.track(.giftDeleted(source: source, giftsCount: data.gifts.count))
         return .deleted
@@ -501,7 +481,7 @@ final class AppComposition {
             try personRoster.delete(id: id)
             deleted = true
             // Their gifts went with them, so nothing waits for those icons any more.
-            removedGiftIDs.forEach { pendingGiftIcons.stop(giftID: $0) }
+            pendingGiftIcons.giftsRemoved(removedGiftIDs)
         } catch {
             analytics.report(AnalyticsFailure(operation: "delete_person", error: error))
             haptics.play(.error)

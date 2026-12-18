@@ -20,8 +20,8 @@ struct SaveGiftInput: Equatable {
     var createdAt: Date?
     /// In an edit: the inferred icon is still the stored one. The gift keeps the icon stored when it is
     /// saved, which may be newer than `aiEmoji` if a late icon arrived while the sheet was open.
-    /// `AppComposition.saveGift` resolves it into `aiEmoji` after reloading the records; this use case
-    /// writes the input as given and does not read the store.
+    /// `AppComposition.saveGift` resolves it into `aiEmoji` with `keepingStoredIcon(of:)` after reloading
+    /// the records; this use case writes the input as given and does not read the store.
     var keepsStoredEmoji = false
 
     var canSave: Bool {
@@ -33,6 +33,18 @@ struct SaveGiftInput: Equatable {
 }
 
 extension SaveGiftInput {
+    /// The input with `aiEmoji` set to the icon the edited gift has in `gifts` when it keeps its stored icon:
+    /// the gift had no hand-picked icon and none was picked now. The stored icon may be a **Late icon** that
+    /// arrived after the sheet read the gift. Any other input comes back unchanged.
+    func keepingStoredIcon(of gifts: [Gift]) -> SaveGiftInput {
+        guard keepsStoredEmoji, emoji == nil, let id = editingGiftID,
+            let stored = gifts.first(where: { $0.id == id }), !stored.emojiPickedByUser
+        else { return self }
+        var input = self
+        input.aiEmoji = stored.emoji
+        return input
+    }
+
     var price: GiftPrice {
         GiftPrice(
             value: value, valueTouched: valueTouched, estimatedValue: estimatedValue,

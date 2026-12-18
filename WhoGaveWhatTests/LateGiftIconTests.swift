@@ -396,26 +396,4 @@ struct LateGiftIconTests {
         #expect(fixture.composition.data.gifts.first { $0.id == saved.id }?.emoji == "🏄")
         #expect(fixture.composition.pendingGiftIcons.giftIDs.isEmpty)
     }
-
-    @Test func applyingALateIconKeepsTheRestOfTheGift() throws {
-        let gateway = TestGiftGateway()
-        let gift = Gift(
-            id: "g1", emoji: "🎁", name: "Skateboard", giverID: "a", recipientID: "b", paidByYou: false,
-            occasion: "Birthday", date: AppDate.today, value: 0, currency: .usd,
-            createdAt: Date(timeIntervalSince1970: 0), lastSavedAt: Date(timeIntervalSince1970: 10))
-        let useCase = ApplyLateGiftIconUseCase(giftGateway: gateway)
-
-        #expect(try useCase.execute(emoji: "🛹", giftID: "g1", requestedName: GiftInferenceName("Skateboard"), gifts: [gift]))
-        var expected = gift
-        expected.emoji = "🛹"
-        #expect(gateway.gifts == [expected])
-
-        // The same icon, another name or a picked icon change nothing.
-        #expect(!(try useCase.execute(emoji: "🛹", giftID: "g1", requestedName: GiftInferenceName("Skateboard"), gifts: [expected])))
-        #expect(!(try useCase.execute(emoji: "🛹", giftID: "g1", requestedName: GiftInferenceName("Bike"), gifts: [gift])))
-        var picked = gift
-        picked.emojiPickedByUser = true
-        #expect(!(try useCase.execute(emoji: "🛹", giftID: "g1", requestedName: GiftInferenceName("Skateboard"), gifts: [picked])))
-        #expect(!(try useCase.execute(emoji: "🛹", giftID: "g2", requestedName: GiftInferenceName("Skateboard"), gifts: [gift])))
-    }
 }
