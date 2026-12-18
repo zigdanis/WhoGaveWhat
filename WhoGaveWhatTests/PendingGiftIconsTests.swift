@@ -7,10 +7,10 @@ import Testing
 /// what deleting gifts stops, and when an arriving icon is stored.
 @MainActor
 struct PendingGiftIconsTests {
-    private func makeIcons(gateway: TestGiftGateway = TestGiftGateway()) -> PendingGiftIcons {
+    private func makeIcons(gateway: TestGiftGateway? = nil) -> PendingGiftIcons {
         PendingGiftIcons(
             suggestGift: SuggestGiftUseCase(intelligenceGateway: TestIntelligenceGateway()),
-            giftGateway: gateway)
+            giftGateway: gateway ?? TestGiftGateway())
     }
 
     private func makeGift(id: String = "g1", name: String = "Skateboard", pickedByUser: Bool = false) -> Gift {

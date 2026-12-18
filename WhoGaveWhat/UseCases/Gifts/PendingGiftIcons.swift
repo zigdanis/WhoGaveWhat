@@ -11,7 +11,7 @@ struct GiftIconRequest {
     let task: Task<GiftIntelligenceResult?, Never>?
 }
 
-/// The **Late icon** of every saved gift. Icon inferences for gifts saved before the model answered are
+/// Owns the **Late icon** rules. Icon inferences for gifts saved before the model answered are
 /// owned by the app rather than the gift sheet, so a quick Save no longer cuts them off: each one keeps
 /// running after the sheet closes and its answer is handed back once it arrives. A newer request for the
 /// same gift replaces the older one. This module also decides, after each save, whether a gift still waits
