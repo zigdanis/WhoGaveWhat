@@ -1,8 +1,7 @@
 import Foundation
 
 /// The exported `.whogavewhat` file: one self-contained JSON with inline photos, written for the share
-/// sheet and read back from a file the user picks. Export refuses a file that import would not read, so
-/// every exported file can be restored.
+/// sheet and read back from a file the user picks. Export refuses a file larger than import will read.
 ///
 /// `folder` and `maximumSize` are seams for tests; the app always uses the defaults.
 enum BackupFile {

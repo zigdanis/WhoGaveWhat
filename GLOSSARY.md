@@ -5,7 +5,7 @@ The app remembers who gave what to whom, and infers an icon and an approximate p
 ## Language
 
 **Backup file**:
-The `.whogavewhat` file the user exports from Settings or picks to restore from: one backup with its photos inside. Export never writes a file that import would refuse to read.
+The `.whogavewhat` file the user exports from Settings or picks to restore from: one backup with its photos inside. Export never writes a file larger than import will read.
 _Avoid_: Export file
 
 **Inference name**:
