@@ -112,7 +112,7 @@ struct DataBackupSettingsSection: View {
 
     private func read(_ url: URL) async {
         do {
-            pendingRestore = PendingRestore(backup: try await BackupFile.read(at: url), source: .file)
+            pendingRestore = PendingRestore(backup: try await composition.readBackupFile(at: url), source: .file)
         } catch {
             readFailure = RestoreMessages.readFailure(error)
         }

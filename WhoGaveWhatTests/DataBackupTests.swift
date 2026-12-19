@@ -180,7 +180,6 @@ struct DataBackupCodecTests {
         #expect(!DataBackupCodec.isSafePhotoFileName("abc.photo"))
         #expect(DataBackupCodec.isSafePhotoFileName(String(repeating: "a", count: 64) + ".photo"))
     }
-
 }
 
 // MARK: - SwiftData archive
@@ -973,7 +972,7 @@ struct DataBackupCompositionTests {
         let url = try await composition.exportBackupFile(now: now)
 
         #expect(url.pathExtension == DataBackupCodec.fileExtension)
-        let read = try await BackupFile.read(at: url)
+        let read = try await composition.readBackupFile(at: url)
         #expect(read == composition.makeBackup(createdAt: now))
         #expect(analytics.events.contains(.dataExported(peopleCount: 10, giftsCount: 12)))
 

@@ -105,6 +105,11 @@ extension AppComposition {
         return url
     }
 
+    /// Reads a file the user picked, e.g. from Files or iCloud Drive, downloading it first if needed.
+    func readBackupFile(at url: URL) async throws -> DataBackup {
+        try await BackupFile.read(at: url)
+    }
+
     private static var appVersion: String {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? ""
