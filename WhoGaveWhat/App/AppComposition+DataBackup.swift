@@ -94,18 +94,9 @@ extension AppComposition {
     /// Writes every record, photo and preference to one `.whogavewhat` file for the share sheet.
     func exportBackupFile(now: Date = Date()) async throws -> URL {
         guard let backup = makeBackup(createdAt: now) else { throw DataExportError() }
-        let folder = FileManager.default.temporaryDirectory.appending(path: "Export", directoryHint: .isDirectory)
-        let url = folder.appending(path: Self.exportFileName(for: now))
+        let url: URL
         do {
-            try await Task.detached(priority: .userInitiated) {
-                // Only the latest export stays on the device.
-                try? FileManager.default.removeItem(at: folder)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let json = try DataBackupCodec.encode(backup, photos: .inline).json
-                // Import would refuse it, so a file this large would be a backup that cannot be restored.
-                guard json.count <= DataBackupCodec.maximumFileSize else { throw CocoaError(.fileWriteOutOfSpace) }
-                try json.write(to: url, options: .atomic)
-            }.value
+            url = try await BackupFile.write(backup)
         } catch {
             analytics.report(AnalyticsFailure(operation: "export_data", error: error))
             throw error
@@ -116,29 +107,7 @@ extension AppComposition {
 
     /// Reads a file the user picked, e.g. from Files or iCloud Drive, downloading it first if needed.
     func readBackupFile(at url: URL) async throws -> DataBackup {
-        try await Task.detached(priority: .userInitiated) {
-            let isScoped = url.startAccessingSecurityScopedResource()
-            defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
-            var coordinationError: NSError?
-            var result: Result<Data, Error> = .failure(DataBackupError.unreadable)
-            NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { url in
-                result = Result {
-                    let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                    // Far beyond any real journal; export refuses to write a larger file.
-                    guard size <= DataBackupCodec.maximumFileSize else { throw DataBackupError.unreadable }
-                    return try Data(contentsOf: url)
-                }
-            }
-            if let coordinationError { throw coordinationError }
-            return try DataBackupCodec.decode(try result.get())
-        }.value
-    }
-
-    nonisolated static func exportFileName(for date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd-HHmm"
-        return "WhoGaveWhat-\(formatter.string(from: date)).\(DataBackupCodec.fileExtension)"
+        try await BackupFile.read(at: url)
     }
 
     private static var appVersion: String {

@@ -180,12 +180,6 @@ struct DataBackupCodecTests {
         #expect(!DataBackupCodec.isSafePhotoFileName("abc.photo"))
         #expect(DataBackupCodec.isSafePhotoFileName(String(repeating: "a", count: 64) + ".photo"))
     }
-
-    @Test func exportFileNamesSortByTime() {
-        let name = AppComposition.exportFileName(for: Date(timeIntervalSince1970: 1_790_000_000))
-        #expect(name.hasPrefix("WhoGaveWhat-2026-"))
-        #expect(name.hasSuffix(".whogavewhat"))
-    }
 }
 
 // MARK: - SwiftData archive
@@ -528,6 +522,73 @@ struct BackupFolderStoreTests {
         try store.delete(folder: writer)
         #expect(store.candidates(thisWriterID: writer).isEmpty)
         #expect(!store.hasBackup(writerID: writer))
+    }
+}
+
+// MARK: - Exported file
+
+struct BackupFileTests {
+    private func files(in folder: URL) -> [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
+    }
+
+    @Test func exportFileNamesSortByTime() {
+        let name = BackupFile.name(for: Date(timeIntervalSince1970: 1_790_000_000))
+        #expect(name.hasPrefix("WhoGaveWhat-2026-"))
+        #expect(name.hasSuffix(".whogavewhat"))
+    }
+
+    @Test func writtenFileIsNamedByItsBackupAndReadsBack() async throws {
+        let folder = try makeTemporaryDirectory().appending(path: "Export", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+        let backup = BackupSamples.backup()
+
+        let url = try await BackupFile.write(backup, in: folder)
+
+        #expect(url.lastPathComponent == BackupFile.name(for: backup.createdAt))
+        #expect(try await BackupFile.read(at: url) == backup)
+    }
+
+    @Test func onlyTheLatestExportStays() async throws {
+        let folder = try makeTemporaryDirectory().appending(path: "Export", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+
+        _ = try await BackupFile.write(BackupSamples.backup(createdAt: Date(timeIntervalSince1970: 1_790_000_000)), in: folder)
+        let latest = try await BackupFile.write(
+            BackupSamples.backup(createdAt: Date(timeIntervalSince1970: 1_790_003_600)), in: folder)
+
+        #expect(files(in: folder) == [latest.lastPathComponent])
+    }
+
+    @Test func aFileImportWouldRefuseIsNotWritten() async throws {
+        let folder = try makeTemporaryDirectory().appending(path: "Export", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+
+        await #expect(throws: CocoaError(.fileWriteOutOfSpace)) {
+            try await BackupFile.write(BackupSamples.backup(), in: folder, maximumSize: 10)
+        }
+        #expect(files(in: folder).isEmpty)
+    }
+
+    @Test func aFileAboveTheLimitIsNotRead() async throws {
+        let folder = try makeTemporaryDirectory().appending(path: "Export", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+        let url = try await BackupFile.write(BackupSamples.backup(), in: folder)
+
+        await #expect(throws: DataBackupError.unreadable) {
+            try await BackupFile.read(at: url, maximumSize: 10)
+        }
+    }
+
+    @Test func aFileThatIsNotABackupIsUnreadable() async throws {
+        let folder = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "notes.json")
+        try Data("not a backup".utf8).write(to: url)
+
+        await #expect(throws: DataBackupError.unreadable) {
+            try await BackupFile.read(at: url)
+        }
     }
 }
 
