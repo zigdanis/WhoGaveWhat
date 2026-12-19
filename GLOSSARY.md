@@ -4,6 +4,10 @@ The app remembers who gave what to whom, and infers an icon and an approximate p
 
 ## Language
 
+**Backup file**:
+The `.whogavewhat` file the user exports from Settings or picks to restore from: one backup with its photos inside. Export never writes a file that import would refuse to read.
+_Avoid_: Export file
+
 **Inference name**:
 The gift name an icon and price inference is for, without the whitespace around it. Changing only that whitespace does not make it another name.
 _Avoid_: Trimmed name
