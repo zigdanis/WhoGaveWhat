@@ -1,8 +1,8 @@
 import Foundation
 
 /// The icons a tap on the gift's icon cycles through for the current name, and where each tap lands.
-/// It holds the suggested icons and the icon shown at the first tap; showing the chosen icon, analytics
-/// and asking the model stay with the gift sheet.
+/// It holds the suggested icons and the icon shown at the first tap, and decides what a tap does before the
+/// model answered for the name. Sending the request, showing the chosen icon and analytics stay with the gift sheet.
 struct GiftIconCycle: Equatable {
     /// The default gift icon; every cycle ends with it.
     static let defaultEmoji = "🎁"
@@ -14,6 +14,18 @@ struct GiftIconCycle: Equatable {
         let fromAI: Bool
     }
 
+    /// What a tap on the icon does (see `tap(showing:name:canAsk:request:)`).
+    enum TapAction: Equatable {
+        /// Show the icon after this one in the cycle.
+        case step(after: String)
+        /// Nothing: an earlier tap already waits for the request's answer.
+        case ignore
+        /// The request already sent brings the icons; show that it is on its way.
+        case showWaiting
+        /// Ask the model right away.
+        case ask
+    }
+
     /// The icons a tap on the gift's icon cycles through, from the answer for the current name: its shown icon
     /// first, then the other candidates in score order, never the default gift. Empty until an answer with icons
     /// arrives; a later answer without ranked candidates (after a currency switch, say) keeps them, and a rename
@@ -21,10 +33,45 @@ struct GiftIconCycle: Equatable {
     private(set) var alternatives: [String] = []
     /// The icon shown at the first tap for this name, so cycling without alternatives can return to it.
     private(set) var firstShown: String?
+    /// The name the model has answered for, with or without icons or a price. A failed request (offline,
+    /// rate limited, timed out) is no answer, so the next tap asks again.
+    private var answeredName: GiftInferenceName?
+    /// The icon shown when the icon was tapped before any answer had arrived; the answer moves on from it.
+    private var waitingTap: String?
+
+    /// True while a tap waits for the model's answer.
+    var isWaiting: Bool { waitingTap != nil }
 
     /// Remembers the icon shown at the first tap for this name; later taps keep it.
     mutating func noteTap(showing shown: String) {
         if firstShown == nil { firstShown = shown }
+    }
+
+    /// What a tap on `shown` does. With suggestions, with an answer for `name` already in, or when the model
+    /// can't be asked, the tap steps on right away. Otherwise it waits for the answer and remembers `shown`, so
+    /// the answer moves one step from it; `request` is the inference for this name, if any. A later tap while
+    /// waiting for that request changes nothing: the answer moves one step from the icon first tapped.
+    mutating func tap(
+        showing shown: String, name: GiftInferenceName, canAsk: Bool, request: GiftIconRequest?
+    ) -> TapAction {
+        noteTap(showing: shown)
+        guard alternatives.isEmpty, answeredName != name, canAsk else { return .step(after: shown) }
+        if waitingTap != nil, request != nil { return .ignore }
+        waitingTap = shown
+        return request?.task != nil ? .showWaiting : .ask
+    }
+
+    /// Takes the model's answer for `name`. A nil result (a failed request) is no answer.
+    mutating func answer(_ result: GiftIntelligenceResult?, for name: GiftInferenceName) {
+        guard let result else { return }
+        answeredName = name
+        absorb(result)
+    }
+
+    /// The icon a waiting tap was made on, if any; the tap no longer waits.
+    mutating func takeWaitingTap() -> String? {
+        defer { waitingTap = nil }
+        return waitingTap
     }
 
     /// Takes the answer's icons. A known ranked list stays unless the new answer ranks candidates too: an answer
@@ -35,7 +82,8 @@ struct GiftIconCycle: Equatable {
         if !choices.isEmpty { alternatives = choices }
     }
 
-    /// Forgets the suggestions and the first tapped icon; a renamed gift starts a new cycle.
+    /// Forgets the suggestions, the first tapped icon, the answered name and a waiting tap; a renamed gift starts
+    /// a new cycle.
     mutating func reset() {
         self = GiftIconCycle()
     }
