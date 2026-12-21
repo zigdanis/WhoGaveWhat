@@ -18,7 +18,7 @@ struct GiftIconCycle: Equatable {
     enum TapAction: Equatable {
         /// Show the icon after this one in the cycle.
         case step(after: String)
-        /// Nothing: an earlier tap already waits for the answer.
+        /// Nothing: an earlier tap already waits for the request's answer.
         case ignore
         /// The request already sent brings the icons; show that it is on its way.
         case showWaiting
@@ -50,7 +50,7 @@ struct GiftIconCycle: Equatable {
     /// What a tap on `shown` does. With suggestions, with an answer for `name` already in, or when the model
     /// can't be asked, the tap steps on right away. Otherwise it waits for the answer and remembers `shown`, so
     /// the answer moves one step from it; `request` is the inference for this name, if any. A later tap while
-    /// waiting changes nothing: the answer moves one step from the icon first tapped.
+    /// waiting for that request changes nothing: the answer moves one step from the icon first tapped.
     mutating func tap(
         showing shown: String, name: GiftInferenceName, canAsk: Bool, request: GiftIconRequest?
     ) -> TapAction {

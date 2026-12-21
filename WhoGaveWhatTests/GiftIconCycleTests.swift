@@ -131,6 +131,19 @@ struct GiftIconCycleTests {
         #expect(cycle.tap(showing: "🎁", name: guitar, canAsk: true, request: nil) == .ask)
     }
 
+    @Test func aFailedRetryKeepsTheEarlierAnswer() {
+        var cycle = GiftIconCycle()
+        cycle.answer(GiftIntelligenceResult(emoji: nil, value: 100), for: guitar)
+        cycle.answer(nil, for: guitar)
+        #expect(cycle.tap(showing: "🎁", name: guitar, canAsk: true, request: nil) == .step(after: "🎁"))
+    }
+
+    @Test func anAnswerBringsItsIconsIntoTheCycle() {
+        var cycle = GiftIconCycle()
+        cycle.answer(GiftIntelligenceResult(emoji: "🎸", value: nil, alternatives: ["🎻"]), for: guitar)
+        #expect(cycle.alternatives == ["🎻", "🎸"])
+    }
+
     @Test func takingTheWaitingTapEndsTheWait() {
         var cycle = GiftIconCycle()
         _ = cycle.tap(showing: "🎸", name: guitar, canAsk: true, request: nil)
