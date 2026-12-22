@@ -329,22 +329,44 @@ struct DataLoadRecoveryTests {
 
         // "Add yourself": the person is stored, then every reload fails, so they cannot become "me".
         gifts.loadError = TestStoreError()
-        let id = composition.createPerson(name: "Me", source: .peopleWelcome)
-        #expect(id == nil || people.people.contains { $0.id == id })
+        #expect(throws: StaleSnapshotError.self) {
+            try composition.addPerson(name: "Me", source: .peopleWelcome, asSelf: true)
+        }
         let stored = people.people.first { $0.name == "Me" }
         #expect(stored != nil)
-        if let stored { #expect(!composition.markSelf(true, personID: stored.id)) }
         #expect(composition.data.selfPersonID == nil)
 
         // Saving the sheet again once loading works finds the same person and makes them "me".
         gifts.loadError = nil
-        let retried = composition.createPerson(name: "Me", source: .peopleWelcome)
+        let retried = try? composition.addPerson(name: "Me", source: .peopleWelcome, asSelf: true)
         #expect(retried == stored?.id)
         #expect(people.people.filter { $0.name == "Me" }.count == 1)
-        if let retried { #expect(composition.markSelf(true, personID: retried)) }
         #expect(composition.data.selfPersonID == stored?.id)
         #expect(preferences.selfPersonID == stored?.id)
         #expect(analytics.eventNames.filter { $0 == "person_created" }.count == 1)
+    }
+
+    @Test func addingSomeoneElseLeavesTheViewpointAlone() throws {
+        let gifts = ScriptedGiftGateway()
+        let people = ScriptedPeopleGateway(people: [person("ann")])
+        let (composition, preferences) = makeComposition(gifts: gifts, people: people)
+
+        let id = try composition.addPerson(name: "Bob", source: .peopleTab, asSelf: false)
+        #expect(people.people.contains { $0.id == id && $0.name == "Bob" })
+        #expect(composition.data.selfPersonID == nil)
+        #expect(preferences.selfPersonID == nil)
+    }
+
+    @Test func addingABlankNameThrowsAndStoresNoOne() {
+        let gifts = ScriptedGiftGateway()
+        let people = ScriptedPeopleGateway(people: [person("ann")])
+        let (composition, _) = makeComposition(gifts: gifts, people: people)
+
+        #expect(throws: CocoaError.self) {
+            try composition.addPerson(name: "   ", source: .peopleWelcome, asSelf: true)
+        }
+        #expect(people.people.count == 1)
+        #expect(composition.data.selfPersonID == nil)
     }
 
     @Test func aCompleteSnapshotStillClearsAMissingViewpoint() {
