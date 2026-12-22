@@ -444,8 +444,6 @@ final class AppComposition {
         guard let id = createPerson(name: name, source: source) else {
             throw CocoaError(.validationMissingMandatoryProperty)
         }
-        // The person is stored, but if they could not become "me" the sheet stays with the error;
-        // saving again finds the same person instead of adding another.
         if asSelf, !markSelf(true, personID: id) {
             throw StaleSnapshotError()
         }
