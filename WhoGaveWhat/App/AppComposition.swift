@@ -436,6 +436,20 @@ final class AppComposition {
         return id
     }
 
+    /// Adds the person, or finds the one already stored with that name, and `asSelf` makes them the viewpoint.
+    /// Throws when either step fails. The person stays stored when only the viewpoint failed, so saving again
+    /// finds the same person instead of adding another.
+    @discardableResult
+    func addPerson(name: String, source: PersonCreationSource, asSelf: Bool) throws -> String {
+        guard let id = createPerson(name: name, source: source) else {
+            throw CocoaError(.validationMissingMandatoryProperty)
+        }
+        if asSelf, !markSelf(true, personID: id) {
+            throw StaleSnapshotError()
+        }
+        return id
+    }
+
     func updatePerson(id: String, name: String, imageData: Data?) throws {
         guard refreshStaleSnapshot() else { throw StaleSnapshotError() }
         let previous = data.people.first { $0.id == id }
