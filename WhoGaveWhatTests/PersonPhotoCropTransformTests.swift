@@ -42,6 +42,9 @@ struct PersonPhotoCropTransformTests {
 
         transform.magnify(by: 0.01, in: layout)
         #expect(transform.zoom == 0.5)
+
+        transform.magnify(by: 0.01, in: Self.makeLayout(cropSide: 75))
+        #expect(transform.zoom == 0.75)
     }
 
     @Test func secondPinchMultipliesTheCommittedZoom() {
