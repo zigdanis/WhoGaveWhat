@@ -117,12 +117,8 @@ struct PersonPhotoCropView: View {
 
     @State private var viewportSize = CGSize.zero
     @State private var cropRect = CGRect.zero
-    @State private var zoom: CGFloat = 1
-    @State private var lastZoom: CGFloat = 1
-    @State private var offset = CGSize.zero
-    @State private var lastOffset = CGSize.zero
+    @State private var transform = PersonPhotoCropTransform()
 
-    private let maximumZoom: CGFloat = 6
     static let maximumCropSide: CGFloat = 520
 
     var body: some View {
@@ -144,8 +140,8 @@ struct PersonPhotoCropView: View {
                         Image(uiImage: image)
                             .resizable()
                             .frame(width: layout.displaySize.width, height: layout.displaySize.height)
-                            .scaleEffect(zoom)
-                            .offset(offset)
+                            .scaleEffect(transform.zoom)
+                            .offset(transform.offset)
                             .frame(width: size.width, height: size.height)
                             .clipped()
                             .contentShape(Rectangle())
@@ -179,12 +175,7 @@ struct PersonPhotoCropView: View {
         viewportSize = size
         cropRect = cropFrame(in: safeRect)
         let layout = PersonPhotoCropLayout(viewportSize: size, imageSize: image.size, cropRect: cropRect)
-        // Unfolding or rotating can enlarge the circle past the zoomed-out photo, so the zoom
-        // is clamped to the new minimum before the offset.
-        zoom = min(maximumZoom, max(layout.minimumZoom, zoom))
-        lastZoom = zoom
-        offset = layout.clampedOffset(offset, zoom: zoom)
-        lastOffset = offset
+        transform.fit(in: layout)
     }
 
     /// The largest crop circle, with a margin, centered in the safe region. An iPad caps it, so the photo
@@ -228,8 +219,8 @@ struct PersonPhotoCropView: View {
                     let data = PersonPhotoImageProcessor.jpegData(
                         for: image,
                         layout: layout,
-                        zoom: zoom,
-                        offset: offset
+                        zoom: transform.zoom,
+                        offset: transform.offset
                     )
                 else { return }
                 onConfirm(data)
@@ -262,27 +253,13 @@ struct PersonPhotoCropView: View {
 
     private func dragGesture(layout: PersonPhotoCropLayout) -> some Gesture {
         DragGesture()
-            .onChanged { value in
-                offset = layout.clampedOffset(
-                    CGSize(
-                        width: lastOffset.width + value.translation.width,
-                        height: lastOffset.height + value.translation.height
-                    ),
-                    zoom: zoom
-                )
-            }
-            .onEnded { _ in lastOffset = offset }
+            .onChanged { value in transform.drag(by: value.translation, in: layout) }
+            .onEnded { _ in transform.endDrag() }
     }
 
     private func magnificationGesture(layout: PersonPhotoCropLayout) -> some Gesture {
         MagnifyGesture()
-            .onChanged { value in
-                zoom = min(maximumZoom, max(layout.minimumZoom, lastZoom * value.magnification))
-                offset = layout.clampedOffset(offset, zoom: zoom)
-            }
-            .onEnded { _ in
-                lastZoom = zoom
-                lastOffset = offset
-            }
+            .onChanged { value in transform.magnify(by: value.magnification, in: layout) }
+            .onEnded { _ in transform.endMagnify() }
     }
 }
