@@ -2,8 +2,8 @@
 
 The listing text lives in [`fastlane/metadata`](../fastlane/metadata) in fastlane `deliver`
 layout, in English (`en-US`) and Russian (`ru`). Screenshots are generated, not committed, and only on MacPro,
-never in CI: `scripts/store-screenshots.py` captures them from the Debug sample data on the MacPro pool Simulators
-(the Fleet `simulator-queue` skill names the device of each set), and `--combine` merges the sets into one folder per
+never in CI: `scripts/store-screenshots.py` captures them from the Debug sample data on existing MacPro
+Simulators, and `--combine` merges the sets into one folder per
 language whose `index.html` shows every set by device and language. The `app-store-screenshots` skill has the steps.
 There are four sets:
 
