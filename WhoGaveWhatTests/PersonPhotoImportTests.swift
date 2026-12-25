@@ -75,6 +75,7 @@ struct PersonPhotoImportTests {
         editor.pick("slow") { _ in await slow.data() }
         let slowLoad = try #require(editor.photos.task)
         editor.pick("second") { _ in second }
+        #expect(slowLoad.isCancelled)
         await editor.photos.task?.value
         slow.arrive(try Self.photo(width: 20))
         await slowLoad.value
@@ -107,6 +108,7 @@ struct PersonPhotoImportTests {
         editor.pick("beach") { _ in await slow.data() }
         let load = try #require(editor.photos.task)
         editor.photos.discard()
+        #expect(load.isCancelled)
         #expect(!editor.photos.isLoading)
         #expect(editor.photos.selection == nil)
         slow.arrive(try Self.photo(width: 20))
@@ -123,6 +125,7 @@ struct PersonPhotoImportTests {
         editor.pick("beach") { _ in await slow.data() }
         let load = try #require(editor.photos.task)
         editor.photos.stop()
+        #expect(load.isCancelled)
         #expect(!editor.photos.isLoading)
         slow.arrive(nil)
         await load.value
