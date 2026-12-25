@@ -31,7 +31,7 @@ description: WhoGaveWhat's delivery workflow for features, fixes, improvements a
 ## Verify and merge
 
 - **Verify:** the `Checks` workflow (Linux) runs on every PR; `Tests` (macOS: format, lint, one build, unit suite, `simulator-app` artifact) runs when the PR touches app or script paths (not docs or agent files alone). No PR check exercises the UI.
-- **Show:** for user-visible changes, capture the PR head's app by hand (`scripts/simulator-app.sh PR_NUMBER` once its `Tests` run passed, on a simulator chosen and reached per the Fleet `simulator-queue` skill) and attach inspected screenshots with `visual-acceptance`; a clip only on request. Non-UI changes report functional checks instead.
+- **Show:** for user-visible changes, capture the PR head's app by hand (`scripts/simulator-app.sh PR_NUMBER` once its `Tests` run passed, on a MacPro simulator) and attach inspected screenshots with `visual-acceptance`; a clip only on request. Non-UI changes report functional checks instead.
 - **Fix:** address real review issues, test the fixes and reply before resolving comments. Batch them into one push.
 - **Watch:** while PR checks or reviews are pending, call T3 Code's `watch_pull_request` and end the turn. Recheck when notified. Don't poll, sleep or run your own watcher.
 - **Merge:** when the current head has green checks, independent review is clean and no actionable comment is open, merge. Then confirm the `Tests` run on the merged master commit passed before TestFlight. If that commit skipped `Tests` (docs or agent files only), dispatch `gh workflow run tests.yml --repo zigdanis/WhoGaveWhat --ref master` once while it is still master's head.

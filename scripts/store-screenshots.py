@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Capture the plain App Store screenshots in every store language and lay them out for fastlane deliver.
 
-Runs only on MacPro, on an existing pool Simulator chosen by `--simulator UDID` (the Fleet simulator-queue skill
-says which device and how to take the queue slot); it never creates or deletes a Simulator and is never run in CI.
+Runs only on MacPro, on an existing pool Simulator chosen by `--simulator UDID`; it never creates or deletes a
+Simulator and is never run in CI.
 The Debug app runs with its sample data once per language through WhoGaveWhatUITests/StoreScreenshotsUITests.
 `--display iphone-6.3` (Dynamic Island medium, iPhone 17 Pro or newer Pro) writes `medium_NN_slug.png`;
 `--display iphone-6.5` (Face ID large, iPhone 14 Plus) writes `large_NN_slug.png`; `--display iphone-duo` uses
@@ -90,8 +90,8 @@ def fits_display(name, display):
 def pool_device(payload, simulator_id, display):
     """The existing Simulator `simulator_id` from `simctl list devices --json`, checked against `display`.
 
-    Returns `{"udid", "device", "runtime", "state"}`. The capture never creates a device: it uses the MacPro pool
-    device the simulator-queue skill names for the set.
+    Returns `{"udid", "device", "runtime", "state"}`. The capture never creates a device: it uses an existing
+    MacPro pool device.
     """
     wanted = simulator_id.upper()
     for runtime_identifier, devices in payload.get("devices", {}).items():
@@ -558,8 +558,8 @@ def main(argv=None):
     parser.add_argument("--display", choices=sorted(DISPLAYS), default=IPHONE_63.key,
                         help="App Store screenshot set to capture (default: %(default)s)")
     parser.add_argument("--simulator", metavar="UDID",
-                        help="Existing MacPro pool Simulator to capture on (required for a capture; see the "
-                             "simulator-queue skill for the device of each set)")
+                        help="Existing MacPro pool Simulator to capture on (required for a capture; see "
+                             "docs/app-store.md for the device of each set)")
     parser.add_argument("--locale", action="append", choices=LOCALES, help="Store language to capture (default: all)")
     args = parser.parse_args(argv)
     if args.review_page:
