@@ -19,12 +19,8 @@ struct PersonEditorSheet: View {
     @Environment(\.haptics) private var haptics
     @State private var name: String
     @State private var imageData: Data?
-    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var photoImport = PersonPhotoImport<PhotosPickerItem>()
     @State private var isPhotoPickerPresented = false
-    @State private var isLoadingPhoto = false
-    @State private var photoLoadTask: Task<Void, Never>?
-    @State private var photoSessionID = UUID()
-    @State private var cropSession: PersonPhotoCropSession?
     @State private var errorMessage: String?
     /// The alert title for `errorMessage`: a photo or name problem unless deleting failed.
     @State private var errorTitle: LocalizedStringResource = "Photo and name"
@@ -75,7 +71,7 @@ struct PersonEditorSheet: View {
                     if showsPhoto {
                         PersonEditorPhotoControl(
                             imageData: imageData,
-                            isLoading: isLoadingPhoto,
+                            isLoading: photoImport.isLoading,
                             isCompact: isCompact,
                             isPickerPresented: $isPhotoPickerPresented,
                             onRemove: removePhoto
@@ -85,7 +81,7 @@ struct PersonEditorSheet: View {
                         PersonEditorDeleteAction(
                             name: initialName,
                             confirmationMessage: deleteConfirmationMessage ?? "",
-                            isDisabled: isLoadingPhoto,
+                            isDisabled: photoImport.isLoading,
                             action: delete
                         )
                     }
@@ -112,7 +108,7 @@ struct PersonEditorSheet: View {
         .presentationDetents([detent], selection: .constant(detent))
         .presentationDragIndicator(.visible)
         .presentationBackground(Color.appBackground)
-        .interactiveDismissDisabled(isLoadingPhoto)
+        .interactiveDismissDisabled(photoImport.isLoading)
         .onAppear {
             if focusesNameOnAppear {
                 nameIsFocused = true
@@ -120,23 +116,19 @@ struct PersonEditorSheet: View {
         }
         .photosPicker(
             isPresented: $isPhotoPickerPresented,
-            selection: $selectedPhotoItem,
+            selection: $photoImport.selection,
             matching: .images
         )
-        .onChange(of: selectedPhotoItem) { _, item in
+        .onChange(of: photoImport.selection) { _, item in
             loadPhoto(item)
         }
-        .fullScreenCover(item: $cropSession) { session in
+        .fullScreenCover(item: $photoImport.cropSession) { session in
             PersonPhotoCropView(
                 image: session.image,
-                onCancel: {
-                    selectedPhotoItem = nil
-                    cropSession = nil
-                },
+                onCancel: { photoImport.finishCrop() },
                 onConfirm: { data in
                     imageData = data
-                    selectedPhotoItem = nil
-                    cropSession = nil
+                    photoImport.finishCrop()
                 }
             )
         }
@@ -151,10 +143,7 @@ struct PersonEditorSheet: View {
             Text(errorMessage ?? "")
         }
         .onDisappear {
-            photoLoadTask?.cancel()
-            photoLoadTask = nil
-            photoSessionID = UUID()
-            isLoadingPhoto = false
+            photoImport.stop()
         }
     }
 
@@ -175,7 +164,7 @@ struct PersonEditorSheet: View {
     }
 
     private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty && !isLoadingPhoto
+        !name.trimmingCharacters(in: .whitespaces).isEmpty && !photoImport.isLoading
     }
 
     /// In Add person, Return saves like the checkmark; with nothing to save yet, such as an empty name, the
@@ -219,45 +208,16 @@ struct PersonEditorSheet: View {
     }
 
     private func removePhoto() {
-        photoLoadTask?.cancel()
-        photoSessionID = UUID()
-        isLoadingPhoto = false
-        selectedPhotoItem = nil
+        photoImport.discard()
         imageData = nil
     }
 
     private func loadPhoto(_ item: PhotosPickerItem?) {
-        photoLoadTask?.cancel()
-        photoSessionID = UUID()
-        guard let item else {
-            isLoadingPhoto = false
-            return
-        }
-        let sessionID = photoSessionID
-        isLoadingPhoto = true
-        photoLoadTask = Task {
-            defer {
-                if photoSessionID == sessionID, selectedPhotoItem == item {
-                    isLoadingPhoto = false
-                }
-            }
-            do {
-                guard let data = try await item.loadTransferable(type: Data.self),
-                    let image = PersonPhotoImageProcessor.normalizedImage(from: data),
-                    !Task.isCancelled
-                else { throw CocoaError(.fileReadCorruptFile) }
-                guard photoSessionID == sessionID, selectedPhotoItem == item else { return }
-                cropSession = PersonPhotoCropSession(image: image)
-            } catch is CancellationError {
-                return
-            } catch {
-                // A photo removed or replaced mid-load is not a failure; only the live session reports.
-                guard !Task.isCancelled, photoSessionID == sessionID, selectedPhotoItem == item else { return }
-                analytics.report(AnalyticsFailure(operation: "load_person_photo", error: error))
-                showError(NSLocalizedString("Could not load that photo.", comment: ""))
-                isLoadingPhoto = false
-                selectedPhotoItem = nil
-            }
+        photoImport.load(item) { item in
+            try await item.loadTransferable(type: Data.self)
+        } onFailure: { error in
+            analytics.report(AnalyticsFailure(operation: "load_person_photo", error: error))
+            showError(NSLocalizedString("Could not load that photo.", comment: ""))
         }
     }
 }
