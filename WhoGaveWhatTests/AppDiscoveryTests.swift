@@ -73,9 +73,17 @@ struct AppDiscoveryTests {
         recorder.blocksNextRequest = true
         let indexer = AppDiscoveryIndexer(indexItems: recorder.indexItems)
         let firstRequest = Task { await indexer.refresh() }
+        defer { recorder.releaseRequest() }
         try await recorder.waitUntilBlocked()
 
-        await indexer.refresh()
+        // Bounded, because a request that waited for the blocked one would never return.
+        var secondReturned = false
+        Task {
+            await indexer.refresh()
+            secondReturned = true
+        }
+        for _ in 0..<500 where !secondReturned { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(secondReturned)
         #expect(recorder.attempts.count == 1)
 
         recorder.releaseRequest()

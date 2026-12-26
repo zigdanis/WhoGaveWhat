@@ -10,6 +10,7 @@ import { PRICE_BUCKETS, explicitAmount, medianBucket, priceCriteria } from "../s
 const INSTALL = "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b";
 const NOW = Date.UTC(2026, 9, 16, 12, 0, 30);
 afterEach(async () => {
+  vi.restoreAllMocks();
   await reset();
 });
 const iconKey = (emoji: string) => Object.keys(ICONS).find((key) => ICONS[key].emoji === emoji)!;
@@ -1053,27 +1054,23 @@ describe("shared request deadline", () => {
     const jev = fakeJev(reply("group", groupFor(guitar())), new Response("busy", { status: 529 }));
     // The deadline passes during the backoff however slow the machine is, and only it can end the backoff.
     const deadline = new AbortController();
-    const timeout = vi
-      .spyOn(AbortSignal, "timeout")
-      .mockImplementation((ms) => (ms === 5000 ? deadline : new AbortController()).signal);
-    try {
-      await expect(
-        chooseIcon("guitar", {
-          apiKey: "test-key",
-          model: "jev-1.14.0",
-          attemptTimeoutMs: 3000,
-          maxAttempts: 2,
-          totalTimeoutMs: 5000,
-          fetcher: jev.fetcher,
-          sleep: () => {
-            deadline.abort();
-            return new Promise(() => {});
-          },
-        }),
-      ).rejects.toMatchObject({ inputTokens: 1000, unknownUsageAttempts: 0 });
-    } finally {
-      timeout.mockRestore();
-    }
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(
+      (ms) => (ms === 5000 ? deadline : new AbortController()).signal,
+    );
+    await expect(
+      chooseIcon("guitar", {
+        apiKey: "test-key",
+        model: "jev-1.14.0",
+        attemptTimeoutMs: 3000,
+        maxAttempts: 2,
+        totalTimeoutMs: 5000,
+        fetcher: jev.fetcher,
+        sleep: () => {
+          deadline.abort();
+          return new Promise(() => {});
+        },
+      }),
+    ).rejects.toMatchObject({ inputTokens: 1000, unknownUsageAttempts: 0 });
     expect(deadline.signal.aborted).toBe(true);
     expect(jev.calls).toHaveLength(2);
   });

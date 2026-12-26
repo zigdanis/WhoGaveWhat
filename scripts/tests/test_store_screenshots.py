@@ -419,8 +419,9 @@ class RunTests(unittest.TestCase):
                 shots.run(directory, device, display=display)
 
                 prefix = {'iphone-duo': 'duo_', 'ipad-13': 'ipad_'}[display.key]
-                self.assertEqual(sorted(f'{prefix}{number:02d}_{slug}.png' for number, slug in enumerate(SLUGS, start=1)),
-                                 sorted(path.name for path in (directory / 'screenshots/ru').iterdir()))
+                for locale in ('en-US', 'ru'):
+                    self.assertEqual(sorted(f'{prefix}{number:02d}_{slug}.png' for number, slug in enumerate(SLUGS, start=1)),
+                                     sorted(path.name for path in (directory / 'screenshots' / locale).iterdir()))
                 metadata = json.loads((directory / 'metadata.json').read_text())
                 self.assertEqual((display.key, name, runtime, [f'{width}x{height}']),
                                  (metadata['display'], metadata['device'], metadata['runtime'], metadata['sizes']))

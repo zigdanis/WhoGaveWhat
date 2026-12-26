@@ -203,7 +203,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('--app-archive "$RUNNER_TEMP/simulator-app/WhoGaveWhat-simulator.tar.gz"', tests)
         self.assertIn('name: simulator-app\n', tests)
         script = (ROOT / 'scripts/simulator-app.sh').read_text()
-        self.assertIn('for WORKFLOW in tests.yml', script)
+        self.assertIn('for WORKFLOW in tests.yml simulator-app.yml', script)
         self.assertIn('--name simulator-app', script)
 
     def test_app_store_screenshots_are_never_shot_in_ci(self):
