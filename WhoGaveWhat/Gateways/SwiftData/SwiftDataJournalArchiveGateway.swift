@@ -32,21 +32,7 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
                     id: person.id, name: person.name, colorHex: UInt(bitPattern: Int(person.colorHex)),
                     sortIndex: person.sortIndex, photo: person.imageData)
             },
-            try gifts.map { gift in
-                // Never fall back to the current default currency: that would relabel the amount.
-                let currency: SupportedCurrency? =
-                    if let code = gift.currencyCode {
-                        SupportedCurrency(rawValue: code)
-                    } else {
-                        legacyGiftCurrency
-                    }
-                guard let currency else { throw SwiftDataPersistenceError.missingCurrency(giftID: gift.id) }
-                return DataBackup.Gift(
-                    id: gift.id, emoji: gift.emoji, name: gift.name, giverID: gift.giver.id,
-                    recipientID: gift.recipient.id, paidByYou: gift.paidByYou, occasion: gift.occasion,
-                    date: gift.date, value: gift.value, currency: currency, createdAt: gift.createdAt,
-                    emojiPickedByUser: gift.emojiPickedByUser, lastSavedAt: gift.lastSavedAt)
-            }
+            try gifts.map { try Gift($0, legacyCurrency: legacyGiftCurrency) }
         )
     }
 

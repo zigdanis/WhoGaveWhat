@@ -85,7 +85,7 @@ final class SwiftDataGiftGateway: GiftGateway {
     }
 }
 
-private extension Gift {
+extension Gift {
     /// `legacyCurrency` applies only to a gift with no stored currency, one saved before gifts had their own.
     init(_ storedGift: StoredGift, legacyCurrency: SupportedCurrency?) throws {
         // Never fall back to the current default currency: that would relabel the amount.
