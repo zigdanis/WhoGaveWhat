@@ -412,6 +412,8 @@ struct GiftCurrencyEstimateTests {
 
         state.currency = .usd
         try #require(await gateway.waitForRequests(2))
+        // Required before the answers: a request in another currency would never get one, and the test would hang.
+        try #require(gateway.currencies == [.rub, .usd])
         let dollarRequest = try #require(state.suggestionTask)
         // The new answer arrives first, then the one for the currency the user left.
         gateway.answer(.usd)
@@ -420,7 +422,6 @@ struct GiftCurrencyEstimateTests {
         gateway.answer(.rub)
         await rubleRequest.value
 
-        #expect(gateway.currencies == [.rub, .usd])
         #expect(state.draft.estimatedValue == 150)
         #expect(state.draft.estimatedCurrency == .usd)
         #expect(composition.saveGift(state.input) == .saved)
