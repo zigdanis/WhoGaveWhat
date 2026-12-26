@@ -92,7 +92,7 @@ class UnitTestRunTests(unittest.TestCase):
             self.assertEqual({'en': 'Who Gave', 'ru': 'Кто Чё'}, metadata['bundle_names'])
             self.assertFalse((directory / 'DerivedData').exists())
 
-    def test_fresh_ci_fixture_is_created_and_boots_after_the_build(self):
+    def test_fresh_ci_fixture_boots_after_the_build_and_is_shut_down_after_the_suite(self):
         created = dict(name='iPhone Duo', udid=SIMULATOR_ID, state='Shutdown', isAvailable=True, runtime='iOS 27.1')
         with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}), \
                 patch.object(runner.tools, 'run_command', side_effect=native_outputs()) as native, \
@@ -101,9 +101,35 @@ class UnitTestRunTests(unittest.TestCase):
             self.assertEqual(('iOS 27.1', 'iPhone Duo'), (create.call_args.args[2], create.call_args.args[4]))
             labels = [call.args[1] for call in native.call_args_list]
             # The Simulator boots after the build, so its first-boot work does not slow the compiler down.
-            self.assertEqual(['localization-check', 'simulator-boot', 'simulator-bootstatus', 'xcodebuild-test'], labels[-4:])
+            self.assertEqual(['localization-check', 'simulator-boot', 'simulator-bootstatus', 'xcodebuild-test',
+                              'simulator-shutdown'], labels[-5:])
             self.assertEqual(['simulator-list', 'xcodebuild-build'], labels[:2])
-            self.assertEqual([SIMULATOR_ID], [call.args[2][-1] for call in native.call_args_list if call.args[1] == 'simulator-boot'])
+            self.assertEqual([SIMULATOR_ID] * 2, [call.args[2][-1] for call in native.call_args_list
+                                                  if call.args[1] in ('simulator-boot', 'simulator-shutdown')])
+
+    def test_the_ci_simulator_stops_before_the_archive_and_a_failed_shutdown_keeps_the_result(self):
+        created = dict(name='iPhone Duo', udid=SIMULATOR_ID, state='Shutdown', isAvailable=True, runtime='iOS 27.1')
+        for failures, error in (((), None), (('simulator-shutdown',), None),
+                                (('xcodebuild-test',), 'xcodebuild-test exited 65'),
+                                (('xcodebuild-test', 'simulator-shutdown'), 'xcodebuild-test exited 65')):
+            with self.subTest(failures=failures), tempfile.TemporaryDirectory() as temporary, \
+                    patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}), \
+                    patch.object(runner.tools, 'run_command', side_effect=native_outputs(failures=failures)) as native, \
+                    patch.object(runner.tools, 'create_ci_simulator', return_value=created), \
+                    patch.object(runner, 'archive_app') as archive:
+                directory = Path(temporary)
+                archive.side_effect = lambda *_: self.assertEqual('simulator-shutdown', native.call_args.args[1])
+                arguments = dict(runtime='iOS 27.1', fresh_ci_simulator=True, app_archive=directory / 'app.tar.gz')
+                if error:
+                    with self.assertRaisesRegex(runner.tools.NativeCommandError, error):
+                        runner.run(directory, **arguments)
+                else:
+                    runner.run(directory, **arguments)
+                    archive.assert_called_once()
+                self.assertEqual('simulator-shutdown', native.call_args.args[1])
+                metadata = json.loads((directory / 'metadata.json').read_text())
+                self.assertEqual(('failure' if error else 'success', error), (metadata['outcome'], metadata.get('error')))
+                self.assertEqual('simulator-shutdown' in failures, 'simulator_shutdown_error' in metadata)
 
     def test_the_archived_app_keeps_every_asset_scale_and_idiom(self):
         with tempfile.TemporaryDirectory() as temporary, \

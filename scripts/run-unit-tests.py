@@ -93,6 +93,17 @@ def print_test_timing(output, slowest=10):
         print(f"{seconds:8.3f} s  {name}")
 
 
+def shut_down_ci_simulator(directory, simulator_id, metadata):
+    """Stop the Simulator's background work, which would otherwise slow the archive and the upload for minutes.
+
+    It is not deleted, because GitHub discards the whole machine. A failed shutdown never changes the test result.
+    """
+    try:
+        tools.run_command(directory, "simulator-shutdown", ["xcrun", "simctl", "shutdown", simulator_id], 60)
+    except (tools.NativeCommandError, OSError, subprocess.SubprocessError) as error:
+        metadata["simulator_shutdown_error"] = str(error)
+
+
 def run(directory, runtime=None, device_name=None, fresh_ci_simulator=False, app_archive=None):
     """Build and run the unit tests, then verify the built app's names and String Catalog."""
     if fresh_ci_simulator and (os.environ.get("GITHUB_ACTIONS") != "true" or runtime is None):
@@ -138,15 +149,19 @@ def run(directory, runtime=None, device_name=None, fresh_ci_simulator=False, app
             sys.executable, str(ROOT / "scripts/sync-localizations.py"), "--derived-data",
             str(directory / "DerivedData"), "--check"], LOCALIZATION_TIMEOUT_SECONDS, cwd=ROOT)
         # Booted only now: a booting Simulator competes with the compiler and xcstringstool for the runner's few cores.
-        if simulator.get("state") != "Booted":
-            tools.run_command(directory, "simulator-boot", ["xcrun", "simctl", "boot", simulator_id], 60)
-        tools.run_command(directory, "simulator-bootstatus", ["xcrun", "simctl", "bootstatus", simulator_id, "-b"],
-                          tools.COLD_BOOT_TIMEOUT_SECONDS)
-        # Default diagnostics collection (sysdiagnose) can outlive the tests and lose the result bundle.
-        result = tools.run_command(directory, "xcodebuild-test", [
-            "xcodebuild", "test-without-building", *target, "-resultBundlePath", str(result_bundle),
-            "-collect-test-diagnostics", "never", f"-only-testing:{UNIT_TEST_TARGET}", *signing],
-            TEST_TIMEOUT_SECONDS, cwd=ROOT)
+        try:
+            if simulator.get("state") != "Booted":
+                tools.run_command(directory, "simulator-boot", ["xcrun", "simctl", "boot", simulator_id], 60)
+            tools.run_command(directory, "simulator-bootstatus", ["xcrun", "simctl", "bootstatus", simulator_id, "-b"],
+                              tools.COLD_BOOT_TIMEOUT_SECONDS)
+            # Default diagnostics collection (sysdiagnose) can outlive the tests and lose the result bundle.
+            result = tools.run_command(directory, "xcodebuild-test", [
+                "xcodebuild", "test-without-building", *target, "-resultBundlePath", str(result_bundle),
+                "-collect-test-diagnostics", "never", f"-only-testing:{UNIT_TEST_TARGET}", *signing],
+                TEST_TIMEOUT_SECONDS, cwd=ROOT)
+        finally:
+            if fresh_ci_simulator:
+                shut_down_ci_simulator(directory, simulator_id, metadata)
         print_test_timing(result.stdout)
         if app_archive is not None:
             archive_app(directory, Path(app_archive))
@@ -157,7 +172,6 @@ def run(directory, runtime=None, device_name=None, fresh_ci_simulator=False, app
         metadata["error"] = str(error)
         raise
     finally:
-        # The CI Simulator is left running: GitHub discards the whole machine, and deleting it took 20 to 200 seconds.
         try:
             (directory / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
         finally:
