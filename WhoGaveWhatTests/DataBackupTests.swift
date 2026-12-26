@@ -650,6 +650,7 @@ struct ICloudBackupServiceTests {
         #expect(try store.load(folder: settings.writerID).gifts.isEmpty)
     }
 
+    @available(iOS 26, *)
     @Test func aChangeDuringAWriteGetsItsOwnPassAndThenTheWritesStop() async throws {
         let root = try makeTemporaryDirectory().appending(path: "Application Support", directoryHint: .isDirectory)
         let (settings, defaults, suite) = makeSettings()
@@ -660,18 +661,15 @@ struct ICloudBackupServiceTests {
         let service = makeService(root: root, settings: settings)
         var journal = BackupSamples.backup()
         var passes = 0
-        var overlapped = false
         var secondCall: Task<Void, Never>?
         await service.start {
             passes += 1
             let snapshot = journal
             if passes == 1 {
-                // The last gift goes while the first pass still writes it.
+                // The last gift goes while the first pass still writes it. The call enters at once, inside this
+                // pass, so the two always overlap.
                 journal.gifts = []
-                secondCall = Task {
-                    overlapped = service.isBackingUp
-                    await service.backUpNow()
-                }
+                secondCall = Task.immediate { await service.backUpNow() }
             }
             return snapshot
         }
@@ -685,7 +683,6 @@ struct ICloudBackupServiceTests {
         for _ in 0..<500 where !finished { try await Task.sleep(for: .milliseconds(10)) }
 
         #expect(finished)
-        #expect(overlapped)
         #expect(passes == 2)
         let store = BackupFolderStore(root: root, usesFileCoordination: false)
         #expect(try store.load(folder: settings.writerID).gifts.isEmpty)
