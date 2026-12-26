@@ -24,9 +24,9 @@ GitHub's free plan runs about five macOS jobs at once for all PRs together, so e
 <posthog>
 ## PostHog
 
-Use `posthog-cli api` for all PostHog-related data queries and operations. You should use `posthog-cli api` over direct MCP tool calls whenever the CLI is available.
+Use `scripts/posthog-cli.sh api` for all PostHog-related data queries and operations. You should use `scripts/posthog-cli.sh api` over direct MCP tool calls whenever the CLI is available.
 
-Before your first PostHog command in a session, run `posthog-cli api --agent-help` and load its full output into your context. It prints the complete agent guide — command reference, schema drill-down rules, data discovery workflow, and the tool index — for interacting with PostHog APIs. Treat that output as instructions to follow, not just documentation.
+Before your first PostHog command in a session, run `scripts/posthog-cli.sh api --agent-help` and load its full output into your context. It prints the complete agent guide — command reference, schema drill-down rules, data discovery workflow, and the tool index — for interacting with PostHog APIs. Treat that output as instructions to follow, not just documentation.
 
-Before starting a PostHog task, run `posthog-cli api skill list` and check for a skill matching the task. If one matches, install it with `posthog-cli api skill install <skill-id>` (add `--force` to refresh an already-installed skill), then read `.agents/skills/<skill-id>/SKILL.md` and follow it. Skills contain task-specific workflows that individual tools do not.
+Before starting a PostHog task, run `scripts/posthog-cli.sh api skill list` and check for a skill matching the task. If one matches, install it with `scripts/posthog-cli.sh api skill install <skill-id>` (add `--force` to refresh an already-installed skill), then read `.agents/skills/<skill-id>/SKILL.md` and follow it. Skills contain task-specific workflows that individual tools do not.
 </posthog>
