@@ -203,6 +203,8 @@ struct PerGiftCurrencyTests {
         let state = AddGiftState(
             route: .create, data: composition.data, suggestGift: composition.suggestGift,
             preferences: composition.preferences)
+        // One fixed day, so gifts added around midnight or New Year still land in the same month.
+        state.selectDate(Date(timeIntervalSince1970: 1_790_000_000))
         state.setName(name)
         state.previewFrom(from)
         state.previewTo(to)

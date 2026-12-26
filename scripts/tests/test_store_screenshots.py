@@ -117,6 +117,8 @@ class PngSizeTests(unittest.TestCase):
     def test_only_apples_portrait_iphone_sizes_pass_for_each_set(self):
         for size in [(1206, 2622), (1179, 2556)]:
             shots.validate_size(*size, 'shot')
+        with self.assertRaisesRegex(ValueError, '1320x2868.*1206x2622'):
+            shots.validate_size(1320, 2868, 'shot')
         for size in [(1284, 2778), (1242, 2688)]:
             shots.validate_size(*size, 'shot', shots.IPHONE_65)
         for display, size in ((shots.IPHONE_63, (1320, 2868)), (shots.IPHONE_63, (1206, 2621)),
@@ -406,19 +408,23 @@ class RunTests(unittest.TestCase):
             self.assertEqual(sorted(f'large_{number:02d}_{slug}.png' for number, slug in enumerate(SLUGS, start=1)),
                              sorted(path.name for path in (directory / 'screenshots/ru').iterdir()))
 
-    def test_a_duo_run_names_its_files_for_the_duo_set(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
-            self.run_with(directory, width=1398, height=2034)
+    def test_a_run_names_its_files_for_its_own_set(self):
+        for display, device, name, runtime, (width, height) in (
+                (shots.IPHONE_DUO, '079EE4B9', 'iPhone Duo', 'iOS 27.1', (1398, 2034)),
+                (shots.IPAD_13, '61C17472', 'iPad Pro 13-inch (M5)', 'iOS 27.0', (2064, 2752))):
+            with self.subTest(display=display.key), tempfile.TemporaryDirectory() as temporary:
+                directory = Path(temporary)
+                self.run_with(directory, width=width, height=height)
 
-            shots.run(directory, '079EE4B9', display=shots.IPHONE_DUO)
+                shots.run(directory, device, display=display)
 
-            self.assertEqual(sorted(f'duo_{number:02d}_{slug}.png' for number, slug in enumerate(SLUGS, start=1)),
-                             sorted(path.name for path in (directory / 'screenshots/ru').iterdir()))
-            metadata = json.loads((directory / 'metadata.json').read_text())
-            self.assertEqual(('iphone-duo', 'iPhone Duo', 'iOS 27.1', ['1398x2034']),
-                             (metadata['display'], metadata['device'], metadata['runtime'], metadata['sizes']))
-            self.assertIn('src="screenshots/en-US/duo_01_home.png"', (directory / 'index.html').read_text())
+                prefix = {'iphone-duo': 'duo_', 'ipad-13': 'ipad_'}[display.key]
+                self.assertEqual(sorted(f'{prefix}{number:02d}_{slug}.png' for number, slug in enumerate(SLUGS, start=1)),
+                                 sorted(path.name for path in (directory / 'screenshots/ru').iterdir()))
+                metadata = json.loads((directory / 'metadata.json').read_text())
+                self.assertEqual((display.key, name, runtime, [f'{width}x{height}']),
+                                 (metadata['display'], metadata['device'], metadata['runtime'], metadata['sizes']))
+                self.assertIn(f'src="screenshots/en-US/{prefix}01_home.png"', (directory / 'index.html').read_text())
 
     def test_a_wrong_device_fails_before_building(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -182,7 +182,12 @@ struct StoreFixtureMigrationTests {
     }
 
     /// Users may still have the files of every listed build, so the manifest only grows.
-    @Test func noShippedFixtureIsDropped() {
-        #expect(StoreFixtures.manifest.fixtures.count >= 5)
+    @Test func everyShippedSchemaKeepsItsOwnFixture() throws {
+        let fixtures = StoreFixtures.manifest.fixtures
+        #expect(fixtures.count >= 5)
+        #expect(Set(fixtures.map(\.features)).count == fixtures.count)
+        for fixture in fixtures {
+            #expect(FileManager.default.fileExists(atPath: try StoreFixtures.url(of: fixture).path))
+        }
     }
 }

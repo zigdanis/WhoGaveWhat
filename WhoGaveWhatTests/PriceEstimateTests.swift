@@ -235,6 +235,21 @@ struct PriceEstimateStateTests {
         #expect(state.effectiveValue == 3_000)
     }
 
+    @Test func shorteningTheNameBelowTwoCharactersClearsTheEstimate() async throws {
+        let gateway = ScriptedIntelligenceGateway()
+        gateway.results["гитара"] = guitar()
+        let (state, _) = try makeState(gateway)
+        state.setName("гитара")
+        await state.suggestionTask?.value
+        #expect(state.draft.estimatedValue == 10_000)
+
+        state.setName("г")
+
+        #expect(state.draft.estimatedValue == nil)
+        #expect(state.showsEstimate == false)
+        #expect(state.valueText.isEmpty)
+    }
+
     @Test func anAnswerWithoutAnEmojiStillGivesThePrice() async throws {
         let gateway = ScriptedIntelligenceGateway()
         gateway.results["bouquet"] = GiftIntelligenceResult(emoji: nil, value: 3_000)

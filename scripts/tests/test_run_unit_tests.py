@@ -189,6 +189,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_lightweight_checks_stay_on_linux_and_swift_quality_runs_before_the_one_build(self):
         checks = (ROOT / '.github/workflows/checks.yml').read_text()
+        self.assertIn('python3 -m unittest discover -s scripts/tests -v', checks)
         self.assertIn('scripts/check-secrets.sh', checks)
         self.assertNotIn('macos', checks)
         self.assertNotIn('xcode-', checks)

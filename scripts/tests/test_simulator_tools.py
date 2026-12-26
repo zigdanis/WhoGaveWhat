@@ -36,10 +36,10 @@ class NativeCommandTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             heartbeat = directory / 'child-heartbeat'
-            script = f"(while :; do printf x >> '{heartbeat}'; sleep .02; done) & wait"
+            script = '(while :; do printf x >> "$1"; sleep .02; done) & wait'
             with patch.object(tools, '_diagnose_processes'):
                 with self.assertRaisesRegex(tools.NativeCommandError, 'timed out after 0.5s'):
-                    tools.run_command(directory, 'bounded', ['/bin/sh', '-c', script], 0.5)
+                    tools.run_command(directory, 'bounded', ['/bin/sh', '-c', script, 'sh', str(heartbeat)], 0.5)
             first = heartbeat.read_text()
             time.sleep(0.1)
             self.assertEqual(first, heartbeat.read_text())

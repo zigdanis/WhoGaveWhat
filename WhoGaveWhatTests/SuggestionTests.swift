@@ -9,6 +9,10 @@ struct SuggestionTests {
             .instantSuggestion(for: name)
     }
 
+    @Test func matchesAnEnglishKeywordInsideANameInAnyCase() {
+        #expect(suggest("new iPhone 15 Pro").emoji == "📱")
+    }
+
     @Test func matchesRussianKeywords() {
         #expect(suggest("Букет роз").emoji == "💐")
         #expect(suggest("Шоколадка").emoji == "🍫")

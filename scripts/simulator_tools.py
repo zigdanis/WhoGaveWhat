@@ -220,7 +220,7 @@ def create_ci_simulator(directory, payload, requested_runtime, metadata, device_
                     for device in devices}
     if created_id in existing_ids:
         raise ValueError("simctl create returned a pre-existing Simulator; refusing ownership")
-    # Record ownership immediately so a later list or preparation failure still cleans up only this device.
+    # Record the device immediately, so the metadata names it even when a later step fails.
     fixture["created_simulator_id"] = created_id
     listing = run_command(directory, "simulator-created-list", [
         "xcrun", "simctl", "list", "devices", "available", "--json"], 30)

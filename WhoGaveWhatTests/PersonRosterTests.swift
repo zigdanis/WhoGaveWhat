@@ -8,6 +8,7 @@ private final class RecordingPeopleGateway: PeopleGateway {
     enum Write: Equatable {
         case create(name: String, sortIndex: Int)
         case update(id: String, name: String, imageData: Data?)
+        case delete(id: String)
     }
 
     var writes: [Write] = []
@@ -20,7 +21,7 @@ private final class RecordingPeopleGateway: PeopleGateway {
     func updatePerson(id: String, name: String, imageData: Data?) throws {
         writes.append(.update(id: id, name: name, imageData: imageData))
     }
-    func deletePerson(id: String) throws {}
+    func deletePerson(id: String) throws { writes.append(.delete(id: id)) }
 }
 
 @MainActor

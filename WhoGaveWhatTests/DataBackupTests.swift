@@ -545,6 +545,7 @@ struct BackupFileTests {
     @Test func exportFileNamesSortByTime() {
         let name = BackupFile.name(for: Date(timeIntervalSince1970: 1_790_000_000))
         #expect(name.hasPrefix("WhoGaveWhat-2026-09-2"))
+        #expect(name < BackupFile.name(for: Date(timeIntervalSince1970: 1_790_000_060)))
         #expect(name.hasSuffix(".whogavewhat"))
     }
 
@@ -822,6 +823,16 @@ struct ICloudBackupServiceTests {
         service.setEnabled(false)
         service.setEnabled(true)
         #expect(analytics.events == [.iCloudBackupToggled(isOn: false), .iCloudBackupToggled(isOn: true)])
+    }
+
+    @Test func twoFreshInstallsNeverShareAFolder() {
+        let (first, firstDefaults, firstSuite) = makeSettings()
+        let (second, secondDefaults, secondSuite) = makeSettings()
+        defer {
+            firstDefaults.removePersistentDomain(forName: firstSuite)
+            secondDefaults.removePersistentDomain(forName: secondSuite)
+        }
+        #expect(first.writerID != second.writerID)
     }
 
     @Test func anotherDeviceGetsItsOwnFolderAfterUserDefaultsMove() {
