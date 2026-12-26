@@ -10,7 +10,7 @@ enum GiftPriceBuckets {
         }
     }
 
-    /// The bucket nearest to `value` in log space, so 4 000 lands on 3 000 and 4 500 on 5 000.
+    /// The bucket nearest to `value` in log space, so 3 800 lands on 3 000 and 4 000 on 5 000.
     /// Values beyond either end take the end bucket; zero, negative and non-finite values have none.
     static func snap(_ value: Double, currency: SupportedCurrency) -> Int? {
         guard value.isFinite, value > 0 else { return nil }

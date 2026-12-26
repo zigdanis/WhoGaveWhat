@@ -26,8 +26,7 @@ struct ContentView: View {
         .measuresCompactVerticalSpace()
         .measuresAdaptiveLayout()
         .overlay(alignment: .topLeading) {
-            // Verification launches expose the applied scheme so the journey can
-            // confirm a dark capture really is dark.
+            // Exposes the applied scheme so the store screenshot test can check it before shooting.
             if launchColorScheme != nil { AppearanceMarker() }
         }
         .foregroundColor(Color.textPrimary)
