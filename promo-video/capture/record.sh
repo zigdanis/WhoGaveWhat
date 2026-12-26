@@ -147,4 +147,3 @@ if [ "$STORY" = 1 ]; then
 fi
 rec_stop 0.5 insights
 fi
-rm -f "$OUT/.snap"
