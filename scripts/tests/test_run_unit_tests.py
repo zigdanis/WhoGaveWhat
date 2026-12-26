@@ -61,7 +61,8 @@ class UnitTestRunTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {'HEAD_SHA': 'a' * 40}), \
                 patch.object(runner.tools, 'run_command', side_effect=native_outputs()) as native, \
                 patch.object(runner.tools, 'cleanup_ci_simulator') as cleanup:
-            directory = Path(temporary)
+            # The runner resolves its directory, and macOS temporary paths go through a symlink.
+            directory = Path(temporary).resolve()
             (directory / 'DerivedData').mkdir()
             runner.run(directory, runtime='iOS 27.1', device_name='iPhone Duo')
             labels = [call.args[1] for call in native.call_args_list]

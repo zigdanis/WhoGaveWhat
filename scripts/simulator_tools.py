@@ -16,6 +16,9 @@ COLD_BOOT_TIMEOUT_SECONDS = 600
 # iPhone 17 Pro is the default local Simulator; CI passes an explicit model and runtime.
 DEFAULT_DEVICE = "iPhone 17 Pro"
 SHUTDOWN_TIMEOUT_SECONDS = 180
+# How long a timed-out command gets to exit after each signal, and its inherited pipes to drain.
+CLEANUP_TIMEOUT_SECONDS = 5
+PIPE_DRAIN_TIMEOUT_SECONDS = 2
 
 
 def _diagnose_processes(directory, label):
@@ -69,7 +72,7 @@ def run_command(directory, label, command, timeout, *, cwd=None):
         stderr = _captured_text(error.stderr)
         _signal_process_group(process, signal.SIGTERM, cleanup_notes)
         try:
-            collected_stdout, collected_stderr = process.communicate(timeout=5)
+            collected_stdout, collected_stderr = process.communicate(timeout=CLEANUP_TIMEOUT_SECONDS)
             stdout = _captured_text(collected_stdout) or stdout
             stderr = _captured_text(collected_stderr) or stderr
         except subprocess.TimeoutExpired as cleanup_error:
@@ -77,11 +80,11 @@ def run_command(directory, label, command, timeout, *, cwd=None):
             stderr = _captured_text(cleanup_error.stderr) or stderr
             _signal_process_group(process, signal.SIGKILL, cleanup_notes)
             try:
-                process.wait(timeout=5)
+                process.wait(timeout=CLEANUP_TIMEOUT_SECONDS)
             except (subprocess.TimeoutExpired, OSError) as wait_error:
                 cleanup_notes.append(f"bounded process wait failed: {wait_error}")
             try:
-                collected_stdout, collected_stderr = process.communicate(timeout=2)
+                collected_stdout, collected_stderr = process.communicate(timeout=PIPE_DRAIN_TIMEOUT_SECONDS)
                 stdout = _captured_text(collected_stdout) or stdout
                 stderr = _captured_text(collected_stderr) or stderr
             except subprocess.TimeoutExpired as pipe_error:
@@ -99,7 +102,7 @@ def run_command(directory, label, command, timeout, *, cwd=None):
             cleanup_notes.append(f"bounded process communication failed: {cleanup_error}")
             _signal_process_group(process, signal.SIGKILL, cleanup_notes)
             try:
-                process.wait(timeout=5)
+                process.wait(timeout=CLEANUP_TIMEOUT_SECONDS)
             except (subprocess.TimeoutExpired, OSError) as wait_error:
                 cleanup_notes.append(f"bounded process wait failed: {wait_error}")
             for stream_name in ("stdout", "stderr"):
