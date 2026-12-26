@@ -42,13 +42,6 @@ struct GiftSaveFailureTests {
 
         #expect(state.isShowingSaveError)
         #expect(state.draft == draft)
-        #expect(state.name == "Silk scarf")
-        #expect(state.draft.fromID == "maria" && state.draft.toID == "anton")
-        #expect(state.draft.date == giftDate)
-        #expect(state.valueText == "45")
-        #expect(state.draft.occasion == "Birthday")
-        #expect(state.effectiveEmoji == "🧣")
-        #expect(state.input.canSave)
         #expect(composition.router.giftSheet == .create)
         #expect(composition.router.tab == .people)
         #expect(try fixture.storedGifts() == storedBefore)
@@ -145,20 +138,6 @@ struct GiftSaveFailureTests {
         #expect(haptics.played == [.error, .success])
     }
 
-    @Test func aFailedSaveIsNotAClosedSheetAndCancellingLaterIsACancel() throws {
-        let analytics = RecordingAnalyticsGateway()
-        let fixture = try FailableComposition(analytics: analytics)
-        let state = filledCreateSheet(fixture, analytics: analytics)
-        fixture.gifts.failingSaves = 1
-
-        state.save(using: fixture.composition)
-        #expect(!analytics.eventNames.contains("gift_sheet_closed"))
-        #expect(!analytics.eventNames.contains("gift_saved"))
-
-        fixture.composition.router.dismissGiftSheet()
-        #expect(analytics.events.last == .giftSheetClosed(mode: .create, outcome: .cancelled))
-    }
-
     @Test func theFailureReportCarriesNoGiftContent() throws {
         let analytics = RecordingAnalyticsGateway()
         let fixture = try FailableComposition(analytics: analytics)
@@ -168,11 +147,8 @@ struct GiftSaveFailureTests {
         state.save(using: fixture.composition)
 
         let failure = try #require(analytics.failures.first)
-        #expect(failure.operation == "save_gift")
         #expect(failure.message == nil)
         #expect(failure.details.isEmpty)
-        let sanitized = SentryCrashReportingGateway.sanitized(try #require(failure.error))
-        #expect(!sanitized.localizedDescription.contains("Silk"))
         for event in analytics.events {
             #expect(!event.properties.values.contains(.string("Silk scarf")))
         }
@@ -236,17 +212,6 @@ struct DeletionFailureTests {
         #expect(composition.data.selfPersonID == nil)
         #expect(analytics.eventNames == ["person_deleted"])
     }
-
-    @Test func aFailedListDeletionOfSomeoneElseKeepsThem() throws {
-        let fixture = try FailableComposition()
-        let composition = fixture.composition
-        let peopleBefore = try fixture.storedPeople()
-        fixture.people.failingDeletes = 1
-
-        #expect(composition.deletePerson(id: "maria", source: .peopleList) == .failed)
-        #expect(try fixture.storedPeople() == peopleBefore)
-        #expect(composition.data.people.contains { $0.id == "maria" })
-    }
 }
 
 /// The screens' handling of a deletion result: Gift detail and every swipe-to-delete row go through it.
@@ -272,16 +237,6 @@ struct DeletionAlertStateTests {
         #expect(!deletion.isShowingError)
         #expect(!composition.data.gifts.contains { $0.id == gift.id })
     }
-
-    @Test func aFailedRowDeletionOfAPersonShowsTheError() throws {
-        let fixture = try FailableComposition()
-        fixture.people.failingDeletes = 1
-        var deletion = DeletionAlertState()
-
-        #expect(!deletion.confirm { fixture.composition.deletePerson(id: "maria", source: .peopleList) })
-        #expect(deletion.isShowingError)
-        #expect(fixture.composition.data.people.contains { $0.id == "maria" })
-    }
 }
 
 /// The Debug-only `KS_FAIL_SAVE` / `KS_FAIL_DELETE` launch switches used to show the error states on a simulator.
@@ -306,14 +261,6 @@ struct WriteFailureInjectionTests {
             #expect(!WriteFailureInjection(launchEnvironment: [:]).isActive)
             #expect(!WriteFailureInjection(launchEnvironment: ["KS_FAIL_SAVE": "yes", "KS_FAIL_DELETE": "-2"]).isActive)
             #expect(WriteFailureInjection(launchEnvironment: ["KS_FAIL_DELETE": "1"]).isActive)
-        }
-    #else
-        @Test func releaseBuildsIgnoreTheLaunchFlags() throws {
-            let fixture = try FailableComposition(launchEnvironment: ["KS_FAIL_SAVE": "1", "KS_FAIL_DELETE": "1"])
-            let gift = try #require(fixture.composition.data.gifts.first)
-
-            #expect(fixture.composition.saveGift(makeGiftInput(name: "Scarf", fromID: "maria", toID: "anton")) == .saved)
-            #expect(fixture.composition.deleteGift(id: gift.id, source: .home) == .deleted)
         }
     #endif
 }

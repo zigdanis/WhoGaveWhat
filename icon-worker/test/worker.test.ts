@@ -1,5 +1,5 @@
 import { env, reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { IconLimiter } from "../src/limiter";
 import { handle, type Env } from "../src/index";
 import { ICONS, SUBGROUPS, GENERIC_KEY } from "../src/cldr-catalog";
@@ -10,6 +10,7 @@ import { PRICE_BUCKETS, explicitAmount, medianBucket, priceCriteria } from "../s
 const INSTALL = "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b";
 const NOW = Date.UTC(2026, 9, 16, 12, 0, 30);
 afterEach(async () => {
+  vi.restoreAllMocks();
   await reset();
 });
 const iconKey = (emoji: string) => Object.keys(ICONS).find((key) => ICONS[key].emoji === emoji)!;
@@ -1051,22 +1052,26 @@ describe("endpoint guards and accounting", () => {
 describe("shared request deadline", () => {
   it("does not begin a retry after the shared deadline and keeps prior-stage usage", async () => {
     const jev = fakeJev(reply("group", groupFor(guitar())), new Response("busy", { status: 529 }));
-    let slept = false;
+    // The deadline passes during the backoff however slow the machine is, and only it can end the backoff.
+    const deadline = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(
+      (ms) => (ms === 5000 ? deadline : new AbortController()).signal,
+    );
     await expect(
       chooseIcon("guitar", {
         apiKey: "test-key",
         model: "jev-1.14.0",
         attemptTimeoutMs: 3000,
         maxAttempts: 2,
-        totalTimeoutMs: 50,
+        totalTimeoutMs: 5000,
         fetcher: jev.fetcher,
-        sleep: async () => {
-          slept = true;
-          await new Promise((resolve) => setTimeout(resolve, 70));
+        sleep: () => {
+          deadline.abort();
+          return new Promise(() => {});
         },
       }),
     ).rejects.toMatchObject({ inputTokens: 1000, unknownUsageAttempts: 0 });
-    expect(slept).toBe(true);
+    expect(deadline.signal.aborted).toBe(true);
     expect(jev.calls).toHaveLength(2);
   });
 

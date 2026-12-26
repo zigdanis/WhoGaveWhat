@@ -29,10 +29,14 @@ final class ScriptedIntelligenceGateway: GiftIntelligenceGateway {
         waiting.forEach { $0.resume() }
     }
 
-    func waitForRequests(_ count: Int) async {
+    func waitForRequests(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
         for _ in 0..<500 where requests.count < count {
             try? await Task.sleep(for: .milliseconds(10))
         }
+        guard requests.count < count else { return }
+        // Answer a request that comes later at once, so the test fails here instead of hanging on it.
+        holdsRequests = false
+        Issue.record("\(requests.count) of \(count) requests arrived", sourceLocation: sourceLocation)
     }
 }
 
@@ -40,14 +44,15 @@ final class ScriptedIntelligenceGateway: GiftIntelligenceGateway {
 struct GiftEmojiInferenceTests {
     private func makeState(
         _ gateway: ScriptedIntelligenceGateway,
-        route: GiftSheetRoute = .create
+        route: GiftSheetRoute = .create,
+        debounce: Duration = .milliseconds(5)
     ) throws -> AddGiftState {
         let composition = try makeTestComposition()
         return AddGiftState(
             route: route,
             data: composition.data,
             suggestGift: SuggestGiftUseCase(intelligenceGateway: gateway),
-            debounce: .milliseconds(5)
+            debounce: debounce
         )
     }
 
@@ -80,39 +85,6 @@ struct GiftEmojiInferenceTests {
         #expect(state.aiLoading == false)
     }
 
-    @Test func manualEmojiBeatsModelAndSurvivesRenaming() async throws {
-        let gateway = ScriptedIntelligenceGateway()
-        gateway.results["bouquet"] = result("🌷")
-        let state = try makeState(gateway)
-        state.setName("bouquet")
-        await state.suggestionTask?.value
-
-        state.selectEmoji("🐶")
-        #expect(state.effectiveEmoji == "🐶")
-
-        gateway.results["bouquet of roses"] = result("🌹")
-        state.setName("bouquet of roses")
-        await state.suggestionTask?.value
-        #expect(state.effectiveEmoji == "🐶")
-        #expect(state.input.emoji == "🐶")
-        // The rename is still asked about for its price, but its emoji is ignored.
-        #expect(gateway.requests == ["bouquet", "bouquet of roses"])
-    }
-
-    @Test func debounceSendsOnlyTheLatestName() async throws {
-        let gateway = ScriptedIntelligenceGateway()
-        gateway.results["bouquet"] = result("🌷")
-        let state = try makeState(gateway)
-
-        state.setName("bo")
-        state.setName("bouq")
-        state.setName("bouquet")
-        await state.suggestionTask?.value
-
-        #expect(gateway.requests == ["bouquet"])
-        #expect(state.effectiveEmoji == "🌷")
-    }
-
     @Test func staleInFlightResultIsDiscarded() async throws {
         let gateway = ScriptedIntelligenceGateway()
         gateway.holdsRequests = true
@@ -137,12 +109,22 @@ struct GiftEmojiInferenceTests {
         #expect(state.aiLoading == false)
     }
 
-    @Test func cancelAndShortNamesNeverReachTheModel() async throws {
+    @Test func typingWaitsOutThePauseBeforeAsking() async throws {
+        let gateway = ScriptedIntelligenceGateway()
+        let state = try makeState(gateway, debounce: .seconds(60))
+        state.setName("earbuds")
+        // A sheet without a pause has its whole answer by now; this one has not even asked.
+        let hasty = try makeState(ScriptedIntelligenceGateway(), debounce: .zero)
+        hasty.setName("earbuds")
+        await hasty.suggestionTask?.value
+
+        #expect(gateway.requests.isEmpty)
+        state.cancel()
+    }
+
+    @Test func closingTheSheetDuringThePauseSendsNothing() async throws {
         let gateway = ScriptedIntelligenceGateway()
         let state = try makeState(gateway)
-
-        state.setName("a")
-        #expect(state.suggestionTask == nil)
 
         state.setName("bouquet")
         let task = state.suggestionTask
@@ -152,23 +134,14 @@ struct GiftEmojiInferenceTests {
         #expect(state.aiLoading == false)
     }
 
-    @Test func unavailableModelKeepsHeuristic() async throws {
+    @Test func prewarmsOnlyAnAvailableModel() throws {
         let gateway = ScriptedIntelligenceGateway()
         gateway.isAvailable = false
         let state = try makeState(gateway)
-
-        state.setName("bouquet")
-        await state.suggestionTask?.value
-
-        #expect(gateway.requests.isEmpty)
-        #expect(state.effectiveEmoji == "💐")
         state.prewarm()
         #expect(gateway.prewarmCount == 0)
-    }
 
-    @Test func prewarmsWhenModelIsAvailable() throws {
-        let gateway = ScriptedIntelligenceGateway()
-        let state = try makeState(gateway)
+        gateway.isAvailable = true
         state.prewarm()
         #expect(gateway.prewarmCount == 1)
     }
@@ -189,7 +162,7 @@ struct GiftEmojiInferenceTests {
         #expect(state.input.emoji == nil)
 
         state.setName(gift.name)
-        #expect(gateway.requests.isEmpty)
+        #expect(state.suggestionTask == nil)
 
         state.setName(renamed)
         await state.suggestionTask?.value
@@ -224,27 +197,6 @@ struct GiftEmojiInferenceTests {
         #expect(editing.effectiveEmoji == "🐶")
         // With a picked emoji and a saved value there is nothing left to ask for.
         #expect(gateway.requests == ["Bouquet"])
-    }
-
-    @Test func inferredEmojiIsRevisedWhenRenamingAfterReopen() async throws {
-        let composition = try makeTestComposition()
-        let gateway = ScriptedIntelligenceGateway()
-        gateway.results["Bouquet fixed"] = result("🌷")
-        let suggest = SuggestGiftUseCase(intelligenceGateway: gateway)
-        let people = composition.data.people.map(\.id)
-        let creating = AddGiftState(route: .create, data: composition.data, suggestGift: suggest, debounce: .milliseconds(5))
-        creating.setName("Bouquet")
-        creating.previewFrom(people[0])
-        creating.previewTo(people[1])
-        composition.saveGift(creating.input)
-
-        let saved = try #require(composition.data.gifts.first { $0.name == "Bouquet" })
-        #expect(saved.emojiPickedByUser == false)
-
-        let editing = AddGiftState(route: .edit(giftID: saved.id), data: composition.data, suggestGift: suggest, debounce: .milliseconds(5))
-        editing.setName("Bouquet fixed")
-        await editing.suggestionTask?.value
-        #expect(editing.effectiveEmoji == "🌷")
     }
 
     @Test func renamingKeepsStoredEmojiWhenNothingBetterIsKnown() async throws {

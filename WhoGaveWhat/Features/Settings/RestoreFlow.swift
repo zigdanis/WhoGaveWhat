@@ -67,7 +67,7 @@ private struct RestoreFlow: ViewModifier {
     func body(content: Content) -> some View {
         content
             .alert(
-                "Restore this backup?", isPresented: isPresented($pending), presenting: pending
+                "Restore this backup?", isPresented: $pending.isPresent(), presenting: pending
             ) { request in
                 Button("Restore") {
                     outcome = composition.restore(request.backup, source: request.source)
@@ -77,7 +77,7 @@ private struct RestoreFlow: ViewModifier {
             } message: { request in
                 Text(verbatim: RestoreMessages.confirmation(for: request.backup))
             }
-            .alert(outcomeTitle, isPresented: isPresented($outcome), presenting: outcome) { _ in
+            .alert(outcomeTitle, isPresented: $outcome.isPresent(), presenting: outcome) { _ in
                 Button("OK", role: .cancel) {}
             } message: { outcome in
                 switch outcome {
@@ -85,7 +85,7 @@ private struct RestoreFlow: ViewModifier {
                 case .failed: Text("Nothing was changed. Try again.")
                 }
             }
-            .alert("Couldn't open the backup", isPresented: isPresented($readFailure), presenting: readFailure) { _ in
+            .alert("Couldn't open the backup", isPresented: $readFailure.isPresent(), presenting: readFailure) { _ in
                 Button("OK", role: .cancel) {}
             } message: { message in
                 Text(verbatim: message)
@@ -95,10 +95,6 @@ private struct RestoreFlow: ViewModifier {
     private var outcomeTitle: LocalizedStringKey {
         if case .failed = outcome { return "Couldn't restore the backup" }
         return "Backup restored"
-    }
-
-    private func isPresented<Value>(_ value: Binding<Value?>) -> Binding<Bool> {
-        Binding(get: { value.wrappedValue != nil }, set: { if !$0 { value.wrappedValue = nil } })
     }
 }
 

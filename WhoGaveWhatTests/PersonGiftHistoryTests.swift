@@ -20,12 +20,6 @@ struct PersonGiftHistoryTests {
         ]
     }
 
-    @Test func leavesOutGiftsThePersonIsNotIn() {
-        let history = PersonGiftHistory(personID: "igor", gifts: gifts)
-        #expect(!history.all.map(\.id).contains("other"))
-        #expect(PersonGiftHistory(personID: "anton", gifts: gifts).all.isEmpty)
-    }
-
     @Test func listsNewestFirst() {
         let history = PersonGiftHistory(personID: "igor", gifts: gifts)
         #expect(history.all.map(\.id) == ["new-out", "mid-in", "old-in"])

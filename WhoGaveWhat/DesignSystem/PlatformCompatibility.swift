@@ -2,7 +2,6 @@ import SwiftUI
 
 // The app supports iOS 18.4 and later. Each iOS 26-only API sits behind exactly one
 // `#available` check in this file; feature code calls these modifiers instead.
-// On iOS 26 and later every modifier applies the same API the call sites used before.
 
 extension View {
     /// `.glassProminent` on iOS 26+; `.borderedProminent` on iOS 18.

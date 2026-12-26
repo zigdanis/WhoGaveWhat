@@ -66,7 +66,7 @@ struct MonitoringConfiguration: Equatable {
         )
     }
 
-    /// Screenshot, smoke and UI-test launches set `KS_` variables, or pass them as `-KS_…` launch
+    /// Screenshot and other verification launches set `KS_` variables, or pass them as `-KS_…` launch
     /// arguments when the launcher cannot set the environment; none of them is a real user.
     static func isVerificationLaunch(_ environment: [String: String], arguments: [String] = []) -> Bool {
         environment.keys.contains { $0.hasPrefix("KS_") } || arguments.contains { $0.hasPrefix("-KS_") }

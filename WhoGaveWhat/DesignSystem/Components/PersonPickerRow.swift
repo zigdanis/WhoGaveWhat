@@ -2,15 +2,13 @@ import SwiftUI
 
 /// Selectable person row shared by the Add gift and Insights pickers.
 struct PersonPickerRow: View {
-    let name: String
-    let color: Color
-    let imageData: Data?
+    let person: Person
     let isSelected: Bool
 
     var body: some View {
         HStack(spacing: 12) {
-            AvatarView(initials: name.initials, color: color, size: .compact, imageData: imageData)
-            Text(name)
+            AvatarView(person: person, size: .compact)
+            Text(person.name)
                 .font(Font.app(16, .semibold))
                 .foregroundColor(Color.textPrimary)
             Spacer(minLength: 8)

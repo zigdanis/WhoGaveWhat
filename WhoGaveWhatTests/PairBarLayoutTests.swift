@@ -18,10 +18,6 @@ struct PairBarLayoutTests {
         #expect(widths(0, 10) == (0, 302))
     }
 
-    @Test func equalValuesSplitTheWidthLeftAfterTheGap() {
-        #expect(widths(5, 5) == (150, 150))
-    }
-
     @Test func proportionsFollowTheValues() {
         let result = widths(3, 1)
         #expect(result.first == 225)

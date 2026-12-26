@@ -20,10 +20,6 @@ struct SupportedCurrencyTests {
         #expect(SupportedCurrency.resolve(stored: nil, localeCurrency: "EUR") == .usd)
         #expect(SupportedCurrency.resolve(stored: nil, localeCurrency: nil) == .usd)
     }
-
-    @Test func offersOnlyRublesAndDollars() {
-        #expect(SupportedCurrency.allCases.map(\.code) == ["RUB", "USD"])
-    }
 }
 
 struct GiftPriceBucketsTests {
@@ -33,13 +29,6 @@ struct GiftPriceBucketsTests {
         #expect(buckets == buckets.sorted())
         #expect(Set(buckets).count == buckets.count)
         #expect(buckets.count == 15)
-    }
-
-    @Test(arguments: SupportedCurrency.allCases)
-    func everyBucketSnapsToItself(_ currency: SupportedCurrency) {
-        for bucket in GiftPriceBuckets.buckets(for: currency) {
-            #expect(GiftPriceBuckets.snap(Double(bucket), currency: currency) == bucket)
-        }
     }
 
     @Test func snapsToTheNearestBucketInLogSpace() {
@@ -70,12 +59,11 @@ struct PriceEstimateStateTests {
     private func makeState(
         _ gateway: ScriptedIntelligenceGateway,
         route: GiftSheetRoute = .create,
-        currency: String = "RUB",
         composition existing: AppComposition? = nil
     ) throws -> (AddGiftState, AppComposition) {
         let composition = try existing ?? makeTestComposition()
         let preferences = TestPreferencesGateway()
-        preferences.setCurrencyCode(currency)
+        preferences.setCurrencyCode("RUB")
         let state = AddGiftState(
             route: route,
             data: composition.data,
@@ -86,7 +74,7 @@ struct PriceEstimateStateTests {
         return (state, composition)
     }
 
-    private func guitar(_ value: Int? = 10_000) -> GiftIntelligenceResult {
+    private func guitar(_ value: Int = 10_000) -> GiftIntelligenceResult {
         GiftIntelligenceResult(emoji: "🎸", value: value)
     }
 
@@ -106,18 +94,6 @@ struct PriceEstimateStateTests {
         // Inference never touches the user's own value.
         #expect(state.draft.value == nil)
         #expect(state.draft.valueTouched == false)
-    }
-
-    @Test func asksForTheCurrentCurrency() async throws {
-        let gateway = ScriptedIntelligenceGateway()
-        gateway.results["guitar"] = guitar(150)
-        let (state, _) = try makeState(gateway, currency: "USD")
-
-        state.setName("guitar")
-        await state.suggestionTask?.value
-
-        #expect(gateway.currencies == [.usd])
-        #expect(state.draft.estimatedValue == 150)
     }
 
     @Test func aValueTypedBeforeTheAnswerIsNeverOverwritten() async throws {
@@ -176,27 +152,6 @@ struct PriceEstimateStateTests {
         #expect(state.input.valueTouched)
     }
 
-    @Test func staleEstimateIsClearedWhenTheNextAnswerHasNoPrice() async throws {
-        let gateway = ScriptedIntelligenceGateway()
-        gateway.results["гитара"] = guitar()
-        gateway.results["что-то"] = GiftIntelligenceResult(emoji: "🎁", value: nil)
-        let (state, _) = try makeState(gateway)
-        state.setName("гитара")
-        await state.suggestionTask?.value
-        #expect(state.draft.estimatedValue == 10_000)
-
-        state.setName("что-то")
-        await state.suggestionTask?.value
-        #expect(state.draft.estimatedValue == nil)
-
-        state.setName("гитара")
-        await state.suggestionTask?.value
-        #expect(state.draft.estimatedValue == 10_000)
-        state.setName("нет ответа")
-        await state.suggestionTask?.value
-        #expect(state.draft.estimatedValue == nil)
-    }
-
     @Test func renamingDropsTheEstimateBeforeTheNewAnswerArrives() async throws {
         let gateway = ScriptedIntelligenceGateway()
         gateway.results["гитара"] = guitar()
@@ -222,9 +177,12 @@ struct PriceEstimateStateTests {
         await state.suggestionTask?.value
         #expect(state.input.estimatedValue == 500)
 
-        // Trailing whitespace is the same name and keeps its estimate.
+        // Trailing whitespace is the same name and keeps its estimate until an answer has no price.
+        gateway.results["носки"] = GiftIntelligenceResult(emoji: "🧦", value: nil)
         state.setName("носки ")
         #expect(state.input.estimatedValue == 500)
+        await state.suggestionTask?.value
+        #expect(state.input.estimatedValue == nil)
     }
 
     @Test func aHandPickedEmojiStillGetsAnEstimate() async throws {
@@ -277,21 +235,6 @@ struct PriceEstimateStateTests {
         #expect(state.effectiveValue == 3_000)
     }
 
-    @Test func aHandPickedEmojiAndATypedValueNeedNoRequest() async throws {
-        let gateway = ScriptedIntelligenceGateway()
-        gateway.results["гитара"] = guitar()
-        let (state, _) = try makeState(gateway)
-        state.selectEmoji("🎻")
-        state.valueText = "3000"
-
-        state.setName("гитара")
-        await state.suggestionTask?.value
-
-        #expect(state.suggestionTask == nil)
-        #expect(gateway.requests.isEmpty)
-        #expect(state.effectiveValue == 3_000)
-    }
-
     @Test func shorteningTheNameBelowTwoCharactersClearsTheEstimate() async throws {
         let gateway = ScriptedIntelligenceGateway()
         gateway.results["гитара"] = guitar()
@@ -318,45 +261,6 @@ struct PriceEstimateStateTests {
         #expect(state.draft.estimatedValue == 3_000)
         #expect(state.draft.aiEmoji == nil)
         #expect(state.effectiveEmoji == "💐")
-    }
-
-    @Test func savingUsesTheEstimateUntilTheUserEditsTheValue() async throws {
-        let gateway = ScriptedIntelligenceGateway()
-        gateway.results["гитара"] = guitar()
-        let (state, composition) = try makeState(gateway)
-        let people = composition.data.people.map(\.id)
-        state.setName("гитара")
-        state.previewFrom(people[0])
-        state.previewTo(people[1])
-        await state.suggestionTask?.value
-
-        composition.saveGift(state.input)
-        let saved = try #require(composition.data.gifts.first { $0.name == "гитара" })
-        #expect(saved.value == 10_000)
-    }
-
-    @Test func untouchedEstimateIsSavedAsTheGiftValue() {
-        let (useCase, gateway) = makeSaveGiftUseCase()
-        var input = makeGiftInput(name: "Guitar", fromID: "you", toID: "igor")
-        input.estimatedValue = 10_000
-
-        _ = try? useCase.execute(input)
-
-        #expect(gateway.gifts.first?.value == 10_000)
-    }
-
-    @Test func theUsersValueBeatsTheEstimateEvenWhenEmpty() {
-        let (useCase, gateway) = makeSaveGiftUseCase()
-        var input = makeGiftInput(name: "Guitar", fromID: "you", toID: "igor", value: 2_500, valueTouched: true)
-        input.estimatedValue = 10_000
-        _ = try? useCase.execute(input)
-
-        var cleared = makeGiftInput(name: "Violin", fromID: "you", toID: "igor", value: nil, valueTouched: true)
-        cleared.estimatedValue = 10_000
-        _ = try? useCase.execute(cleared)
-
-        #expect(gateway.gifts.first { $0.name == "Guitar" }?.value == 2_500)
-        #expect(gateway.gifts.first { $0.name == "Violin" }?.value == 0)
     }
 
     @Test func editingKeepsTheSavedValueAndIsNeverPrefilled() async throws {

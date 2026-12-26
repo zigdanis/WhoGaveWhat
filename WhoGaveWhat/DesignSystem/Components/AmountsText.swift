@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Money that can be in several currencies. With one currency it is a single amount, exactly as
-/// before gifts had their own currencies. With several it lists one amount per currency, the
+/// Money that can be in several currencies. With one currency it is a single amount.
+/// With several it lists one amount per currency, the
 /// preferred one first, stacked one per line or joined with " · " on one line. Amounts in different
 /// currencies are never added together. Callers style it like a `Text`.
 struct AmountsText: View {

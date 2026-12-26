@@ -11,6 +11,7 @@ import importlib.util
 import json
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -83,6 +84,26 @@ def archive_app(directory, archive):
         output.add(bundle, arcname=bundle.name, filter=without_tests)
 
 
+def print_test_timing(output, slowest=10):
+    """Show how long the tests themselves took and the slowest ones, so a slow suite is told from a slow Simulator."""
+    print("\n".join(re.findall(r"Test run with .*", output)))
+    timed = [(float(seconds), name) for name, seconds in
+             re.findall(r"Test (\S+) (?:with \d+ test cases? )?passed after ([\d.]+) seconds", output)]
+    for seconds, name in sorted(timed, reverse=True)[:slowest]:
+        print(f"{seconds:8.3f} s  {name}")
+
+
+def shut_down_ci_simulator(directory, simulator_id, metadata):
+    """Stop the Simulator's background work, which would otherwise slow the archive and the upload for minutes.
+
+    It is not deleted, because GitHub discards the whole machine. A failed shutdown never changes the test result.
+    """
+    try:
+        tools.run_command(directory, "simulator-shutdown", ["xcrun", "simctl", "shutdown", simulator_id], 60)
+    except (tools.NativeCommandError, OSError, subprocess.SubprocessError) as error:
+        metadata["simulator_shutdown_error"] = str(error)
+
+
 def run(directory, runtime=None, device_name=None, fresh_ci_simulator=False, app_archive=None):
     """Build and run the unit tests, then verify the built app's names and String Catalog."""
     if fresh_ci_simulator and (os.environ.get("GITHUB_ACTIONS") != "true" or runtime is None):
@@ -115,7 +136,9 @@ def run(directory, runtime=None, device_name=None, fresh_ci_simulator=False, app
                   "-destination", f"platform=iOS Simulator,id={simulator_id}",
                   "-derivedDataPath", str(directory / "DerivedData"), "-parallel-testing-enabled", "NO"]
         # Every asset scale and idiom stays in the app, so the archived app looks right on any Simulator model.
-        signing = ["CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-", "ENABLE_ONLY_ACTIVE_RESOURCES=NO"]
+        # Nothing reads an index store here, so the compiler does not write one.
+        signing = ["CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-", "ENABLE_ONLY_ACTIVE_RESOURCES=NO",
+                   "COMPILER_INDEX_STORE_ENABLE=NO"]
         # Building the whole scheme keeps the UI test target (store screenshots) compiling, but only
         # the unit suite runs: XCUITest journeys hang on Simulator keyboard and animation stalls.
         tools.run_command(directory, "xcodebuild-build", [
@@ -126,15 +149,20 @@ def run(directory, runtime=None, device_name=None, fresh_ci_simulator=False, app
             sys.executable, str(ROOT / "scripts/sync-localizations.py"), "--derived-data",
             str(directory / "DerivedData"), "--check"], LOCALIZATION_TIMEOUT_SECONDS, cwd=ROOT)
         # Booted only now: a booting Simulator competes with the compiler and xcstringstool for the runner's few cores.
-        if simulator.get("state") != "Booted":
-            tools.run_command(directory, "simulator-boot", ["xcrun", "simctl", "boot", simulator_id], 60)
-        tools.run_command(directory, "simulator-bootstatus", ["xcrun", "simctl", "bootstatus", simulator_id, "-b"],
-                          tools.COLD_BOOT_TIMEOUT_SECONDS)
-        # Default diagnostics collection (sysdiagnose) can outlive the tests and lose the result bundle.
-        tools.run_command(directory, "xcodebuild-test", [
-            "xcodebuild", "test-without-building", *target, "-resultBundlePath", str(result_bundle),
-            "-collect-test-diagnostics", "never", f"-only-testing:{UNIT_TEST_TARGET}", *signing],
-            TEST_TIMEOUT_SECONDS, cwd=ROOT)
+        try:
+            if simulator.get("state") != "Booted":
+                tools.run_command(directory, "simulator-boot", ["xcrun", "simctl", "boot", simulator_id], 60)
+            tools.run_command(directory, "simulator-bootstatus", ["xcrun", "simctl", "bootstatus", simulator_id, "-b"],
+                              tools.COLD_BOOT_TIMEOUT_SECONDS)
+            # Default diagnostics collection (sysdiagnose) can outlive the tests and lose the result bundle.
+            result = tools.run_command(directory, "xcodebuild-test", [
+                "xcodebuild", "test-without-building", *target, "-resultBundlePath", str(result_bundle),
+                "-collect-test-diagnostics", "never", f"-only-testing:{UNIT_TEST_TARGET}", *signing],
+                TEST_TIMEOUT_SECONDS, cwd=ROOT)
+        finally:
+            if fresh_ci_simulator:
+                shut_down_ci_simulator(directory, simulator_id, metadata)
+        print_test_timing(result.stdout)
         if app_archive is not None:
             archive_app(directory, Path(app_archive))
             metadata["app_archive"] = str(app_archive)
@@ -145,12 +173,9 @@ def run(directory, runtime=None, device_name=None, fresh_ci_simulator=False, app
         raise
     finally:
         try:
-            tools.cleanup_ci_simulator(directory, metadata)
+            (directory / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
         finally:
-            try:
-                (directory / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
-            finally:
-                shutil.rmtree(directory / "DerivedData", ignore_errors=True)
+            shutil.rmtree(directory / "DerivedData", ignore_errors=True)
 
 
 def main():
@@ -159,7 +184,7 @@ def main():
     parser.add_argument("--runtime", help="Require a canonical runtime such as 'iOS 27.1'; reject conflicting booted iPhones")
     parser.add_argument("--device", help=f"Simulator model to reuse or create (default: a booted iPhone, else {tools.DEFAULT_DEVICE})")
     parser.add_argument("--fresh-ci-simulator", action="store_true",
-                        help="On GitHub Actions, create a disposable Simulator of the model and delete it afterwards")
+                        help="On GitHub Actions, create a disposable Simulator of the model on the disposable runner")
     parser.add_argument("--app-archive", type=Path, metavar="TAR_GZ",
                         help="After a passing run, write the tested Debug WhoGaveWhat.app to this .tar.gz")
     args = parser.parse_args()

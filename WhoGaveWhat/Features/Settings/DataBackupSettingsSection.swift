@@ -29,7 +29,7 @@ struct DataBackupSettingsSection: View {
                             ICloudBackupsView(composition: composition, backup: backup)
                         } label: {
                             SettingsActionRow(
-                                icon: "clock.arrow.circlepath", tint: Color.brandFill, label: "Restore from iCloud")
+                                icon: "clock.arrow.circlepath", label: "Restore from iCloud")
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("settings.backup.restore")
@@ -37,7 +37,7 @@ struct DataBackupSettingsSection: View {
                     }
                     Button(action: export) {
                         SettingsActionRow(
-                            icon: "square.and.arrow.up", tint: Color.brandFill, label: "Export all data",
+                            icon: "square.and.arrow.up", label: "Export all data",
                             isBusy: isExporting)
                     }
                     .buttonStyle(.plain)
@@ -48,7 +48,7 @@ struct DataBackupSettingsSection: View {
                         isPickingFile = true
                     } label: {
                         SettingsActionRow(
-                            icon: "square.and.arrow.down", tint: Color.brandFill, label: "Import from file")
+                            icon: "square.and.arrow.down", label: "Import from file")
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("settings.backup.import")
@@ -56,20 +56,16 @@ struct DataBackupSettingsSection: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 if let backup = composition.iCloudBackup {
-                    Text(verbatim: BackupStatusText.describe(backup))
-                        .font(Font.app(13, .regular)).foregroundColor(Color.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    SettingsFootnote(text: Text(verbatim: BackupStatusText.describe(backup)))
                         .accessibilityIdentifier("settings.backup.status")
                     // The promise only holds while the backup is on and iCloud can take it.
                     if backup.isEnabled && backup.availability != .unavailable {
-                        SettingsFootnote(text: "settings.backup.footnote")
+                        SettingsFootnote(text: Text("settings.backup.footnote"))
                     } else {
-                        SettingsFootnote(text: "settings.backup.export-footnote")
+                        SettingsFootnote(text: Text("settings.backup.export-footnote"))
                     }
                 } else {
-                    SettingsFootnote(text: "settings.backup.export-footnote")
+                    SettingsFootnote(text: Text("settings.backup.export-footnote"))
                 }
             }
             .padding(.top, 7)
@@ -125,7 +121,7 @@ private struct ICloudBackupToggleRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            SettingsIconTile(name: "icloud.fill", tint: Color.brandFill)
+            SettingsIconTile(name: "icloud.fill")
             Toggle(isOn: Binding(get: { backup.isEnabled }, set: { backup.setEnabled($0) })) {
                 Text("iCloud backup").font(Font.app(16, .regular)).foregroundColor(Color.textPrimary)
             }

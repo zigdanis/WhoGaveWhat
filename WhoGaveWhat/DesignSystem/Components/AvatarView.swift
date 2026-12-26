@@ -22,7 +22,6 @@ struct AvatarView: View {
     let initials: String
     let color: Color
     var size: AvatarSize = .regular
-    var selected = false
     var imageData: Data?
     @State private var decodedImage: UIImage?
 
@@ -49,12 +48,11 @@ struct AvatarView: View {
         .task(id: imageData) {
             decodedImage = imageData.flatMap { UIImage(data: $0) }
         }
-        .overlay {
-            if selected {
-                Circle()
-                    .strokeBorder(Color.brand, lineWidth: 2.5)
-                    .padding(-4)
-            }
-        }
+    }
+}
+
+extension AvatarView {
+    init(person: Person, size: AvatarSize) {
+        self.init(initials: person.name.initials, color: person.color, size: size, imageData: person.imageData)
     }
 }

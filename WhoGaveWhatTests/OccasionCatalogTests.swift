@@ -62,12 +62,14 @@ struct OccasionCatalogTests {
         #expect(catalog == OccasionCatalog())
     }
 
-    @Test func anAddedOccasionNoGiftUsesIsGoneAfterTheNextLoad() {
-        let gifts = [gift("g1", occasion: "Promotion")]
-        var catalog = OccasionCatalog(gifts: gifts)
-        catalog.add("Name day")
-        #expect(names(catalog).first == "Name day")
-        #expect(names(OccasionCatalog(gifts: gifts)) == builtInNames + ["Promotion"])
+    @MainActor
+    @Test func anAddedOccasionIsOfferedUntilTheNextLoad() {
+        let data = AppData()
+        data.addOccasion("Name day")
+        #expect(data.occasions.map(\.name) == ["Name day"] + builtInNames)
+
+        data.replaceSnapshot(gifts: [gift("g1", occasion: "Promotion")], people: PeopleSnapshot(people: []))
+        #expect(data.occasions.map(\.name) == builtInNames + ["Promotion"])
     }
 
     @Test func analyticsLabelsOnlyNameBuiltInOccasions() {

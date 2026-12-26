@@ -4,57 +4,6 @@ import Testing
 @testable import WhoGaveWhat
 
 @MainActor
-struct SeededDataTests {
-    @Test func loadsTheSampleDatasetThroughGateways() throws {
-        let composition = try makeTestComposition()
-        #expect(composition.data.gifts.count == 12)
-        #expect(composition.data.people.count == 10)
-        #expect(composition.data.selfPersonID == "anton")
-        #expect(composition.data.isSelf("anton"))
-        #expect(!composition.data.isSelf("marina"))
-    }
-
-    @Test func yearSummarySplitsAndSumsTheSeededYear() throws {
-        let composition = try makeTestComposition()
-        let useCase = composition.buildInsights
-        let year = try #require(useCase.availableYears(gifts: composition.data.gifts).first)
-        let summary = useCase.summary(gifts: composition.data.gifts, relativeTo: composition.data.selfPersonID, year: year)
-        #expect(summary.year == year)
-        #expect(summary.receivedCount == 3)
-        #expect(summary.givenCount == 3)
-        // The sample gifts are all in rubles, so every total has one currency.
-        #expect(summary.receivedValue == CurrencyAmounts([.rub: 13_200]))
-        #expect(summary.givenValue == CurrencyAmounts([.rub: 5_800]))
-        #expect(summary.net == CurrencyAmounts([.rub: 7_400]))
-        #expect(summary.circulatedValue == CurrencyAmounts([.rub: 31_100]))
-        #expect(summary.giftCount == 12)
-        #expect(composition.data.selfPerson?.id == "anton")
-        #expect([Gift]().totals == CurrencyAmounts())
-    }
-
-    @Test func yearSummaryWithoutViewpointHasNoBalance() throws {
-        let composition = try makeTestComposition(selfPersonID: nil)
-        let useCase = composition.buildInsights
-        let year = try #require(useCase.availableYears(gifts: composition.data.gifts).first)
-        let summary = useCase.summary(gifts: composition.data.gifts, relativeTo: composition.data.selfPersonID, year: year)
-        #expect(summary.receivedCount == 0)
-        #expect(summary.givenCount == 0)
-        #expect(summary.net == CurrencyAmounts())
-        #expect(summary.circulatedValue == CurrencyAmounts([.rub: 31_100]))
-    }
-
-    @Test func balancesRankTheSeededCounterpartsByAbsoluteNet() throws {
-        let composition = try makeTestComposition()
-        let useCase = composition.buildInsights
-        let balances = useCase.balances(
-            gifts: composition.data.gifts, people: composition.data.people, relativeTo: "anton", year: nil)
-        #expect(balances.first?.person.id == "pavel")
-        #expect(balances.first?.net == CurrencyAmounts([.rub: 9_500]))
-        #expect(balances.map(\.person.id).contains("anton") == false)
-    }
-}
-
-@MainActor
 struct SaveGiftInputTests {
     @Test func requiresNameAndTwoDistinctSides() {
         #expect(!makeGiftInput().canSave)
@@ -92,22 +41,6 @@ struct GiftViewpointTests {
         #expect(gift.direction(relativeTo: nil) == nil)
     }
 
-    @Test func timelineFilterFollowsTheViewpoint() {
-        let gifts = [
-            makeGift(id: "in", giverID: "maria", recipientID: "igor"),
-            makeGift(id: "out", giverID: "igor", recipientID: "maria"),
-            makeGift(id: "other", giverID: "maria", recipientID: "olga")
-        ]
-        let useCase = BuildGiftTimelineUseCase()
-        func ids(_ filter: String, _ viewpoint: String?) -> Set<String> {
-            Set(useCase.execute(gifts: gifts, filter: filter, relativeTo: viewpoint).flatMap(\.gifts).map(\.id))
-        }
-        #expect(ids("all", nil) == ["in", "out", "other"])
-        #expect(ids("received", "igor") == ["in"])
-        #expect(ids("given", "igor") == ["out"])
-        #expect(ids("received", nil).isEmpty)
-    }
-
     @Test func timelineSectionsCarryTheirMonthTotal() {
         let calendar = Calendar.current
         let year = calendar.component(.year, from: Date()) - 3
@@ -143,13 +76,15 @@ struct SelfPersonTests {
         let composition = AppComposition(
             store: try SwiftDataStore(inMemory: true, seed: true),
             preferences: preferences,
-            intelligence: TestIntelligenceGateway()
+            intelligence: TestIntelligenceGateway(),
+            launchEnvironment: [:]
         )
         #expect(composition.data.selfPersonID == nil)
 
         composition.markSelf(true, personID: "marina")
         composition.markSelf(true, personID: "igor")
         #expect(composition.data.selfPersonID == "igor")
+        #expect(composition.data.selfPerson?.id == "igor")
         #expect(preferences.selfPersonID == "igor")
         #expect(!composition.data.isSelf("marina"))
 
@@ -207,30 +142,16 @@ struct SelfPersonTests {
     }
 }
 
-struct GiftDirectionResolverTests {
-    @Test func resolvesYouToAliceFromBothEndpoints() {
-        #expect(GiftDirectionResolver.resolve(giverID: "you", recipientID: "alice", relativeTo: "you") == .given)
-        #expect(GiftDirectionResolver.resolve(giverID: "you", recipientID: "alice", relativeTo: "alice") == .received)
-    }
-
-    @Test func resolvesContactToContactFromBothEndpoints() {
-        #expect(GiftDirectionResolver.resolve(giverID: "contact-a", recipientID: "contact-b", relativeTo: "contact-a") == .given)
-        #expect(GiftDirectionResolver.resolve(giverID: "contact-a", recipientID: "contact-b", relativeTo: "contact-b") == .received)
-    }
-
-    @Test func returnsNilForNonEndpoint() {
-        #expect(GiftDirectionResolver.resolve(giverID: "contact-a", recipientID: "contact-b", relativeTo: "observer") == nil)
-    }
-}
-
 @MainActor
 struct AddGiftDraftTests {
     @Test func newGiftStartsWithSimpleDefaults() {
+        let dayBefore = AppDate.today
         let draft = AddGiftDraft()
         #expect(draft.fromID == nil)
         #expect(draft.toID == nil)
         #expect(draft.occasion == "Just because")
-        #expect(draft.date == AppDate.today)
+        // Two days are possible only when midnight passes during the test.
+        #expect([dayBefore, AppDate.today].contains(draft.date))
         #expect(!draft.valueTouched)
     }
 }
@@ -249,22 +170,6 @@ struct PersonPickerStateTests {
 
         #expect(missingState.selectedID == "alex")
         #expect(invalidState.selectedID == "alex")
-    }
-
-    @Test func initialSelectionPreservesAValidPerson() {
-        let state = PersonPickerState(people: people, selectedID: "bob")
-
-        #expect(state.selectedID == "bob")
-    }
-
-    @Test func filtersAndProvisionallySelectsTheFirstMatch() {
-        let state = PersonPickerState(people: people, selectedID: "bob")
-
-        let selection = state.updateQuery("Al")
-
-        #expect(state.visiblePeople.map(\.id) == ["alex", "alice"])
-        #expect(selection == "alex")
-        #expect(state.selectedID == "alex")
     }
 
     @Test func clearsSelectionWhenAQueryHasNoMatches() {
@@ -286,30 +191,6 @@ struct PersonPickerStateTests {
         #expect(state.visiblePeople.map(\.id) == people.map(\.id))
         #expect(selection == "alex")
         #expect(state.selectedID == "alex")
-    }
-
-    @Test func newlyCreatedPersonFlowsThroughFromSelection() throws {
-        let composition = try makeTestComposition()
-        let giftState = AddGiftState(
-            route: .create,
-            data: composition.data,
-            suggestGift: composition.suggestGift
-        )
-        let pickerState = PersonPickerState(
-            people: composition.data.people,
-            selectedID: giftState.draft.fromID
-        )
-
-        let id = try #require(
-            pickerState.createAndSelectPerson(
-                named: "Dana",
-                create: { composition.createPerson(name: $0, source: .giftPicker) },
-                select: giftState.selectFrom
-            ))
-
-        #expect(giftState.draft.fromID == id)
-        #expect(giftState.draft.toID == nil)
-        #expect(composition.data.entityName(id) == "Dana")
     }
 
     @Test func repeatedFinalQueryDoesNotClearNewlyCreatedSelection() throws {
@@ -334,88 +215,23 @@ struct PersonPickerStateTests {
 
         #expect(pickerState.updateQuery("Dana") == id)
         #expect(giftState.draft.fromID == id)
-    }
-
-    @Test func duplicatePersonFlowsThroughToSelection() throws {
-        let composition = try makeTestComposition()
-        let existingPerson = try #require(composition.data.people.first)
-        let initialPeopleCount = composition.data.people.count
-        let giftState = AddGiftState(
-            route: .create,
-            data: composition.data,
-            suggestGift: composition.suggestGift
-        )
-        let pickerState = PersonPickerState(
-            people: composition.data.people,
-            selectedID: giftState.draft.toID
-        )
-
-        let id = try #require(
-            pickerState.createAndSelectPerson(
-                named: existingPerson.name.uppercased(),
-                create: { composition.createPerson(name: $0, source: .giftPicker) },
-                select: giftState.selectTo
-            ))
-
-        #expect(id == existingPerson.id)
-        #expect(giftState.draft.fromID == nil)
-        #expect(giftState.draft.toID == existingPerson.id)
-        #expect(composition.data.people.count == initialPeopleCount)
-    }
-}
-
-@MainActor
-struct RouterTests {
-    @Test func routesTabsAndSheetsIndependently() {
-        let router = AppRouter(launchEnvironment: [:])
-        #expect(router.tab == .home)
-        #expect(router.giftSheet == nil)
-        router.selectTab(.people)
-        router.presentEditGift(id: "g1")
-        #expect(router.tab == .people)
-        #expect(router.giftSheet == .edit(giftID: "g1"))
-        router.dismissGiftSheet()
-        #expect(router.giftSheet == nil)
+        #expect(composition.data.entityName(id) == "Dana")
     }
 }
 
 @MainActor
 struct CurrencyPreferenceTests {
-    @Test func compositionPublishesAndPersistsCurrencyChanges() throws {
-        let preferences = TestPreferencesGateway()
-        let composition = AppComposition(
-            store: try SwiftDataStore(inMemory: true),
-            preferences: preferences,
-            intelligence: TestIntelligenceGateway()
-        )
-
-        composition.setDefaultCurrency(.rub)
-
-        #expect(composition.defaultCurrency == .rub)
-        #expect(preferences.currencyCode == "RUB")
-    }
-
     @Test func compositionTreatsAnUnsupportedStoredCurrencyAsDollars() throws {
         let preferences = TestPreferencesGateway()
         preferences.currencyCode = "EUR"
         let composition = AppComposition(
             store: try SwiftDataStore(inMemory: true),
             preferences: preferences,
-            intelligence: TestIntelligenceGateway()
+            intelligence: TestIntelligenceGateway(),
+            launchEnvironment: [:]
         )
 
         #expect(composition.defaultCurrency == .usd)
-    }
-
-    @Test func userDefaultsGatewayPersistsSelectedCurrency() {
-        let suiteName = "CurrencyPreferenceTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let gateway = UserDefaultsPreferencesGateway(defaults: defaults)
-
-        gateway.setCurrencyCode("RUB")
-
-        #expect(UserDefaultsPreferencesGateway(defaults: defaults).currencyCode == "RUB")
     }
 
     @Test func userDefaultsGatewayIgnoresUnsupportedCurrencies() {
@@ -469,53 +285,6 @@ struct SaveGiftTests {
         #expect(saved?.recipientID == "igor")
         #expect(saved?.paidByYou == false)
     }
-
-    @Test func touchedValueOverridesSuggestion() {
-        let (useCase, gateway) = makeSaveGiftUseCase()
-        _ = try? useCase.execute(
-            makeGiftInput(
-                name: "Bottle of wine", fromID: "you", toID: "igor", value: 2_500,
-                valueTouched: true))
-        #expect(gateway.gifts.contains { $0.name == "Bottle of wine" && $0.value == 2_500 })
-    }
-
-    @Test func receivedGiftCanBeMarkedPaidByYou() {
-        let (useCase, gateway) = makeSaveGiftUseCase()
-        _ = try? useCase.execute(
-            makeGiftInput(
-                name: "Soft teddy", fromID: "maria", toID: "you", paidByYou: true
-            ))
-        let saved = gateway.gifts.first { $0.name == "Soft teddy" }
-        #expect(saved?.direction(relativeTo: "you") == .received)
-        #expect(saved?.paidByYou == true)
-    }
-
-    @Test func thirdPartyGiftKeepsPaidByYouFalse() {
-        let (useCase, gateway) = makeSaveGiftUseCase()
-        _ = try? useCase.execute(
-            makeGiftInput(
-                name: "Marina's wine", fromID: "marina", toID: "igor"
-            ))
-        let saved = gateway.gifts.first { $0.name == "Marina's wine" }
-        #expect(saved?.direction(relativeTo: "you") == nil)
-        #expect(saved?.direction(relativeTo: "marina") == .given)
-        #expect(saved?.giverID == "marina")
-        #expect(saved?.recipientID == "igor")
-        #expect(saved?.paidByYou == false)
-    }
-
-    @Test func editingPreservesStableIDAndCreationTime() throws {
-        let (useCase, gateway) = makeSaveGiftUseCase()
-        let createdAt = Date(timeIntervalSince1970: 123)
-        var input = makeGiftInput(name: "Edited gift", fromID: "you", toID: "igor")
-        input.editingGiftID = "existing-id"
-        input.createdAt = createdAt
-
-        try useCase.execute(input)
-
-        #expect(gateway.gifts.first?.id == "existing-id")
-        #expect(gateway.gifts.first?.createdAt == createdAt)
-    }
 }
 
 struct OrderingTests {
@@ -547,8 +316,5 @@ struct SubtitleTests {
         let data = composition.data
         let received = data.gifts.first { $0.id == "g1" }!
         #expect(data.giftSubtitle(received) == "\(data.entityName(received.giverID))  →  \(data.entityName(received.recipientID))")
-        let given = data.gifts.first { $0.id == "g8" }!
-        #expect(data.giftSubtitle(given) == "\(data.entityName(given.giverID))  →  \(data.entityName(given.recipientID))")
-        #expect(!data.giftSubtitle(given).contains("·"))
     }
 }

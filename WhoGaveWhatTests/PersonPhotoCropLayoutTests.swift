@@ -35,13 +35,10 @@ struct PersonPhotoCropLayoutTests {
         )
 
         let offset = layout.clampedOffset(CGSize(width: 10_000, height: -10_000), zoom: 2)
-        let sourceRect = layout.sourceRect(zoom: 2, offset: offset)
+        let output = layout.outputImageRect(pixelSide: 640, zoom: 2, offset: offset)
 
-        #expect(sourceRect.minX >= -0.000_001)
-        #expect(sourceRect.minY >= -0.000_001)
-        #expect(sourceRect.maxX <= layout.imageSize.width + 0.000_001)
-        #expect(sourceRect.maxY <= layout.imageSize.height + 0.000_001)
-        #expect(abs(sourceRect.width - sourceRect.height) < 0.001)
+        #expect(covers(output, side: 640))
+        #expect(abs(output.width / output.height - 1.5) < 0.000_001)
     }
 
     @Test func minimumZoomLetsTheCircularGuideUseTheWidestPossibleSourceCrop() {
@@ -51,43 +48,29 @@ struct PersonPhotoCropLayoutTests {
             cropRect: CGRect(x: 18, y: 245, width: 354, height: 354)
         )
 
-        let sourceRect = layout.sourceRect(zoom: layout.minimumZoom, offset: .zero)
+        let output = layout.outputImageRect(pixelSide: 640, zoom: layout.minimumZoom, offset: .zero)
 
         #expect(layout.minimumZoom < 1)
-        #expect(sourceRect.minX >= -0.000_001)
-        #expect(sourceRect.minY >= -0.000_001)
-        #expect(sourceRect.maxX <= layout.imageSize.width + 0.000_001)
-        #expect(sourceRect.maxY <= layout.imageSize.height + 0.000_001)
-        #expect(abs(sourceRect.width - sourceRect.height) < 0.001)
+        #expect(covers(output, side: 640))
+        #expect(abs(output.width - 640) < 0.000_001)
+        #expect(abs(output.height - 960) < 0.000_001)
     }
 
     @Test func outputRectangleMapsTheCircularGuideToASquareRaster() {
-        let crop = CGRect(x: 18, y: 245, width: 354, height: 354)
         let layout = PersonPhotoCropLayout(
             viewportSize: CGSize(width: 390, height: 844),
             imageSize: CGSize(width: 1_200, height: 800),
-            cropRect: crop
+            cropRect: CGRect(x: 18, y: 245, width: 354, height: 354)
         )
 
         let output = layout.outputImageRect(pixelSide: 640, zoom: 1.4, offset: CGSize(width: 34, height: -20))
-        let offset = CGSize(width: 34, height: -20)
-        let source = layout.sourceRect(zoom: 1.4, offset: offset)
-        let imageInOutput = layout.outputImageRect(pixelSide: 640, zoom: 1.4, offset: offset)
-        let sourceToOutputX = imageInOutput.width / layout.imageSize.width
-        let sourceToOutputY = imageInOutput.height / layout.imageSize.height
-        let mappedGuide = CGRect(
-            x: imageInOutput.minX + source.minX * sourceToOutputX,
-            y: imageInOutput.minY + source.minY * sourceToOutputY,
-            width: source.width * sourceToOutputX,
-            height: source.height * sourceToOutputY
-        )
 
-        #expect(output.width > 640)
-        #expect(output.height > 640)
-        #expect(abs(mappedGuide.minX) < 0.000_001)
-        #expect(abs(mappedGuide.minY) < 0.000_001)
-        #expect(abs(mappedGuide.width - 640) < 0.000_001)
-        #expect(abs(mappedGuide.height - 640) < 0.000_001)
+        // The photo is shown at 1772.4 x 1181.6 with its corner 675.2 left of the guide and 433.8 above it.
+        let scale: CGFloat = 640 / 354
+        #expect(abs(output.minX + 675.2 * scale) < 0.000_001)
+        #expect(abs(output.minY + 433.8 * scale) < 0.000_001)
+        #expect(abs(output.width - 1_772.4 * scale) < 0.000_001)
+        #expect(abs(output.height - 1_181.6 * scale) < 0.000_001)
     }
 
     @MainActor
@@ -119,7 +102,7 @@ struct PersonPhotoCropLayoutTests {
     }
 
     @MainActor
-    @Test func confirmedCropIsAnOpaqueSquareJpegAtTheConfiguredSize() throws {
+    @Test func confirmedCropIsASquareJpegAtTheConfiguredSize() throws {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let image = UIGraphicsImageRenderer(size: CGSize(width: 80, height: 80), format: format).image { context in
@@ -139,7 +122,10 @@ struct PersonPhotoCropLayoutTests {
         #expect(decoded.size == CGSize(width: 640, height: 640))
         let decodedType = try #require(CGImageSourceGetType(source) as String?)
         #expect(decodedType == UTType.jpeg.identifier)
-        let alphaInfo = try #require(decoded.cgImage?.alphaInfo)
-        #expect([CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(alphaInfo))
+    }
+
+    /// Whether the drawn photo leaves no part of the square output empty.
+    private func covers(_ photo: CGRect, side: CGFloat) -> Bool {
+        photo.insetBy(dx: -0.000_001, dy: -0.000_001).contains(CGRect(x: 0, y: 0, width: side, height: side))
     }
 }

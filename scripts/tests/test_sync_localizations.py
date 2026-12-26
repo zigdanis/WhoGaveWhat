@@ -74,7 +74,12 @@ class SyncLocalizationsTests(unittest.TestCase):
 
     def test_propagates_tool_failure(self):
         self.stringsdata()
-        with patch.object(sync_localizations.subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'xcrun')):
+
+        def failing(command, check=False, **_options):
+            if check:
+                raise subprocess.CalledProcessError(1, 'xcrun')
+            return subprocess.CompletedProcess(command, 1)
+        with patch.object(sync_localizations.subprocess, 'run', side_effect=failing):
             with self.assertRaises(subprocess.CalledProcessError):
                 sync_localizations.sync(self.root, check=True)
         self.assertEqual(self.catalog.read_text(), 'original\n')

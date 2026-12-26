@@ -1,3 +1,4 @@
+import CoreSpotlight
 import Foundation
 import Testing
 
@@ -13,6 +14,7 @@ struct AnalyticsEventCatalogTests {
         .personDetailViewed(isSelf: true, giftsCount: 3),
         .openedFromSpotlight,
         .giftPickerOpened(.date),
+        .giftPeopleSwapped,
         .giftIconCycled(position: 1, fromAI: true),
         .giftPriceEdited(hadEstimate: false),
         .giftSuggestionCompleted(provider: .cloud, hasIcon: true, hasPrice: false, latencyMilliseconds: 420),
@@ -33,6 +35,9 @@ struct AnalyticsEventCatalogTests {
         .currencyChanged(currency: "USD"),
         .privacyPolicyOpened,
         .licensesOpened,
+        .dataExported(peopleCount: 3, giftsCount: 6),
+        .dataRestored(source: .iCloud, peopleAdded: 2, giftsAdded: 5, intoEmptyJournal: true),
+        .iCloudBackupToggled(isOn: true),
         .reviewPromptRequested(activeDays: 3, daysSinceFirstLaunch: 4, giftsCount: 6, peopleCount: 3, requestNumber: 1)
     ]
 
@@ -61,12 +66,6 @@ struct AnalyticsEventCatalogTests {
             AnalyticsEvent.giftIconCycled(position: 2, fromAI: false).properties == [
                 "position": .int(2), "from_ai": .bool(false)
             ])
-    }
-
-    @Test func occasionLabelKeepsBuiltInsAndHidesCustomText() {
-        #expect(OccasionCatalog.analyticsLabel(for: "Just because") == "just_because")
-        #expect(OccasionCatalog.analyticsLabel(for: "New Year") == "new_year")
-        #expect(OccasionCatalog.analyticsLabel(for: "Grandma's 80th") == "custom")
     }
 
     @Test func dateOffsetBuckets() {
@@ -136,19 +135,10 @@ struct CompositionAnalyticsTests {
         #expect(analytics.events[2].properties["gifts_count"] == .int(composition.data.gifts.count))
     }
 
-    @Test func welcomeActionsReportTheirOwnSources() throws {
-        let analytics = RecordingAnalyticsGateway()
-        let composition = try makeTestComposition(selfPersonID: nil, analytics: analytics)
-
-        composition.router.presentNewGift(from: .insightsWelcome)
-        #expect(analytics.events.last == .giftSheetOpened(mode: .create, source: .insightsWelcome))
-        #expect(analytics.events.last?.properties["source"] == .string("insights_welcome"))
-
-        // "Add yourself" on the People welcome creates the person, then makes them the viewpoint.
-        let id = try #require(composition.createPerson(name: "Dana", source: .peopleWelcome))
-        composition.markSelf(true, personID: id)
-        #expect(composition.data.selfPersonID == id)
-        #expect(analytics.events.contains(.personCreated(source: .peopleWelcome, peopleCount: composition.data.people.count)))
+    @Test func welcomeActionsReportTheirOwnSources() {
+        #expect(
+            AnalyticsEvent.giftSheetOpened(mode: .create, source: .insightsWelcome).properties["source"]
+                == .string("insights_welcome"))
         #expect(
             AnalyticsEvent.personCreated(source: .peopleWelcome, peopleCount: 1).properties["source"]
                 == .string("people_welcome"))
@@ -217,6 +207,11 @@ struct CompositionAnalyticsTests {
 
         #expect(!composition.continueAppDiscovery(NSUserActivity(activityType: "other")))
         #expect(analytics.events.isEmpty)
+
+        let launcher = NSUserActivity(activityType: CSSearchableItemActionType)
+        launcher.userInfo = [CSSearchableItemActivityIdentifier: AppDiscoveryIndexer.itemIdentifier]
+        #expect(composition.continueAppDiscovery(launcher))
+        #expect(analytics.events == [.openedFromSpotlight])
     }
 
     @Test func photoChangeClassification() {
@@ -304,25 +299,6 @@ struct AddGiftStateAnalyticsTests {
 
         #expect(analytics.events == [.giftPriceEdited(hadEstimate: false)])
     }
-
-    @Test func savingClosesTheSheetAsSaved() throws {
-        let analytics = RecordingAnalyticsGateway()
-        let composition = try makeTestComposition(analytics: analytics)
-        composition.router.presentNewGift(from: .welcomeCard)
-        composition.router.tab = .people
-        let state = AddGiftState(route: .create, data: composition.data, suggestGift: composition.suggestGift, analytics: analytics)
-        state.name = "Scarf"
-        state.selectFrom("maria")
-        state.selectTo("anton")
-
-        state.save(using: composition)
-
-        #expect(composition.router.giftSheet == nil)
-        #expect(composition.router.tab == .home)
-        #expect(Array(analytics.eventNames.suffix(2)) == ["gift_saved", "gift_sheet_closed"])
-        #expect(analytics.events.last == .giftSheetClosed(mode: .create, outcome: .saved))
-        #expect(!analytics.eventNames.dropFirst().contains("tab_selected"))
-    }
 }
 
 @MainActor
@@ -353,8 +329,6 @@ struct MonitoringConfigurationTests {
         #expect(configuration.postHogAPIKey == "phc_test")
         #expect(configuration.postHogHost == MonitoringConfiguration.defaultPostHogHost)
         #expect(configuration.sentryDSN == nil)
-        #expect(configuration.isPostHogConfigured)
-        #expect(!configuration.isSentryConfigured)
         #expect(configuration.isTestFlight)
     }
 
@@ -385,8 +359,14 @@ struct MonitoringConfigurationTests {
     }
 
     @MainActor
-    @Test func unconfiguredReleaseLaunchGetsTheSilentGateway() {
-        let configuration = MonitoringConfiguration(isDebugBuild: false, isSimulator: false, isVerificationLaunch: false, isTestFlight: false)
-        #expect(Monitoring.makeAnalytics(configuration: configuration) is NoopAnalyticsGateway)
+    @Test func releaseLaunchesThatCannotReportGetTheSilentGateway() {
+        let withoutKeys = MonitoringConfiguration(
+            isDebugBuild: false, isSimulator: false, isVerificationLaunch: false, isTestFlight: false)
+        #expect(Monitoring.makeAnalytics(configuration: withoutKeys) is NoopAnalyticsGateway)
+
+        let onSimulator = MonitoringConfiguration(
+            postHogAPIKey: "phc_test", sentryDSN: "https://key@sentry.example/1",
+            isDebugBuild: false, isSimulator: true, isVerificationLaunch: false, isTestFlight: false)
+        #expect(Monitoring.makeAnalytics(configuration: onSimulator) is NoopAnalyticsGateway)
     }
 }

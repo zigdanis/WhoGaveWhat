@@ -57,59 +57,6 @@
         }
       }
     },
-    "%lld people" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld person"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld people"
-                }
-              }
-            }
-          }
-        },
-        "ru" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld человека"
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld человек"
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld человек"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld человека"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "%lld received · %lld given" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -266,23 +213,6 @@
         }
       }
     },
-    "Add your first gift" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add your first gift"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Добавить первый подарок"
-          }
-        }
-      }
-    },
     "Add yourself" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -334,23 +264,6 @@
         }
       }
     },
-    "All gifts" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All gifts"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Все подарки"
-          }
-        }
-      }
-    },
     "Anniversary" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -381,23 +294,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Антон"
-          }
-        }
-      }
-    },
-    "Apple Account, iCloud & more" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple Account, iCloud & more"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple ID, iCloud и другое"
           }
         }
       }
@@ -602,23 +498,6 @@
         }
       }
     },
-    "Bouquet, watch, money…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bouquet, watch, money…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Букет, часы, деньги…"
-          }
-        }
-      }
-    },
     "Box of chocolates" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -632,23 +511,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Коробка конфет"
-          }
-        }
-      }
-    },
-    "By occasion" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "By occasion"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "По поводам"
           }
         }
       }
@@ -971,23 +833,6 @@
         }
       }
     },
-    "Count this in your own giving" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Count this in your own giving"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Учитывать в ваших подарках"
-          }
-        }
-      }
-    },
     "Currency" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1001,23 +846,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Валюта"
-          }
-        }
-      }
-    },
-    "Data & sync" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Data & sync"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Данные и синхронизация"
           }
         }
       }
@@ -1052,23 +880,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Валюта по умолчанию"
-          }
-        }
-      }
-    },
-    "Default view" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Default view"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вид по умолчанию"
           }
         }
       }
@@ -1130,23 +941,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Удалить подарок"
-          }
-        }
-      }
-    },
-    "Delete person" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete person"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Удалить человека"
           }
         }
       }
@@ -1229,23 +1023,6 @@
         }
       }
     },
-    "Done" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Done"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Готово"
-          }
-        }
-      }
-    },
     "Earlier copy" : {
       "localizations" : {
         "ru" : {
@@ -1286,23 +1063,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Изменить подарок"
-          }
-        }
-      }
-    },
-    "Edit name" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit name"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Изменить имя"
           }
         }
       }
@@ -1408,23 +1168,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Экспортировать все данные"
-          }
-        }
-      }
-    },
-    "Export data" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Export data"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Экспорт данных"
           }
         }
       }
@@ -1559,23 +1302,6 @@
         }
       }
     },
-    "Given to" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Given to"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подарено кому"
-          }
-        }
-      }
-    },
     "Graduation" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1613,23 +1339,6 @@
     "Hidden" : {
       "comment" : "A label describing the state of a view.",
       "isCommentAutoGenerated" : true
-    },
-    "Hidden amount, tap to reveal" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hidden amount, tap to reveal"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сумма скрыта, нажмите, чтобы показать"
-          }
-        }
-      }
     },
     "Home" : {
       "extractionState" : "manual",
@@ -2104,23 +1813,6 @@
         }
       }
     },
-    "Notifications" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notifications"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Уведомления"
-          }
-        }
-      }
-    },
     "OK" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2172,40 +1864,6 @@
         }
       }
     },
-    "On behalf of" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On behalf of"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "От имени"
-          }
-        }
-      }
-    },
-    "On the receiving end" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On the receiving end"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вы больше получаете"
-          }
-        }
-      }
-    },
     "Opening your gifts…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2219,23 +1877,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Открываем подарки…"
-          }
-        }
-      }
-    },
-    "Paid by you" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paid by you"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Оплачено вами"
           }
         }
       }
@@ -2393,23 +2034,6 @@
         }
       }
     },
-    "Rate Who Gave What" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rate Who Gave What"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Оценить приложение"
-          }
-        }
-      }
-    },
     "Received" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2440,40 +2064,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Получено %@ · Подарено %@"
-          }
-        }
-      }
-    },
-    "Received from" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Received from"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Получено от"
-          }
-        }
-      }
-    },
-    "Received from / Given to" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Received from / Given to"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Получено от / Подарено кому"
           }
         }
       }
@@ -2545,23 +2135,6 @@
         }
       }
     },
-    "Ruble ₽" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ruble ₽"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Рубль ₽"
-          }
-        }
-      }
-    },
     "Save" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2575,74 +2148,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сохранить"
-          }
-        }
-      }
-    },
-    "Save changes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save changes"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сохранить изменения"
-          }
-        }
-      }
-    },
-    "Save gift" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save gift"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сохранить подарок"
-          }
-        }
-      }
-    },
-    "Save given gift" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save given gift"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сохранить подаренное"
-          }
-        }
-      }
-    },
-    "Save received gift" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save received gift"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сохранить полученное"
           }
         }
       }
@@ -2736,23 +2241,6 @@
         }
       }
     },
-    "Sign out" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign out"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выйти"
-          }
-        }
-      }
-    },
     "Silver necklace" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2838,23 +2326,6 @@
         }
       }
     },
-    "Tap to reveal" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tap to reveal"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нажмите, чтобы показать"
-          }
-        }
-      }
-    },
     "Teddy bear" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2868,23 +2339,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Плюшевый мишка"
-          }
-        }
-      }
-    },
-    "That's %@ more than you've given back — you're well loved. Maybe time to return the favour?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "That's %@ more than you've given back — you're well loved. Maybe time to return the favour?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Это на %@ больше, чем вы подарили в ответ — вас очень любят. Может, пора ответить тем же?"
           }
         }
       }
@@ -2929,23 +2383,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Эта копия создана в более новой версии приложения. Обновите приложение и попробуйте ещё раз."
-          }
-        }
-      }
-    },
-    "This can't be undone." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This can't be undone."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Это действие нельзя отменить."
           }
         }
       }
@@ -3038,23 +2475,6 @@
         }
       }
     },
-    "Track who actually covered it" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Track who actually covered it"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отметьте, кто на самом деле заплатил"
-          }
-        }
-      }
-    },
     "Try again" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3095,40 +2515,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Использовать фото"
-          }
-        }
-      }
-    },
-    "Use this date" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use this date"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Использовать эту дату"
-          }
-        }
-      }
-    },
-    "Version" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Version"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Версия"
           }
         }
       }
@@ -3180,40 +2566,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Кто че подарил"
-          }
-        }
-      }
-    },
-    "Who received it" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Who received it"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кто получил"
-          }
-        }
-      }
-    },
-    "Who's really paying" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Who's really paying"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кто на самом деле платит"
           }
         }
       }
@@ -3282,40 +2634,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Я"
-          }
-        }
-      }
-    },
-    "You covered %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You covered %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вы оплатили %@"
-          }
-        }
-      }
-    },
-    "You've received %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You've received %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вы получили %@"
           }
         }
       }
@@ -3396,23 +2714,6 @@
         }
       }
     },
-    "estimated" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "estimated"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "оценка"
-          }
-        }
-      }
-    },
     "iCloud backup" : {
       "localizations" : {
         "ru" : {
@@ -3449,23 +2750,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iCloud недоступен. Чтобы хранить копию, войдите в iCloud в приложении «Настройки» и включите iCloud Drive."
-          }
-        }
-      }
-    },
-    "iCloud sync" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud sync"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Синхронизация iCloud"
           }
         }
       }
@@ -3592,57 +2876,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Новые подарки создаются в этой валюте, а у каждого подарка может быть своя. Смена валюты не меняет суммы и валюты уже сохранённых подарков."
-          }
-        }
-      }
-    },
-    "thinking…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "thinking…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "думаю…"
-          }
-        }
-      }
-    },
-    "to %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "to %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "для %@"
-          }
-        }
-      }
-    },
-    "we guessed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "we guessed"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "наша оценка"
           }
         }
       }

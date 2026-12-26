@@ -8,7 +8,6 @@ extension Color {
     // MARK: Surfaces
     static let appBackground = Color(uiColor: .systemGroupedBackground)
     static let surface = Color(uiColor: .secondarySystemGroupedBackground)
-    static let surfaceElevated = Color(uiColor: .tertiarySystemGroupedBackground)
 
     // MARK: Text
     static let textPrimary = Color(uiColor: .label)
@@ -44,8 +43,8 @@ extension Color {
     static let destructive = Color(uiColor: .systemRed)
 
     /// sRGB color from a hex value.
-    init(hex: UInt, alpha: Double = 1) {
-        self.init(uiColor: UIColor(hex: hex, alpha: alpha))
+    init(hex: UInt) {
+        self.init(uiColor: UIColor(hex: hex))
     }
 
     /// Person color from its stored hex; lifted in dark mode so near-black and
