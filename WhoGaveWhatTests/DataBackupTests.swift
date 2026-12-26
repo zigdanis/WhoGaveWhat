@@ -650,6 +650,42 @@ struct ICloudBackupServiceTests {
         #expect(try store.load(folder: settings.writerID).gifts.isEmpty)
     }
 
+    @Test func aChangeDuringAWriteGetsItsOwnPassAndThenTheWritesStop() async throws {
+        let root = try makeTemporaryDirectory().appending(path: "Application Support", directoryHint: .isDirectory)
+        let (settings, defaults, suite) = makeSettings()
+        defer {
+            try? FileManager.default.removeItem(at: root.deletingLastPathComponent())
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let service = makeService(root: root, settings: settings)
+        var journal = BackupSamples.backup()
+        var passes = 0
+        var secondCall: Task<Void, Never>?
+        await service.start {
+            passes += 1
+            let snapshot = journal
+            if passes == 1 {
+                // The last gift goes while the first pass still writes it.
+                journal.gifts = []
+                secondCall = Task { await service.backUpNow() }
+            }
+            return snapshot
+        }
+        var finished = false
+        Task {
+            await service.backUpNow()
+            await secondCall?.value
+            finished = true
+        }
+        // Bounded, because passes that never stop would never finish.
+        for _ in 0..<500 where !finished { try await Task.sleep(for: .milliseconds(10)) }
+
+        #expect(finished)
+        #expect(passes == 2)
+        let store = BackupFolderStore(root: root, usesFileCoordination: false)
+        #expect(try store.load(folder: settings.writerID).gifts.isEmpty)
+    }
+
     @Test func aFreshInstallWithAnEmptyJournalWritesNothing() async throws {
         let root = try makeTemporaryDirectory().appending(path: "Application Support", directoryHint: .isDirectory)
         let (settings, defaults, suite) = makeSettings()
