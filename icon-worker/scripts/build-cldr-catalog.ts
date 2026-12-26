@@ -149,7 +149,7 @@ const GENDERED_DUPLICATES = new Set([
  * variants, and near-duplicates of a kept emoji: gendered ZWJ variants (♀/♂ sequences and man/woman sequences, whose
  * neutral person form exists), people "facing right", and GENDERED_DUPLICATES.
  */
-export function isEligible(entry: Pick<EmojiTestEntry, "codepoints" | "group"> & { subgroup?: string }): boolean {
+export function isEligible(entry: Pick<EmojiTestEntry, "codepoints" | "group">): boolean {
   const { codepoints, group } = entry;
   if (SKIPPED_GROUPS.has(group)) return false;
   if (codepoints.some((codepoint) => isSkinTone(codepoint) || isHairStyle(codepoint))) return false;
@@ -212,9 +212,8 @@ function localized(table: Annotations, emoji: string, language: string): Localiz
 
 // ---------- subgroup descriptions ----------
 
-/** [includes, excludes, examples]. */
-type Triplet = [string, string, string];
 interface SubgroupNote {
+  /** [includes, excludes]. */
   en: [string, string];
   ru: [string, string];
   /**
@@ -830,8 +829,13 @@ export const SUBGROUP_NOTES: Record<string, SubgroupNote> = {
   },
 };
 
-const noteText = (parts: Triplet, labels: Triplet) =>
-  `${labels[0]} ${parts[0]}; ${labels[1]} ${parts[1]}; ${labels[2]} ${parts[2]}`;
+/** One line, uniform; `en` and `ru` are the example names. */
+export function subgroupText(note: SubgroupNote, en: string[], ru: string[]): string {
+  return (
+    `Includes: ${note.en[0]}; excludes: ${note.en[1]}; examples: ${en.join(", ")} | ` +
+    `Включает: ${note.ru[0]}; не включает: ${note.ru[1]}; примеры: ${ru.join(", ")}`
+  );
+}
 
 /** The icons a note lists as examples: all of them, or its `examples` (compared without FE0F), which must exist. */
 export function exampleIcons(subgroup: string, icons: CatalogIcon[]): CatalogIcon[] {
@@ -844,15 +848,16 @@ export function exampleIcons(subgroup: string, icons: CatalogIcon[]): CatalogIco
   return shown;
 }
 
-/** One line, uniform: "Includes: …; excludes: …; examples: … | Включает: …; не включает: …; примеры: …". */
 export function describeSubgroup(subgroup: string, icons: CatalogIcon[]): string {
   const note = SUBGROUP_NOTES[subgroup];
   if (!note) throw new Error(`no description for subgroup "${subgroup}"; add it to SUBGROUP_NOTES`);
   const shown = exampleIcons(subgroup, icons);
   const name = (tts: string) => (note.namesOnly && tts.includes(": ") ? tts.slice(tts.indexOf(": ") + 2) : tts);
-  const en: Triplet = [note.en[0], note.en[1], shown.map((icon) => name(icon.en.tts)).join(", ")];
-  const ru: Triplet = [note.ru[0], note.ru[1], shown.map((icon) => name(icon.ru.tts)).join(", ")];
-  return `${noteText(en, ["Includes:", "excludes:", "examples:"])} | ${noteText(ru, ["Включает:", "не включает:", "примеры:"])}`;
+  return subgroupText(
+    note,
+    shown.map((icon) => name(icon.en.tts)),
+    shown.map((icon) => name(icon.ru.tts)),
+  );
 }
 
 // ---------- building ----------
@@ -955,7 +960,7 @@ export interface CatalogSubgroup {
   description: string;
 }
 
-/** The option meaning "no icon here depicts the gift"; its emoji is 🎁 for compatibility with the flat catalog. */
+/** The option meaning "no icon here depicts the gift"; its emoji is 🎁, the app's default gift icon. */
 export const GENERIC_KEY = ${literal(GENERIC_KEY)};
 `;
 
@@ -966,8 +971,6 @@ export function describeIcon(icon: CatalogIcon, maxKeywords = Infinity): string 
   const [en, ru] = [part(icon.en), part(icon.ru)];
   return \`\${en[0]}\${en.length > 1 ? \`: \${en.slice(1).join(", ")}\` : ""} | \${ru[0]}\${ru.length > 1 ? \`: \${ru.slice(1).join(", ")}\` : ""}\`;
 }
-
-
 `;
 
 /** The full text of src/cldr-catalog.ts. */

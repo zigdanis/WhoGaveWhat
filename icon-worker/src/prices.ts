@@ -96,7 +96,7 @@ const MAX_EXPLICIT_AMOUNT = 10_000_000;
 
 // "5000", "5 000", "5,000", "5.000" (thousand groups) or a plain or decimal number, with an
 // optional "k"/"к"/"тыс" multiplier. The currency symbol or word after it is ignored.
-const AMOUNT = /(\d{1,3}(?:[\s  .,]\d{3})+|\d+(?:[.,]\d+)?)(?:\s*(к|k|тыс)(?![\p{L}\d])|\s*тысяч?\p{L}*)?/giu;
+const AMOUNT = /(\d{1,3}(?:[\s.,]\d{3})+|\d+(?:[.,]\d+)?)(?:\s*(к|k|тыс)(?![\p{L}\d])|\s*тысяч?\p{L}*)?/giu;
 
 /**
  * The one amount written in a money-like gift name ("Деньги 5000р", "5 000 ₽", "$100", "5к",
@@ -108,8 +108,8 @@ export function explicitAmount(name: string): number | null {
   const matches = [...text.matchAll(AMOUNT)];
   if (matches.length !== 1) return null;
   const [whole, digits, suffix] = matches[0];
-  const grouped = /^\d{1,3}([\s  .,]\d{3})+$/.test(digits);
-  const number = Number(grouped ? digits.replace(/[\s  .,]/g, "") : digits.replace(",", "."));
+  const grouped = /^\d{1,3}([\s.,]\d{3})+$/.test(digits);
+  const number = Number(grouped ? digits.replace(/[\s.,]/g, "") : digits.replace(",", "."));
   const thousands = suffix !== undefined || /тысяч?\p{L}*$/u.test(whole);
   const value = thousands ? number * 1_000 : number;
   if (!thousands && !grouped && looksLikeYear(value) && !hasCurrencyMark(text, matches[0].index!, whole.length))
