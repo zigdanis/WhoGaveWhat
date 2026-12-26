@@ -22,10 +22,8 @@
             environment: [String: String] = ProcessInfo.processInfo.environment,
             arguments: [String] = ProcessInfo.processInfo.arguments
         ) {
-            let flag = arguments.firstIndex(of: "-KS_STORE_FAULT").flatMap { index in
-                arguments.indices.contains(index + 1) ? arguments[index + 1] : nil
-            }
-            guard let kind = (environment["KS_STORE_FAULT"] ?? flag).flatMap(Kind.init(rawValue:)) else { return nil }
+            let value = LaunchFlags.value("KS_STORE_FAULT", environment: environment, arguments: arguments)
+            guard let kind = value.flatMap(Kind.init(rawValue:)) else { return nil }
             self.kind = kind
         }
 
