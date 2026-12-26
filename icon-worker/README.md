@@ -52,10 +52,9 @@ the app holds no secret.
   keycaps have no names in the base annotations, so `eval/data/cldr-derived-{en,ru}.json` holds just those entries
   from CLDR 49.0.0 `annotationsDerived` (`cldr-annotations-derived-full` on npm). Emoji presentation selectors
   (U+FE0F) are preserved.
-- The manual catalog and `JEV_RUSSIAN_HINTS` switch are removed: the CLDR descriptions always include
-  both languages. One catalog and one picker serve production and `eval/bench.ts`, avoiding a fallback
-  that silently restores the old catalog ceiling. Stable code-point keys identify emoji; the generated
-  content hash in `CATALOG_VERSION` invalidates the cache when catalog/descriptions change.
+- The CLDR descriptions always include both languages. One catalog and one picker serve production and
+  `eval/bench.ts`. Stable code-point keys identify emoji; the generated content hash in `CATALOG_VERSION`
+  invalidates the cache when catalog/descriptions change.
 - `src/prices.ts` holds the price question: one Choice option per round price bucket in the
   currency (`rub_5000` → "About 5,000 Russian rubles"; the app keeps the same lists in
   `GiftPriceBuckets.swift`), with `PRICE_VERSION` for the cache. The buckets are ordered, so the
@@ -208,7 +207,8 @@ each gift still makes its two stages sequentially. Worker runs require concurren
 rate limits. Results are checkpointed after every gift, retaining original case order.
 
 `eval/data/` has the CLDR `ru` and `en` emoji annotations (plus the derived flag and keycap names) and Unicode
-`emoji-test.txt` the local pickers use.
+`emoji-test.txt`. `scripts/build-cldr-catalog.ts` builds the catalog from them; the local pickers use the generated
+`src/cldr-catalog.ts`.
 
 Only the normalized gift name is sent as Jev state, once per stage (and again on retries); optional
 currency is encoded in the price question as before. No install ID, IP, people, dates, photos or other
@@ -227,24 +227,17 @@ The [2026-12-07 run](eval/results/2026-12-07/README.md) with composite icons (pi
 primary pick at **74.7% / 63.9%**, gave 6.3% of the names a composite, and cost **$1.26 per 1,000** (mean 29,929
 tokens, p50/p90 524/568 ms).
 
-The results below were measured with the earlier 899-emoji catalog.
-
-The published 2026-10-27 Worker result is **70.4% accept / 59.0% top-1** on its original 1,000 rows.
-The current deduplicated benchmark contains **969 names**. For an aligned comparison, replay the last
-saved Worker answer per name against the current accepted labels: **70.3% accept / 59.0% top-1**.
 Production confidence thresholds apply to direct `jev-two-stage` runs too. Input tokens include both
 stages; failures keep reported usage plus unknown attempts. Cost uses
 [TypeSafe's $0.042 per million input tokens](https://docs.typesafe.ai/models), with output tokens free;
 unknown usage is conservatively charged at 65,536 tokens per attempt. Cache hits cost no Jev tokens.
 
-
-The [2026-10-28 report](eval/results/2026-10-28/README.md) contains all runs and their limits.
-The final full run scored **73.3% accept / 62.5% top-1**, versus the aligned old Worker's
-**70.3% / 59.0%**. Mean input was 23,665 tokens; direct latency p50/p90 was 526/628 ms;
-estimated cost including unknown attempts was **$1.005 per 1,000 uncached gifts** (old direct replay:
-7,952 tokens and $0.334). **The 85%+ quality target remains unmet**. Danis has accepted the current result for a production
-trial; 85% remains an improvement target rather than a deployment gate. The 83% model-selection pilot is exploratory and does not replace the full result.
-
+Results for the earlier 899-emoji catalog, the model pilot and the prompt comparison are in the
+[2026-10-28 report](eval/results/2026-10-28/README.md), the
+[production-trial note](eval/results/2026-10-28/production-trial.md) and the
+[200-case prompt comparison](eval/results/2026-10-28/actions-40660807139-1/study.md). The two simpler prompts lost
+accuracy, so the production prompt is kept. The 85% accept target is still unmet, but Danis accepted the picker for
+production, so it is a target and not a deployment gate.
 
 ### Prompt experiments without deploying
 
@@ -255,9 +248,9 @@ Every benchmark mode skips the deploy job and uses only the existing repository 
 Cloudflare credentials are not supplied to that job. `none` keeps the usual deploy behavior.
 
 ```sh
-gh workflow run icon-worker.yml --ref feature/jev-two-stage-cldr -f benchmark=compare-prompts
+gh workflow run icon-worker.yml --ref master -f benchmark=compare-prompts
 # Or locally with a privately supplied key:
-node --experimental-strip-types eval/prompt-study.ts --out-dir eval/results/2026-10-28/new-study
+node --experimental-strip-types eval/prompt-study.ts --out-dir eval/results/$(date +%F)/new-study
 node --experimental-strip-types eval/prompt-study.ts --dry-run
 ```
 
@@ -272,19 +265,7 @@ The study includes the app's price question by default (`--currency RUB`); `USD`
 available and the choice is saved in the configuration. Regular `bench.ts` keeps its historical
 icon-only default and accepts `--currency RUB|USD` when measuring the current app request.
 
-The regular benchmark now counts failed provider requests separately from intentional `null`
+The regular benchmark counts failed provider requests separately from intentional `null`
 answers. `--compare` re-scores the last saved answer per name against the current case names and
 labels, and rejects incomplete runs, so old 1,000-row runs can be compared with the current 969.
 Historical raw files and their original reports stay unchanged.
-
-
-The [200-case prompt comparison](eval/results/2026-10-28/actions-40660807139-1/study.md)
-uses the same random sample and RUB price question for all variants: current 74.0%, short 69.0%,
-compact 68.5%. Stage-one reachability falls from 88.0% to 83.5% / 82.0%, so the current production
-prompt is retained. All prompts, requests, results and selection reasoning are saved alongside the report.
-
-
-[Production-trial validation](eval/results/2026-10-28/production-trial.md) confirms **73.4% accept /
-62.4% top-1** on all 969 cases with the app's RUB price question, no provider errors, and an estimated
-**$1.015 per 1,000 uncached gifts**. Simpler prompts were measured and rejected; the production prompt
-stays unchanged. The full request/trace data is in the linked Actions run folder.
