@@ -52,8 +52,6 @@ struct GiftViewpointTests {
         }
         let sections = BuildGiftTimelineUseCase().execute(
             gifts: [gift("a", month: 3, value: 10), gift("b", month: 3, value: 5), gift("c", month: 4, value: 7)],
-            filter: "all",
-            relativeTo: nil,
             displayYear: year,
             locale: Locale(identifier: "en_US")
         )

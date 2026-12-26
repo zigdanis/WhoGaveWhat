@@ -51,18 +51,6 @@ struct PersonPhotoCropLayout {
         )
     }
 
-    func sourceRect(zoom: CGFloat, offset: CGSize) -> CGRect {
-        let displayedRect = imageRect(zoom: zoom, offset: offset)
-        let factorX = imageSize.width / displayedRect.width
-        let factorY = imageSize.height / displayedRect.height
-        return CGRect(
-            x: (cropRect.minX - displayedRect.minX) * factorX,
-            y: (cropRect.minY - displayedRect.minY) * factorY,
-            width: cropRect.width * factorX,
-            height: cropRect.height * factorY
-        )
-    }
-
     func outputImageRect(pixelSide: CGFloat, zoom: CGFloat, offset: CGSize) -> CGRect {
         let displayedRect = imageRect(zoom: zoom, offset: offset)
         let outputScale = pixelSide / cropRect.width

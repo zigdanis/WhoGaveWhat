@@ -76,9 +76,6 @@ struct MonitoringConfiguration: Equatable {
         !isSimulator && !isVerificationLaunch
     }
 
-    var isPostHogConfigured: Bool { postHogAPIKey != nil }
-    var isSentryConfigured: Bool { sentryDSN != nil }
-
     /// The environment tag both services show.
     var environmentName: String {
         if isDebugBuild { return "debug" }
