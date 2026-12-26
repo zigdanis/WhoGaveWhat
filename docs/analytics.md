@@ -141,8 +141,8 @@ Auth Tokens) with `org:read`, `project:read`, `event:read` and `team:read`; the 
 used by CI has only `org:ci` and cannot read events. `.sentryclirc` carries the org and project, so
 `sentry issue list` and `sentry event list` need no arguments.
 
-Keep both keys in a password manager (Danis: the Passwords app on the Mac). They are personal
-read keys, separate from the public client keys above and from `SENTRY_AUTH_TOKEN` in CI.
+Keep the Sentry token in a password manager (Danis: the Passwords app on the Mac). It and the PostHog key are
+personal read keys, separate from the public client keys above and from `SENTRY_AUTH_TOKEN` in CI.
 
 ## App Store privacy
 

@@ -36,23 +36,22 @@ _spec.loader.exec_module(tools)
 ROOT = Path(__file__).resolve().parents[1]
 LOCALES = ("en-US", "ru")
 # One App Store Connect screenshot set: Apple's accepted portrait sizes, the file name prefix that keeps the sets
-# apart in one language folder (deliver sorts files by name and sorts them into sets by size), and either the one
-# Simulator model the set needs or the model name patterns it accepts, most preferred first. A pattern's number
-# group, when it has one, prefers the newest model.
-Display = collections.namedtuple("Display", "key title sizes prefix device models")
+# apart in one language folder (deliver sorts files by name and sorts them into sets by size), and the Simulator
+# model name patterns it accepts.
+Display = collections.namedtuple("Display", "key title sizes prefix models")
 # Apple requires at least one screenshot for iPhone with Dynamic Island (medium display), the 6.3-inch set.
-IPHONE_63 = Display("iphone-6.3", "6.3-inch", frozenset({(1206, 2622), (1179, 2556)}), "medium_", None,
+IPHONE_63 = Display("iphone-6.3", "6.3-inch", frozenset({(1206, 2622), (1179, 2556)}), "medium_",
                     (r"iPhone (\d+) Pro",))
 # Without a Dynamic Island large set Apple also requires Face ID large, the 6.5-inch set; the MacPro pool keeps
 # iPhone 14 Plus for it, so only one Dynamic Island set is shot.
 # Only models whose screen is one of these sizes: iPhone 15 Plus and 14 Pro Max onwards are 1290×2796.
-IPHONE_65 = Display("iphone-6.5", "6.5-inch", frozenset({(1284, 2778), (1242, 2688)}), "large_", None,
+IPHONE_65 = Display("iphone-6.5", "6.5-inch", frozenset({(1284, 2778), (1242, 2688)}), "large_",
                     (r"iPhone 14 Plus", r"iPhone 1[1-3] Pro Max"))
 # The iPhone Duo Simulator boots folded, so its screenshots show the outer display.
-IPHONE_DUO = Display("iphone-duo", "iPhone Duo outer display", frozenset({(1398, 2034)}), "duo_", "iPhone Duo", ())
+IPHONE_DUO = Display("iphone-duo", "iPhone Duo outer display", frozenset({(1398, 2034)}), "duo_", (r"iPhone Duo",))
 # Apple requires the 13-inch iPad set once the app runs on iPad; smaller iPads get it scaled down. fastlane deliver
 # files both sizes under the 13-inch display type (APP_IPAD_PRO_3GEN_129).
-IPAD_13 = Display("ipad-13", "13-inch iPad", frozenset({(2064, 2752), (2048, 2732)}), "ipad_", None,
+IPAD_13 = Display("ipad-13", "13-inch iPad", frozenset({(2064, 2752), (2048, 2732)}), "ipad_",
                   (r"iPad Pro 13-inch \(M(\d+)\)", r"iPad Air 13-inch \(M(\d+)\)"))
 DISPLAYS = {display.key: display for display in (IPHONE_63, IPHONE_65, IPHONE_DUO, IPAD_13)}
 MIN_SHOTS = 5
@@ -81,9 +80,7 @@ def _runtime_name(identifier):
 
 
 def fits_display(name, display):
-    """Whether a Simulator model can produce `display`: its one model, or a name matching one of its patterns."""
-    if display.device is not None:
-        return name == display.device
+    """Whether a Simulator model can produce `display`: its name matches one of the set's patterns."""
     return any(re.fullmatch(pattern, name) for pattern in display.models)
 
 
@@ -102,7 +99,7 @@ def pool_device(payload, simulator_id, display):
                 raise ValueError(f"Simulator {simulator_id} ({device.get('name')}) is unavailable")
             name = device.get("name", "")
             if not fits_display(name, display):
-                expected = display.device or " or ".join(display.models)
+                expected = " or ".join(display.models)
                 raise ValueError(f"{name} does not produce the {display.title} set; it needs {expected}")
             return {"udid": device["udid"], "device": name, "runtime": _runtime_name(runtime_identifier),
                     "state": device.get("state")}
@@ -113,6 +110,11 @@ def pool_device(payload, simulator_id, display):
 
 def output_name(number, slug, prefix=""):
     return f"{prefix}{number:02d}_{slug}.png"
+
+
+def output_pattern(display):
+    """Matches the file names `output_name` gives to `display`'s shots; the groups are the number and the slug."""
+    return re.compile(rf"{re.escape(display.prefix)}(\d{{2}})_([a-z0-9]+(?:-[a-z0-9]+)*)\.png")
 
 
 def plan_outputs(manifest, locale):
@@ -275,7 +277,7 @@ def render_review(sets, title="WhoGaveWhat App Store screenshots: every set", so
     return "\n".join(parts) + "\n"
 
 
-def combine_sets(parts, out, displays=tuple(DISPLAYS)):
+def combine_sets(parts, out):
     """Merge the per-set artifacts `<parts>/store-screenshots-<display>` into `<out>/screenshots/<locale>/`.
 
     This is the layout that is uploaded: one folder per language holding every set. Each
@@ -283,10 +285,10 @@ def combine_sets(parts, out, displays=tuple(DISPLAYS)):
     `[(display, metadata, shots_by_locale)]` in the order of `DISPLAYS`.
     """
     found = {path.name.removeprefix("store-screenshots-") for path in parts.iterdir() if path.is_dir()}
-    if found != set(displays):
-        raise ValueError(f"Expected the screenshot sets {sorted(displays)}, got {sorted(found)}")
+    if found != set(DISPLAYS):
+        raise ValueError(f"Expected the screenshot sets {sorted(DISPLAYS)}, got {sorted(found)}")
     sets = []
-    for display in (display for key, display in DISPLAYS.items() if key in displays):
+    for display in DISPLAYS.values():
         part = parts / f"store-screenshots-{display.key}"
         (out / display.key).mkdir(parents=True)
         metadata = json.loads((part / "metadata.json").read_text())
@@ -298,7 +300,7 @@ def combine_sets(parts, out, displays=tuple(DISPLAYS)):
         languages = sorted(path.name for path in (part / "screenshots").iterdir())
         if set(languages) - set(LOCALES):
             raise ValueError(f"{display.key} has unexpected language folders: {languages}")
-        pattern = re.compile(rf"{re.escape(display.prefix)}(\d{{2}})_([a-z0-9]+(?:-[a-z0-9]+)*)\.png")
+        pattern = output_pattern(display)
         shots_by_locale = {}
         for locale in (locale for locale in LOCALES if locale in languages):
             shots = []
@@ -326,7 +328,7 @@ def read_combined(directory):
         if not (directory / display.key / "metadata.json").is_file():
             continue
         metadata = json.loads((directory / display.key / "metadata.json").read_text())
-        pattern = re.compile(rf"{re.escape(display.prefix)}(\d{{2}})_([a-z0-9]+(?:-[a-z0-9]+)*)\.png")
+        pattern = output_pattern(display)
         shots_by_locale = {}
         for locale in LOCALES:
             shots = []
@@ -443,7 +445,7 @@ def override_status_bar(directory, simulator_id, attempts=STATUS_BAR_ATTEMPTS):
             return "overridden"
         except tools.NativeCommandError as error:
             print(f"Status bar override attempt {attempt} failed: {error}", flush=True)
-    print("::warning::The status bar override failed; screenshots show the Simulator's real status bar", flush=True)
+    print("warning: The status bar override failed; screenshots show the Simulator's real status bar", flush=True)
     return "real"
 
 
@@ -467,15 +469,12 @@ def release_device(directory, metadata, simulator_id, booted_here):
 
 
 def run(directory, simulator_id, locales=LOCALES, display=IPHONE_63):
-    """Capture one set on the existing Simulator `simulator_id`. The caller holds MacPro's simulator queue slot."""
+    """Capture one set on the existing Simulator `simulator_id`."""
     directory = directory.resolve()
     directory.mkdir(parents=True, exist_ok=True)
     clear_previous_outputs(directory)
     head = os.environ.get("HEAD_SHA") or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, cwd=ROOT).strip()
-    metadata = {"head_sha": head, "run_id": os.environ.get("GITHUB_RUN_ID", "local"),
-                "xcode": os.environ.get("XCODE_VERSION", "selected local Xcode"), "locales": list(locales),
-                "display": display.key,
-                "outcome": "failure"}
+    metadata = {"head_sha": head, "locales": list(locales), "display": display.key, "outcome": "failure"}
     shots_by_locale = {}
     failed_bundles = []
     booted_here = False
@@ -547,12 +546,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="Output folder; screenshots go to <directory>/screenshots/<locale>/")
     parser.add_argument("--combine", type=Path, metavar="PARTS",
-                        help="Instead of capturing, merge the downloaded store-screenshots-<display> artifacts in PARTS "
+                        help="Instead of capturing, merge the store-screenshots-<display> folders in PARTS "
                              "into the output folder and write one review page of every set")
     parser.add_argument("--review-page", type=Path, metavar="FILE",
                         help="Instead of capturing, write a self-contained review page of the combined folder "
-                             "(a store-screenshots artifact) to FILE, with the images embedded")
-    parser.add_argument("--note", help="A line of context for --review-page, such as the run it shows")
+                             "(written by --combine) to FILE, with the images embedded")
+    parser.add_argument("--note", help="A line of context for --review-page, such as the commit and PR it shows")
     parser.add_argument("--check", action="store_true",
                         help="Instead of capturing, check that the combined folder holds every set from one commit")
     parser.add_argument("--display", choices=sorted(DISPLAYS), default=IPHONE_63.key,

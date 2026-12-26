@@ -15,7 +15,7 @@ set -euo pipefail
 # Then: scripts/posthog-cli.sh api --agent-help
 #       scripts/posthog-cli.sh api call --json execute-sql '{"query":"SELECT event, count() FROM events WHERE timestamp > now() - INTERVAL 1 DAY GROUP BY event"}'
 # POSTHOG_CLI_API_KEY already in the environment, or POSTHOG_CLI_DOTENV_FILE, overrides the vault.
-VAULT_FILE="${WHOGAVEWHAT_POSTHOG_VAULT:-$HOME/workspace/home/secrets/whogavewhat/posthog-cli.env}"
+VAULT_FILE=$HOME/workspace/home/secrets/whogavewhat/posthog-cli.env
 if [ -z "${POSTHOG_CLI_API_KEY:-}" ] && [ -z "${POSTHOG_CLI_DOTENV_FILE:-}" ]; then
   sops=$(command -v sops || true)
   [ -n "$sops" ] || [ ! -x "$HOME/.local/bin/sops" ] || sops=$HOME/.local/bin/sops

@@ -1,8 +1,7 @@
 # WhoGaveWhat release lanes
 
 Use `python3 scripts/testflight.py` for manual commands from Linux/T3.
-These lanes run inside the protected manual workflow; local `beta`, ad hoc project version bumps and tag pushes are
-no longer supported.
+These lanes run only inside the protected manual `TestFlight` and `App Store metadata` workflows.
 
 | Lane | Operation |
 | --- | --- |
@@ -46,5 +45,5 @@ for test in fastlane/tests/test_*.rb; do
   bundle exec ruby "$test"
 done
 ```
- Release archive/export requires the explicit bounded
-exception documented in the operations guide.
+
+A release archive is built only while the GitHub variable `ALLOW_NATIVE_RELEASE_BUILD` is `true`.

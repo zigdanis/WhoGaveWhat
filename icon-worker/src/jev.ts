@@ -224,10 +224,6 @@ async function requestStage(
   let unknownUsageAttempts = 0;
   let inputTokens = 0;
   for (let attempt = 1; attempt <= options.maxAttempts; attempt++) {
-    if (deadline.aborted) {
-      lastError = new JevError("timeout");
-      break;
-    }
     if (attempt > 1) await backoff(200 * attempt + Math.floor(Math.random() * 200), sleep, deadline);
     if (deadline.aborted) {
       lastError = new JevError("timeout");
@@ -259,15 +255,16 @@ async function requestStage(
       lastError = new JevError(error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network");
       continue;
     }
+    // A malformed choice can still carry valid billable usage.
+    const usage = parseUsage(json);
+    if (usage === null) unknownUsageAttempts += 1;
+    else inputTokens = usage;
     try {
-      // A malformed choice can still carry valid billable usage.
-      inputTokens = parseUsage(json);
       return {
         answer: parseAnswer(json, subgroups, currency),
         unknownUsageAttempts,
       };
     } catch (error) {
-      if (!hasUsage(json)) unknownUsageAttempts += 1;
       lastError = error instanceof JevError ? error : new JevError("invalid answer");
       break;
     }
@@ -291,19 +288,10 @@ async function backoff(ms: number, sleep: (ms: number) => Promise<void>, deadlin
   }
 }
 
-function hasUsage(json: unknown): boolean {
-  try {
-    parseUsage(json);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function parseUsage(json: unknown): number {
+/** The input tokens Jev reports, or null when missing or invalid. */
+function parseUsage(json: unknown): number | null {
   const tokens = (json as { usage?: { input_tokens?: unknown } } | null)?.usage?.input_tokens;
-  if (typeof tokens !== "number" || !Number.isSafeInteger(tokens) || tokens < 0) throw new JevError("bad usage");
-  return tokens;
+  return typeof tokens === "number" && Number.isSafeInteger(tokens) && tokens >= 0 ? tokens : null;
 }
 
 function isRetryable(status: number): boolean {
@@ -337,9 +325,9 @@ export function parseAnswer(json: unknown, subgroups: string[] = [], currency?: 
   const root = json as {
     model?: unknown;
     answers?: Record<string, { choice?: unknown; confidence?: unknown; probabilities?: unknown } | undefined>;
-    usage?: { input_tokens?: unknown };
   } | null;
   const inputTokens = parseUsage(json);
+  if (inputTokens === null) throw new JevError("bad usage");
   const stageOne = subgroups.length === 0;
   const parsed = parseChoice(
     stageOne ? root?.answers?.group : root?.answers?.icon,
@@ -418,11 +406,6 @@ export function parseProbabilities(raw: unknown, options: Record<string, string>
   return total > 0 && total <= 1.1 ? result : null;
 }
 
-/** The most probable other subgroup, when stage one gives it at least SECOND_GROUP_MIN_PROBABILITY. */
-export function runnerUp(first: ChoiceAnswer, exclude: string[] = [first.key]): string | undefined {
-  return otherSubgroups(first, exclude, SECOND_GROUP_MIN_PROBABILITY)[0];
-}
-
 /** Subgroups other than `exclude` and none, by stage one's probability, with at least `min` of it. */
 function otherSubgroups(first: ChoiceAnswer, exclude: string[], min: number): string[] {
   return Object.entries(first.probabilities ?? {})
@@ -441,7 +424,7 @@ export function stageTwoSubgroups(first: ChoiceAnswer, parts: number): string[] 
   const subgroups = withHalf(first.key);
   const others =
     parts < 2
-      ? [runnerUp(first, subgroups)].filter((key) => key !== undefined)
+      ? otherSubgroups(first, subgroups, SECOND_GROUP_MIN_PROBABILITY).slice(0, 1)
       : otherSubgroups(first, subgroups, PART_GROUP_MIN_PROBABILITY)
           // Both halves of a split subgroup are one candidate part.
           .filter((key, index, keys) => !keys.slice(0, index).includes(SPLIT_SIBLINGS[key]))
@@ -494,7 +477,7 @@ function rankedIcons(answer: ChoiceAnswer): [string, number][] {
  * is noise. A missing distribution falls back to the question's own choice with its confidence (and the
  * selected subgroup to stage one's confidence), so without any probabilities the list is just the primary choice.
  */
-export function rankAlternatives(first: ChoiceAnswer, answers: SubgroupAnswer[], primary = answers[0]): string[] {
+export function rankAlternatives(first: ChoiceAnswer, answers: SubgroupAnswer[], primary: SubgroupAnswer): string[] {
   const scored = answers.flatMap((answer) => {
     // The primary's other half lent its probability to the primary; its own options are noise around a miss.
     if (answer !== primary && answer.subgroup === SPLIT_SIBLINGS[primary.subgroup]) return [];
@@ -502,14 +485,11 @@ export function rankAlternatives(first: ChoiceAnswer, answers: SubgroupAnswer[],
     return rankedIcons(answer).map(([key, probability]) => ({ key, score: weight * probability }));
   });
   // A stable sort keeps the selected subgroup's options ahead on ties.
-  return [
-    ...new Set(
-      scored
-        .filter((candidate) => candidate.score >= MIN_ALTERNATIVE_PROBABILITY)
-        .sort((a, b) => b.score - a.score)
-        .map((candidate) => candidate.key),
-    ),
-  ].slice(0, MAX_ALTERNATIVES);
+  return scored
+    .filter((candidate) => candidate.score >= MIN_ALTERNATIVE_PROBABILITY)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, MAX_ALTERNATIVES)
+    .map((candidate) => candidate.key);
 }
 
 /**
@@ -523,17 +503,15 @@ export function rankAlternatives(first: ChoiceAnswer, answers: SubgroupAnswer[],
  */
 export function composeIcon(primary: SubgroupAnswer, answers: SubgroupAnswer[], parts: number): string[] {
   if (parts < 2 || !isIcon(primary.key)) return [];
-  const limit = Math.min(parts, MAX_PARTS);
   const chosen = [primary.key];
-  const emoji = (key: string) => ICONS[key]?.emoji;
   // A further subgroup's `none` is no reason to skip it: its question asks for the whole gift, which is usually not a
   // member (a mug with a cat answers none 74%, 😺 20% in cat faces).
   const candidates = (answer: ChoiceAnswer) =>
     rankedIcons(answer).filter(([, probability]) => probability >= MIN_PART_PROBABILITY);
   const take = (answer: ChoiceAnswer, count: number) => {
     for (const [key] of candidates(answer)) {
-      if (chosen.length >= limit || count === 0) break;
-      if (chosen.some((other) => emoji(other) === emoji(key))) continue;
+      if (chosen.length >= parts || count === 0) break;
+      if (chosen.includes(key)) continue;
       chosen.push(key);
       count -= 1;
     }
@@ -551,6 +529,6 @@ export function composeIcon(primary: SubgroupAnswer, answers: SubgroupAnswer[], 
   const sameGroup = (answer: SubgroupAnswer) => SUBGROUPS[answer.subgroup]?.group === SUBGROUPS[primary.subgroup]?.group;
   for (const answer of [...others.filter((a) => !sameGroup(a)), ...others.filter(sameGroup)]) take(answer, 1);
   // Only after another subgroup gave a part, so a set is never two guesses for one item.
-  if (limit === 3 && chosen.length >= 2) take(primary, MAX_PARTS);
+  if (parts === 3 && chosen.length >= 2) take(primary, MAX_PARTS);
   return chosen.length < 2 ? [] : [...chosen.slice(1), chosen[0]];
 }

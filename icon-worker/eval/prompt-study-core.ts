@@ -7,7 +7,8 @@
 import { CATALOG_VERSION, GENERIC_KEY, ICONS, SUBGROUPS, describeIcon } from "../src/cldr-catalog.ts";
 import { JevError, PICKER_VERSION, chooseIcon, jevRequestBody, type JevAnswer } from "../src/jev.ts";
 import type { Currency } from "../src/prices.ts";
-import { SUBGROUP_NOTES } from "../scripts/build-cldr-catalog.ts";
+import { SUBGROUP_NOTES, subgroupText } from "../scripts/build-cldr-catalog.ts";
+import { normalize } from "./scoring.ts";
 
 export interface Case {
   name: string;
@@ -47,7 +48,7 @@ export const FATAL_STATUSES: ReadonlySet<number> = new Set([401, 402, 403]);
 const FATAL_BODY =
   /insufficient[ _-]+(?:balance|credits?|funds)|(?:balance|credits?|funds).*(?:exhausted|depleted|too low)|payment[ _-]+required|credit[ _-]+limit/i;
 
-export const normalize = (emoji: string | null) => (emoji ?? "🎁").replace(/️/g, "");
+export { normalize };
 
 // ---------- variants ----------
 
@@ -76,9 +77,10 @@ function compactSubgroup(key: string): string {
   const note = SUBGROUP_NOTES[subgroup.subgroup];
   if (!note) throw new Error(`no SUBGROUP_NOTES entry for ${subgroup.subgroup}`);
   const names = spread(subgroup.keys, MAX_EXAMPLES).map((iconKey) => ICONS[iconKey]);
-  return (
-    `Includes: ${note.en[0]}; excludes: ${note.en[1]}; examples: ${names.map((i) => i.en.tts).join(", ")} | ` +
-    `Включает: ${note.ru[0]}; не включает: ${note.ru[1]}; примеры: ${names.map((i) => i.ru.tts).join(", ")}`
+  return subgroupText(
+    note,
+    names.map((i) => i.en.tts),
+    names.map((i) => i.ru.tts),
   );
 }
 
@@ -141,7 +143,7 @@ export function rewriteBody(variant: Variant, bodyText: string): { text: string;
       : [];
   if (!names.length) throw new Error("request has neither a group nor an icon question");
   const stage: Stage = names[0] === "group" ? 1 : 2;
-  for (const name of names.filter((question) => body.questions[question])) {
+  for (const name of names) {
     const original = body.questions[name];
     const rewritten = variant.rewrite(stage, { instructions: original.instructions, criteria: original.criteria });
     const same =
@@ -298,6 +300,7 @@ export async function runCase(
   caseIndex: number,
   options: RunOptions,
 ): Promise<StudyResult> {
+  const { currency = DEFAULT_CURRENCY } = options;
   const trace: TraceAttempt[] = [];
   const started = performance.now();
   let answer: JevAnswer | undefined;
@@ -309,7 +312,7 @@ export async function runCase(
     const outcome = await chooseIcon(item.name, {
       apiKey: options.apiKey,
       model: options.model,
-      currency: options.currency === null ? undefined : (options.currency ?? DEFAULT_CURRENCY),
+      currency: currency ?? undefined,
       attemptTimeoutMs: ATTEMPT_TIMEOUT_MS,
       maxAttempts: MAX_ATTEMPTS,
       fetcher: studyFetcher(variant, options.fetcher ?? fetch, trace),
@@ -559,37 +562,30 @@ export interface StudyDocument {
   results: StudyResult[];
 }
 
-/** The instructions a variant sends, for the saved config. Taken from the real production bodies. */
+/** The questions a variant sends in stage one, or in stage two for `subgroup`. Taken from the real production bodies. */
+function sentQuestions(variant: Variant, currency: Currency | null, subgroup?: string) {
+  const body =
+    subgroup === undefined
+      ? jevRequestBody("x", "m", currency ?? undefined)
+      : jevRequestBody("x", "m", undefined, [subgroup]);
+  return (JSON.parse(rewriteBody(variant, JSON.stringify(body)).text) as JevBody).questions;
+}
+
+/** The instructions a variant sends, for the saved config. */
 export function variantInstructions(variant: Variant, currency: Currency | null = DEFAULT_CURRENCY) {
   const [first] = Object.keys(SUBGROUPS);
-  const text = (subgroup?: string) => {
-    const body = JSON.parse(
-      rewriteBody(
-        variant,
-        JSON.stringify(
-          jevRequestBody("x", "m", subgroup === undefined ? (currency ?? undefined) : undefined, subgroup === undefined ? [] : [subgroup]),
-        ),
-      ).text,
-    ) as JevBody;
-    return (body.questions.group ?? body.questions.icon).instructions;
+  return {
+    stage1: sentQuestions(variant, currency).group.instructions,
+    stage2: sentQuestions(variant, currency, first).icon.instructions,
   };
-  return { stage1: text(), stage2: text(first) };
 }
 
 /** Every question each variant sends (stage 1, and stage 2 for every subgroup), for the saved prompts file. */
 export function variantPrompts(variant: Variant, currency: Currency | null = DEFAULT_CURRENCY) {
-  const question = (subgroup?: string) => {
-    const body = JSON.parse(
-      rewriteBody(
-        variant,
-        JSON.stringify(
-          jevRequestBody("x", "m", subgroup === undefined ? (currency ?? undefined) : undefined, subgroup === undefined ? [] : [subgroup]),
-        ),
-      ).text,
-    ) as JevBody;
-    return body.questions;
+  return {
+    stage1: sentQuestions(variant, currency),
+    stage2: Object.fromEntries(Object.keys(SUBGROUPS).map((key) => [key, sentQuestions(variant, currency, key)])),
   };
-  return { stage1: question(), stage2: Object.fromEntries(Object.keys(SUBGROUPS).map((key) => [key, question(key)])) };
 }
 
 export function buildDocument(input: {
@@ -609,6 +605,7 @@ export function buildDocument(input: {
   status: StudyDocument["status"];
   abortReason?: string;
 }): StudyDocument {
+  const { currency = DEFAULT_CURRENCY } = input.options;
   const byVariant = (name: string) => input.results.filter((r) => r.variant === name);
   const metrics = Object.fromEntries(input.variants.map((v) => [v.name, summarizeVariant(byVariant(v.name))]));
   // Every variant against the first one listed (baseline by default).
@@ -628,13 +625,10 @@ export function buildDocument(input: {
       variants: input.variants.map((v) => ({
         name: v.name,
         description: v.description,
-        instructions: variantInstructions(
-          v,
-          input.options.currency === null ? null : (input.options.currency ?? DEFAULT_CURRENCY),
-        ),
+        instructions: variantInstructions(v, currency),
       })),
       model: input.options.model,
-      currency: input.options.currency === null ? null : (input.options.currency ?? DEFAULT_CURRENCY),
+      currency,
       pickerVersion: PICKER_VERSION,
       catalogVersion: CATALOG_VERSION,
       minConfidence: MIN_CONFIDENCE,

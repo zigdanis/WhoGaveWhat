@@ -27,7 +27,7 @@ export interface CatalogSubgroup {
   description: string;
 }
 
-/** The option meaning "no icon here depicts the gift"; its emoji is 🎁 for compatibility with the flat catalog. */
+/** The option meaning "no icon here depicts the gift"; its emoji is 🎁, the app's default gift icon. */
 export const GENERIC_KEY = "none";
 
 export const CATALOG_VERSION = "cldr-342bef72ac46";
@@ -1835,5 +1835,3 @@ export function describeIcon(icon: CatalogIcon, maxKeywords = Infinity): string 
   const [en, ru] = [part(icon.en), part(icon.ru)];
   return `${en[0]}${en.length > 1 ? `: ${en.slice(1).join(", ")}` : ""} | ${ru[0]}${ru.length > 1 ? `: ${ru.slice(1).join(", ")}` : ""}`;
 }
-
-

@@ -3,8 +3,7 @@
 // rate is (to - from) / dur.
 
 export type Locale = 'en' | 'ru';
-/** `slow` is the dark theme recorded with the Simulator's slow animations on (UI transitions ~4-5x slower). */
-export type Theme = 'dark' | 'light' | 'slow' | 'story';
+export type Theme = 'dark' | 'light' | 'story';
 export type Clip = 'home' | 'add' | 'person' | 'insights';
 
 export type Segment = {
@@ -158,100 +157,9 @@ export const colors = {
   muted: 'rgba(255,255,255,0.68)',
 };
 
-/** Frames of a segment list laid end to end with `overlap` frames of crossfade between pieces. */
-export const segmentFrames = (segs: Segment[], overlap: number) =>
-  segs.reduce((sum, s, i) => sum + Math.round(s.dur * FPS) - (i > 0 ? overlap : 0), 0);
-
 /** Total frames of a segment list as Footage lays it out. */
 export const footageFrames = (segs: Segment[], overlap: number) =>
   segs.reduce((sum, s, i) => sum + Math.round(s.dur * FPS) - (i === 0 ? 0 : (s.fade ?? overlap)), 0);
-
-/**
- * Speed-ramped pieces for variant D, cut around the taps that the recordings logged
- * (public/footage/telemetry). UI animations play in real time; typing runs faster and the
- * still screen between taps is cut on a hard cut, so the cut does not show.
- */
-export const rampedTour = (locale: Locale) => {
-  const en = locale === 'en';
-  const addTaps = en ? [17.4, 19.5, 21.7, 23.9, 25.9, 28.6] : [16.2, 18.3, 20.6, 22.8, 24.8, 27.5];
-  const pick = addTaps.slice(0, 5).map((t) => win('add', t - 0.15, t + 0.8, 1, 3));
-  const save = win('add', addTaps[5] - 0.15, addTaps[5] + 1.45, 1, 3);
-  // Still form with the suggested icon and price, held (slowed) for the callout.
-  const hold = en ? win('add', 16.6, 17.25, 0.5, 8) : win('add', 15.4, 16.05, 0.5, 8);
-  pick[0] = {...pick[0], fade: 0, from: hold.to};
-  pick[0].dur = pick[0].to - pick[0].from;
-  const add = [
-    en ? win('add', 5.75, 7.1) : win('add', 2.65, 4.05),
-    en ? win('add', 8.9, 14.55, 1.5, 6) : win('add', 5.8, 13.2, 1.9, 6),
-    hold,
-    ...pick,
-    save,
-  ];
-  const personTaps = en ? [4.4, 7.5, 9.9] : [4.4, 7.4, 9.8];
-  const person = [
-    win('person', personTaps[0] - 0.15, personTaps[0] + 0.95),
-    win('person', personTaps[1] - 0.15, personTaps[1] + 0.75, 1, 3),
-    win('person', personTaps[2] - 0.15, personTaps[2] + 0.85, 1, 3),
-  ];
-  const scrollAt = en ? 5.7 : 5.6;
-  const insights = [win('insights', 2.2, 3.6), win('insights', scrollAt - 0.1, scrollAt + 2.0, 1, 3)];
-  return {add, person, insights, holdIndex: 2};
-};
-
-/**
- * One UI transition from the slow-animation recordings: the first `split` of it plays at `slow`
- * (slower than real life), the settling tail at `fast`. The first piece crossfades in over `fade` frames.
- */
-const ramp = (clip: Clip, from: number, to: number, fade = 3, split = 0.7, slow = 2.8, fast = 7): Segment[] => {
-  const mid = from + (to - from) * split;
-  return [win(clip, from, mid, slow, fade), win(clip, mid, to, fast, 0)];
-};
-
-/**
- * An earlier cut of variant D from the slow-animation recordings (public/footage/slow; D now uses storyTour). Tap times come from
- * the recordings' telemetry and the motion spans from scripts/motion-spans.py; the still screen between
- * transitions is cut out on hard cuts, typing runs faster than real time.
- */
-export const slowTour = (locale: Locale) => {
-  const en = locale === 'en';
-  const add = en
-    ? [
-        ...ramp('add', 10.4, 16.2, 0),
-        win('add', 18.8, 24.2, 1.9, 4),
-        win('add', 24.2, 25.6, 1, 0), // icon and price appear and hold
-        ...ramp('add', 37.9, 43.3),
-        ...ramp('add', 45.25, 48.7),
-        ...ramp('add', 52.3, 57.8),
-        ...ramp('add', 59.7, 63.9),
-        ...ramp('add', 66.6, 69.5),
-        ...ramp('add', 76.45, 81.5),
-        win('add', 81.5, 82.3, 1, 0),
-      ]
-    : [
-        ...ramp('add', 10.4, 16.3, 0),
-        win('add', 18.8, 25.7, 2.2, 4),
-        win('add', 25.7, 27.1, 1, 0),
-        ...ramp('add', 39.7, 45.5),
-        ...ramp('add', 47.1, 50.8),
-        ...ramp('add', 54.2, 59.6),
-        ...ramp('add', 61.6, 65.9),
-        ...ramp('add', 68.5, 71.3),
-        ...ramp('add', 78.4, 83.3),
-        win('add', 83.3, 84.1, 1, 0),
-      ];
-  const person = [
-    ...ramp('person', 16.7, en ? 21.7 : 21.8, 0),
-    win('person', en ? 21.7 : 21.8, en ? 22.3 : 22.4, 1, 0),
-    ...ramp('person', 28.6, en ? 33.1 : 33.2),
-  ];
-  const insights = [
-    ...ramp('insights', 9.4, 13.0, 0),
-    win('insights', 13.0, 13.8, 1, 0),
-    ...ramp('insights', 24.3, 27.5),
-    win('insights', 27.5, 28.3, 1, 0),
-  ];
-  return {add, person, insights, holdIndex: 3, calloutDelay: en ? 9 : 2};
-};
 
 /** Frame where each piece starts when Footage lays the list out. */
 export const pieceStarts = (segs: Segment[], overlap: number) => {

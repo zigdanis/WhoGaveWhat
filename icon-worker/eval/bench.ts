@@ -14,19 +14,23 @@
 //
 // Scoring: a pick passes when it is in the case's `accept` list (variation selectors ignored). `null` counts as 🎁.
 // `top1` is the stricter share where the pick equals the first (best) accepted emoji.
-import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { loadCases } from "./cases.ts";
+import {
+  ATTEMPT_TIMEOUT_MS,
+  DEFAULT_MODEL,
+  INPUT_USD_PER_MILLION,
+  MAX_ATTEMPTS,
+  MIN_CONFIDENCE,
+  UNKNOWN_USAGE_TOKENS,
+  type Case,
+} from "./prompt-study-core.ts";
 import { normalize, failedPick, scoreResult, alignResults } from "./scoring.ts";
 import { ICONS, GENERIC_KEY, CATALOG_VERSION } from "../src/cldr-catalog.ts";
 import type { Currency } from "../src/prices.ts";
 import { chooseIcon, JevError, PICKER_VERSION } from "../src/jev.ts";
 
-interface Case {
-  name: string;
-  accept: string[];
-  tag: string;
-  part?: string;
-}
 interface Pick {
   emoji: string | null;
   confidence?: number | null;
@@ -52,21 +56,6 @@ const option = (flag: string) => {
 const currencyOption = option("--currency") ?? "none";
 if (!["RUB", "USD", "none"].includes(currencyOption)) throw new Error("--currency must be RUB, USD or none");
 const currency: Currency | undefined = currencyOption === "none" ? undefined : (currencyOption as Currency);
-const dir = new URL("./cases1000/", import.meta.url);
-
-export { normalize } from "./scoring.ts";
-
-function loadCases(): Case[] {
-  const files = readdirSync(dir)
-    .filter((f) => f.endsWith(".json"))
-    .sort();
-  const cases: Case[] = [];
-  for (const file of files) {
-    const part = file.replace(/^part-|\.json$/g, "");
-    for (const item of JSON.parse(readFileSync(new URL(file, dir), "utf8")) as Case[]) cases.push({ ...item, part });
-  }
-  return cases;
-}
 
 // ---------- pickers ----------
 
@@ -190,12 +179,12 @@ function makeJevTwoStagePicker() {
     try {
       const { answer, unknownUsageAttempts } = await chooseIcon(item.name, {
         apiKey,
-        model: option("--model") ?? "jev-1.14.0",
+        model: option("--model") ?? DEFAULT_MODEL,
         currency,
-        attemptTimeoutMs: 3_000,
-        maxAttempts: 2,
+        attemptTimeoutMs: ATTEMPT_TIMEOUT_MS,
+        maxAttempts: MAX_ATTEMPTS,
       });
-      const emoji = answer.key !== GENERIC_KEY && answer.confidence >= 0.35 ? (ICONS[answer.key]?.emoji ?? null) : null;
+      const emoji = answer.key !== GENERIC_KEY && answer.confidence >= MIN_CONFIDENCE ? (ICONS[answer.key]?.emoji ?? null) : null;
       return {
         emoji,
         composite: emoji === null || answer.composite.length < 2 ? null : answer.composite.map((k) => ICONS[k]?.emoji).join(""),
@@ -260,9 +249,9 @@ function summarize(label: string, results: Result[]) {
   const failed = results.filter((r) => failedPick(r.pick)).length;
   lines.push(`failed requests ${failed}; client validation rejections (HTTP 400) ${results.filter((r) => r.pick.status === 400).length}`);
   if (tokens.some(Boolean)) {
-    const billed = tokens.reduce((a, b) => a + b, 0) + unknown * 65_536;
+    const billed = tokens.reduce((a, b) => a + b, 0) + unknown * UNKNOWN_USAGE_TOKENS;
     lines.push(
-      `unknown-usage attempts ${unknown}; estimated USD per 1000 requests ${(((billed / results.length) * 1000 * 0.042) / 1_000_000).toFixed(4)} (unknown usage at 65,536 tokens/attempt)`,
+      `unknown-usage attempts ${unknown}; estimated USD per 1000 requests ${(((billed / results.length) * 1000 * INPUT_USD_PER_MILLION) / 1_000_000).toFixed(4)} (unknown usage at 65,536 tokens/attempt)`,
     );
   }
   const misses = results.filter((r) => !r.pass);
@@ -322,8 +311,8 @@ async function main() {
             currency: currency ?? null,
             catalogVersion: CATALOG_VERSION,
             pickerVersion: PICKER_VERSION,
-            minConfidence: 0.35,
-            model: option("--model") ?? "jev-1.14.0",
+            minConfidence: MIN_CONFIDENCE,
+            model: option("--model") ?? DEFAULT_MODEL,
             at: new Date().toISOString(),
             results: results.filter(Boolean),
             concurrency,
