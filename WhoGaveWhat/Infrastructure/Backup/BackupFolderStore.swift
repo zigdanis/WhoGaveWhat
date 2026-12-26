@@ -9,6 +9,7 @@ import Foundation
 /// devices, or a reinstall, never write the same file, and a reinstalled app cannot overwrite the backup
 /// it should restore from. Tests use a temporary folder without file coordination.
 struct BackupFolderStore: Sendable {
+    static let iCloudFolderName = "Backups"
     static let currentFileName = "backup.json"
     static let previousFileName = "backup-previous.json"
     static let photosFolderName = "photos"

@@ -85,9 +85,9 @@ final class ICloudBackupService {
 
     /// The iCloud backup as the app's iCloud container holds it. The folder sits outside the container's
     /// `Documents`, so iCloud Drive and Files never list it.
-    static func iCloud(settings: BackupSettings? = nil, analytics: AnalyticsGateway) -> ICloudBackupService {
+    static func iCloud(analytics: AnalyticsGateway) -> ICloudBackupService {
         ICloudBackupService(
-            settings: settings ?? BackupSettings(deviceID: UIDevice.current.identifierForVendor?.uuidString),
+            settings: BackupSettings(deviceID: UIDevice.current.identifierForVendor?.uuidString),
             analytics: analytics,
             observesAccountChanges: true,
             locateStore: {
@@ -97,7 +97,7 @@ final class ICloudBackupService {
                         return nil
                     }
                     return BackupFolderStore(
-                        root: container.appending(path: "Backups", directoryHint: .isDirectory),
+                        root: container.appending(path: BackupFolderStore.iCloudFolderName, directoryHint: .isDirectory),
                         usesFileCoordination: true)
                 }.value
             },
@@ -192,15 +192,11 @@ final class ICloudBackupService {
         guard generation == storeGeneration else { return }
         switch outcome {
         case .success(.written(let hash)):
-            settings.lastContentHash = hash
-            settings.lastBackupAt = backup.createdAt
-            lastBackupAt = backup.createdAt
+            rememberBackup(hash: hash, at: backup.createdAt)
             lastWriteFailed = false
         case .success(.skipped):
             // Nothing in iCloud for this install: no "Last backup" to show.
-            settings.lastContentHash = nil
-            settings.lastBackupAt = nil
-            lastBackupAt = nil
+            rememberBackup(hash: nil, at: nil)
             lastWriteFailed = false
         case .success(.unchanged):
             lastWriteFailed = false
@@ -212,6 +208,12 @@ final class ICloudBackupService {
                 analytics.report(AnalyticsFailure(operation: "write_backup", error: error))
             }
         }
+    }
+
+    private func rememberBackup(hash: String?, at date: Date?) {
+        settings.lastContentHash = hash
+        settings.lastBackupAt = date
+        lastBackupAt = date
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -316,9 +318,7 @@ final class ICloudBackupService {
         candidates.removeAll { $0.folderName == candidate.folderName && (candidate.isPreviousCopy ? $0.isPreviousCopy : true) }
         if candidate.isThisDevice && !candidate.isPreviousCopy {
             // The next change writes a complete backup again.
-            settings.lastContentHash = nil
-            settings.lastBackupAt = nil
-            lastBackupAt = nil
+            rememberBackup(hash: nil, at: nil)
             uploadState = nil
         }
     }
@@ -349,9 +349,7 @@ final class ICloudBackupService {
         {
             return
         }
-        settings.lastContentHash = nil
-        settings.lastBackupAt = nil
-        lastBackupAt = nil
+        rememberBackup(hash: nil, at: nil)
     }
 
     /// Signing out, or into another account, changes what the container holds: write a full backup again.
@@ -362,9 +360,7 @@ final class ICloudBackupService {
         store = nil
         pendingBackup?.cancel()
         pendingBackup = nil
-        settings.lastContentHash = nil
-        settings.lastBackupAt = nil
-        lastBackupAt = nil
+        rememberBackup(hash: nil, at: nil)
         candidates = []
         uploadState = nil
         availability = .checking
@@ -472,7 +468,7 @@ enum ICloudBackupDiscovery {
                 let folders = (query.results as? [NSMetadataItem] ?? []).compactMap { item -> String? in
                     guard let url = item.value(forAttribute: NSMetadataItemURLKey) as? URL else { return nil }
                     let folder = url.deletingLastPathComponent()
-                    guard folder.deletingLastPathComponent().lastPathComponent == "Backups" else { return nil }
+                    guard folder.deletingLastPathComponent().lastPathComponent == BackupFolderStore.iCloudFolderName else { return nil }
                     return folder.lastPathComponent
                 }
                 query.stop()
