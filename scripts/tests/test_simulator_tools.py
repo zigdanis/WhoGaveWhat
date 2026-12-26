@@ -49,10 +49,11 @@ class NativeCommandTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             child_pid = directory / 'child.pid'
-            child = "import pathlib,time; pathlib.Path(%r).write_text(str(__import__('os').getpid())); time.sleep(30)" % str(child_pid)
+            # A shell starts fast enough to record its PID within the shortened cleanup limits below.
+            child = ['/bin/sh', '-c', 'echo $$ > "$0"; exec sleep 30', str(child_pid)]
             parent = "import subprocess,sys,time; print('partial stdout', flush=True); " + \
                      "print('partial stderr', file=sys.stderr, flush=True); " + \
-                     "subprocess.Popen([sys.executable, '-c', %r]); time.sleep(30)" % child
+                     "subprocess.Popen(%r); time.sleep(30)" % child
 
             def denied_killpg(_pid, _signal):
                 raise PermissionError('group signal denied')
@@ -60,9 +61,12 @@ class NativeCommandTests(unittest.TestCase):
             def diagnostics(path, label):
                 (path / f'{label}-processes.log').write_text('process list captured')
 
+            self.assertLess(tools.CLEANUP_TIMEOUT_SECONDS + tools.PIPE_DRAIN_TIMEOUT_SECONDS, 9)
             started = time.monotonic()
             try:
                 with patch.object(tools.os, 'killpg', side_effect=denied_killpg), \
+                        patch.object(tools, 'CLEANUP_TIMEOUT_SECONDS', 0.5), \
+                        patch.object(tools, 'PIPE_DRAIN_TIMEOUT_SECONDS', 0.2), \
                         patch.object(tools, '_diagnose_processes', side_effect=diagnostics):
                     with self.assertRaisesRegex(tools.NativeCommandError, 'timed out after 1s'):
                         tools.run_command(directory, 'bounded', [sys.executable, '-c', parent], 1)
