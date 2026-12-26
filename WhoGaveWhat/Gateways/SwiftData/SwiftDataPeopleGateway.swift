@@ -32,13 +32,6 @@ final class SwiftDataPeopleGateway: PeopleGateway {
         try context.saveOrRollBack()
     }
 
-    func renamePerson(id: String, name: String) throws {
-        if let person = try context.person(id: id) {
-            person.name = name
-            try context.saveOrRollBack()
-        }
-    }
-
     func updatePerson(id: String, name: String, imageData: Data?) throws {
         guard let person = try context.person(id: id) else { return }
         let oldName = person.name

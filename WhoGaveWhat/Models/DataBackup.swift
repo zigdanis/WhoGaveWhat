@@ -81,14 +81,10 @@ enum DataRestoreSource: String, Equatable {
     case file
 }
 
-/// What a restore added. Records already in the journal are kept as they are and counted as skipped.
+/// What a restore added. Records already in the journal are kept as they are.
 struct DataRestoreSummary: Equatable {
     var peopleAdded = 0
     var giftsAdded = 0
-    /// Backup people that matched one already in the journal, by id or by name.
-    var peopleMatched = 0
-    /// Backup gifts already in the journal.
-    var giftsAlreadyHere = 0
     /// Backup gifts between two backup people who are one person here (same name), so they cannot be added.
     var giftsWithoutPlace = 0
     /// Whether the journal was empty, so the backup's preferences were applied too.

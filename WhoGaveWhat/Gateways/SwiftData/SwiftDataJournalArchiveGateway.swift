@@ -56,7 +56,6 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
         for person in backup.people.sorted(by: { $0.sortIndex < $1.sortIndex }) {
             if let existing = peopleByID[person.id] ?? peopleByName[Self.nameKey(person.name)] {
                 restoredPeople[person.id] = existing
-                summary.peopleMatched += 1
                 continue
             }
             let sortIndex = nextSortIndex
@@ -74,10 +73,7 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
         summary.restoredSelfPersonID = backup.selfPersonID.flatMap { restoredPeople[$0]?.id }
 
         for gift in backup.gifts {
-            guard !storedGiftIDs.contains(gift.id) else {
-                summary.giftsAlreadyHere += 1
-                continue
-            }
+            guard !storedGiftIDs.contains(gift.id) else { continue }
             // Validation guarantees both people; two backup people can match one person here, and a gift
             // from someone to themselves cannot be stored.
             guard let giver = restoredPeople[gift.giverID], let recipient = restoredPeople[gift.recipientID],

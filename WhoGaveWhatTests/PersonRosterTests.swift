@@ -17,7 +17,6 @@ private final class RecordingPeopleGateway: PeopleGateway {
     func createPerson(id: String, name: String, colorHex: UInt, sortIndex: Int) throws {
         writes.append(.create(name: name, sortIndex: sortIndex))
     }
-    func renamePerson(id: String, name: String) throws {}
     func updatePerson(id: String, name: String, imageData: Data?) throws {
         writes.append(.update(id: id, name: name, imageData: imageData))
     }

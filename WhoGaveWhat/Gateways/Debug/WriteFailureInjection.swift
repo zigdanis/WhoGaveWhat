@@ -83,10 +83,6 @@
             try base.createPerson(id: id, name: name, colorHex: colorHex, sortIndex: sortIndex)
         }
 
-        func renamePerson(id: String, name: String) throws {
-            try base.renamePerson(id: id, name: name)
-        }
-
         func updatePerson(id: String, name: String, imageData: Data?) throws {
             try base.updatePerson(id: id, name: name, imageData: imageData)
         }
