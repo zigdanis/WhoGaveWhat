@@ -1,7 +1,7 @@
 import {Video} from '@remotion/media';
 import type {CSSProperties} from 'react';
 import {AbsoluteFill, interpolate, Sequence, staticFile, useCurrentFrame} from 'remotion';
-import {type Locale, type Segment, type Theme, footageSrc, FPS} from '../data';
+import {type Locale, type Segment, type Theme, footageSrc, FPS, pieceStarts} from '../data';
 import {TapRing} from './Motion';
 
 export type Tap = {t: number; x: number; y: number};
@@ -26,14 +26,13 @@ type Props = {
 
 /** Real app recordings played back to back, each trimmed and sped up as the segment says. */
 export const Footage = ({segs, theme, locale, overlap = 5, zoom, style, videoStyle, taps = [], children}: Props) => {
-  let start = 0;
-  const pieces = segs.map((s, i) => {
-    const frames = Math.round(s.dur * FPS);
-    const fade = i === 0 ? 0 : (s.fade ?? overlap);
-    const from = i === 0 ? 0 : start - fade;
-    start = from + frames;
-    return {s, from, frames, fadeIn: fade};
-  });
+  const starts = pieceStarts(segs, overlap);
+  const pieces = segs.map((s, i) => ({
+    s,
+    from: starts[i],
+    frames: Math.round(s.dur * FPS),
+    fadeIn: i === 0 ? 0 : (s.fade ?? overlap),
+  }));
   return (
     <AbsoluteFill style={{overflow: 'hidden', ...style}}>
       <ZoomLayer zoom={zoom}>

@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 import zlib
+from functools import lru_cache
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,6 +17,7 @@ spec.loader.exec_module(shots)
 SLUGS = ['home', 'add-gift', 'gift-details', 'person', 'insights', 'compare', 'people']
 
 
+@lru_cache(maxsize=None)
 def png(width, height):
     """A valid, blank PNG header-plus-data of the given size."""
     def chunk(kind, data):

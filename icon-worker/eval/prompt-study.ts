@@ -21,10 +21,11 @@
 //   study.json      config, metrics and all results (rewritten at the end, also after a failure or Ctrl-C)
 //   study.md        report
 // A 401/402/403 (or a balance message) from Jev stops the study at once and keeps the partial results.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import type { Currency } from "../src/prices.ts";
 import { fileURLToPath } from "node:url";
+import { loadCases } from "./cases.ts";
 import {
   DEFAULT_MODEL,
   DEFAULT_CURRENCY,
@@ -39,7 +40,6 @@ import {
   sampleCases,
   selfCheck,
   variantPrompts,
-  type Case,
   type StudyResult,
 } from "./prompt-study-core.ts";
 
@@ -70,20 +70,7 @@ const integer = (flag: string, fallback: string, min: number, max: number) => {
   return value;
 };
 
-const casesDir = new URL("./cases1000/", import.meta.url);
 const resultsDir = fileURLToPath(new URL("./results", import.meta.url));
-
-function loadCases(): Case[] {
-  const cases: Case[] = [];
-  for (const file of readdirSync(casesDir)
-    .filter((f) => f.endsWith(".json"))
-    .sort()) {
-    const part = file.replace(/^part-|\.json$/g, "");
-    for (const item of JSON.parse(readFileSync(new URL(file, casesDir), "utf8")) as Case[])
-      cases.push({ ...item, part });
-  }
-  return cases;
-}
 
 /** eval/results/<date>/<run>, not existing yet: a study never overwrites a finished run. */
 function newRunDirectory(raw: string): string {

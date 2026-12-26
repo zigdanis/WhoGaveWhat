@@ -9,24 +9,26 @@ on save, and drops light ticks that follow another haptic within 0.12 s (`Haptic
 
 | Moment | Feedback | Played in |
 |--------|----------|-----------|
-| Tap the floating Add a gift or Add person button, or the Home welcome card Add a gift button | soft impact (0.5) | `FloatingActionButton`, `WelcomeCard` |
+| Tap Add a gift or Add person (floating button, or the iPad toolbar button), a button of the welcome card on Home, People or Insights, Try again after a failed load, or Not now on the iCloud restore offer | soft impact (0.5) | `FloatingActionButton`, `ToolbarAddButton`, `WelcomeCard`, `RetryButton`, `RestoreOfferCard` |
 | A gift is saved, create or edit | success | `AppComposition.saveGift` |
 | A new person is created (an existing name returns that person and plays nothing) | success | `AppComposition.createPerson` |
 | A person is edited and saved | success | `AppComposition.updatePerson` |
 | The person editor alert for a duplicate name | warning | `PersonEditorSheet.save()` |
 | The person editor alert for any other failure | error | `PersonEditorSheet.save()` |
+| Saving a gift, deleting a gift or person, or turning on This is me fails | error | `AppComposition` |
+| Restoring a backup ends | success; soft impact when it added nothing; error when it fails | `AppComposition.restore` |
 | `Segmented` changes to a different segment | selection | `Segmented` |
 | Insights: a different person picked for Balances for, Person A or Person B | selection | `InsightsView` |
 | Insights: swap button | selection | `InsightsView` |
+| Gift form: the button that swaps From and To | selection | `GiftSwapButton` |
 
 ## Silent by design
 
-System toggles (iOS plays its own switch haptic), swipe actions, every delete and confirmation
-dialog, the Add Gift From, To, occasion, icon and date picks and quick-date pills, typing, AI icon
+System toggles (iOS plays its own switch haptic), swipe actions, successful deletes and
+confirmation dialogs, the Add Gift From, To, occasion, icon and date picks and quick-date pills, typing, AI icon
 and price suggestions arriving, the Details disclosure, the Settings
 currency list, the Insights year menu, the photo picker, crop and Use photo, tab switches,
-navigation, sheet present and dismiss, `onAppear`, `onChange` and reloads, and a failed gift save
-(it dismisses without a visible message, so a buzz would be unexplained).
+navigation, sheet present and dismiss, `onAppear`, `onChange` and reloads.
 
 ## Rules
 

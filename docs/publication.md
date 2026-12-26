@@ -35,10 +35,3 @@ Release secrets stay in the protected environment. `MATCH_GIT_URL`, `APPLE_TEAM_
 and optional Appfile settings `FASTLANE_USER` and `APP_STORE_CONNECT_TEAM_ID` come
 from the environment. API-key release operations do not require a personal Apple
 ID.
-
-## Preserved work in progress
-
-[Pull request #20](https://github.com/zigdanis/WhoGaveWhat/pull/20) retains the
-unmerged Spotlight discovery and bilingual launcher-name changes for later review
-and merge. They are not part of this publication snapshot. The publication does
-not replace its outstanding bilingual Spotlight acceptance checks.

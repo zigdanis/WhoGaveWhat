@@ -23,7 +23,7 @@ final class ICloudBackupService {
     private(set) var availability: Availability = .checking
     private(set) var isEnabled: Bool
     private(set) var isBackingUp = false
-    private(set) var lastBackupAt: Date?
+    var lastBackupAt: Date? { record.date }
     private(set) var uploadState: BackupUploadState?
     /// The last attempt to write the backup failed, e.g. the device is out of space.
     private(set) var lastWriteFailed = false
@@ -34,6 +34,7 @@ final class ICloudBackupService {
     private(set) var isRestoreOfferDismissed: Bool
 
     @ObservationIgnored private let settings: BackupSettings
+    @ObservationIgnored private let record: LastBackupRecord
     @ObservationIgnored private let locateStore: () async -> BackupFolderStore?
     @ObservationIgnored private let discoverFolders: () async -> Set<String>
     /// The iCloud account's `ubiquityIdentityToken`, nil without one or in tests.
@@ -66,13 +67,13 @@ final class ICloudBackupService {
         accountIdentity: @escaping () -> NSObject? = { nil }
     ) {
         self.settings = settings
+        record = LastBackupRecord(settings: settings)
         self.analytics = analytics
         self.debounce = debounce
         self.locateStore = locateStore
         self.discoverFolders = discoverFolders
         self.accountIdentity = accountIdentity
         isEnabled = settings.isEnabled
-        lastBackupAt = settings.lastBackupAt
         isRestoreOfferDismissed = settings.isRestoreOfferDismissed
         if observesAccountChanges {
             identityObserver = NotificationCenter.default.addObserver(
@@ -174,7 +175,7 @@ final class ICloudBackupService {
         isBackingUp = true
         defer { isBackingUp = false }
         let writerID = settings.writerID
-        let lastHash = settings.lastContentHash
+        let lastHash = record.contentHash
         let generation = storeGeneration
         let outcome: Result<WriteOutcome, Error> = await Task.detached(priority: .utility) {
             Result {
@@ -192,11 +193,11 @@ final class ICloudBackupService {
         guard generation == storeGeneration else { return }
         switch outcome {
         case .success(.written(let hash)):
-            rememberBackup(hash: hash, at: backup.createdAt)
+            record.wrote(contentHash: hash, at: backup.createdAt)
             lastWriteFailed = false
         case .success(.skipped):
             // Nothing in iCloud for this install: no "Last backup" to show.
-            rememberBackup(hash: nil, at: nil)
+            record.forget()
             lastWriteFailed = false
         case .success(.unchanged):
             lastWriteFailed = false
@@ -208,12 +209,6 @@ final class ICloudBackupService {
                 analytics.report(AnalyticsFailure(operation: "write_backup", error: error))
             }
         }
-    }
-
-    private func rememberBackup(hash: String?, at date: Date?) {
-        settings.lastContentHash = hash
-        settings.lastBackupAt = date
-        lastBackupAt = date
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -247,7 +242,7 @@ final class ICloudBackupService {
     }
 
     private func readUploadState() async -> BackupUploadState? {
-        guard let store, settings.lastBackupAt != nil else { return nil }
+        guard let store, record.date != nil else { return nil }
         let writerID = settings.writerID
         return await Task.detached(priority: .utility) { store.uploadState(writerID: writerID) }.value
     }
@@ -318,7 +313,7 @@ final class ICloudBackupService {
         candidates.removeAll { $0.folderName == candidate.folderName && (candidate.isPreviousCopy ? $0.isPreviousCopy : true) }
         if candidate.isThisDevice && !candidate.isPreviousCopy {
             // The next change writes a complete backup again.
-            rememberBackup(hash: nil, at: nil)
+            record.forget()
             uploadState = nil
         }
     }
@@ -330,26 +325,9 @@ final class ICloudBackupService {
         let located = await locateStore()
         // An account change while locating started a newer lookup; this result is for the previous account.
         guard generation == storeGeneration else { return }
-        noteAccountIdentity()
+        record.noteAccount(accountIdentity())
         store = located
         availability = located == nil ? .unavailable : .available
-    }
-
-    /// The account can change while the app is not running: a write remembered for another account must
-    /// not let this one skip its backup.
-    private func noteAccountIdentity() {
-        guard let identity = accountIdentity(),
-            let archived = try? NSKeyedArchiver.archivedData(withRootObject: identity, requiringSecureCoding: true)
-        else { return }
-        defer { settings.accountIdentity = archived }
-        guard let stored = settings.accountIdentity, stored != archived else { return }
-        // Apple compares tokens with isEqual; differing archives of an equal token change nothing.
-        if let previous = (try? NSKeyedUnarchiver.unarchivedObject(ofClasses: [NSObject.self], from: stored)) as? NSObject,
-            previous.isEqual(identity)
-        {
-            return
-        }
-        rememberBackup(hash: nil, at: nil)
     }
 
     /// Signing out, or into another account, changes what the container holds: write a full backup again.
@@ -360,7 +338,7 @@ final class ICloudBackupService {
         store = nil
         pendingBackup?.cancel()
         pendingBackup = nil
-        rememberBackup(hash: nil, at: nil)
+        record.forget()
         candidates = []
         uploadState = nil
         availability = .checking
