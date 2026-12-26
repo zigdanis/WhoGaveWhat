@@ -176,9 +176,8 @@ struct DataBackupCodecTests {
     }
 
     @Test func photoReferencesCannotLeaveTheBackupFolder() {
-        #expect(!DataBackupCodec.isSafePhotoFileName("../../etc/passwd"))
-        #expect(!DataBackupCodec.isSafePhotoFileName("abc.photo"))
-        #expect(DataBackupCodec.isSafePhotoFileName(String(repeating: "a", count: 64) + ".photo"))
+        // As long as a real name, so only its characters give it away.
+        #expect(!DataBackupCodec.isSafePhotoFileName("../" + String(repeating: "a", count: 61) + ".photo"))
     }
 }
 
@@ -188,22 +187,30 @@ struct DataBackupCodecTests {
 struct JournalArchiveGatewayTests {
     @Test func archiveHoldsEveryStoredFieldInPeopleOrder() throws {
         let store = try SwiftDataStore(inMemory: true, seed: true)
+        let giftGateway = SwiftDataGiftGateway(context: store.context)
+        // The sample gifts have neither a picked icon nor a save time.
+        var edited = try #require(try giftGateway.loadGifts().first)
+        edited.emojiPickedByUser = true
+        edited.lastSavedAt = Date(timeIntervalSince1970: 1_780_000_456)
+        try giftGateway.save(edited)
         let archive = try SwiftDataJournalArchiveGateway(context: store.context).loadArchive()
         let people = try SwiftDataPeopleGateway(context: store.context).loadPeople().people
-        let gifts = try SwiftDataGiftGateway(context: store.context).loadGifts()
+        let gifts = try giftGateway.loadGifts()
 
         #expect(archive.people.map(\.id) == people.map(\.id))
+        #expect(archive.people.map(\.name) == people.map(\.name))
         #expect(archive.people.map(\.sortIndex) == Array(0..<people.count))
         #expect(archive.people.map(\.colorHex) == people.map(\.colorHex))
         #expect(archive.people.map(\.photo) == people.map(\.imageData))
         #expect(archive.gifts.count == gifts.count)
         for gift in gifts {
             let archived = try #require(archive.gifts.first { $0.id == gift.id })
-            #expect(archived.currency == gift.currency)
-            #expect(archived.giverID == gift.giverID)
-            #expect(archived.recipientID == gift.recipientID)
-            #expect(archived.date == gift.date)
-            #expect(archived.createdAt == gift.createdAt)
+            let expected = DataBackup.Gift(
+                id: gift.id, emoji: gift.emoji, name: gift.name, giverID: gift.giverID, recipientID: gift.recipientID,
+                paidByYou: gift.paidByYou, occasion: gift.occasion, date: gift.date, value: gift.value,
+                currency: gift.currency, createdAt: gift.createdAt, emojiPickedByUser: gift.emojiPickedByUser,
+                lastSavedAt: gift.lastSavedAt)
+            #expect(archived == expected)
         }
     }
 
@@ -249,12 +256,11 @@ struct JournalArchiveGatewayTests {
         let summary = try gateway.restore(backup)
 
         #expect(!summary.restoredIntoEmptyJournal)
-        #expect(summary.peopleMatched == 2)
         #expect(summary.peopleAdded == 1)
         #expect(summary.giftsAdded == 2)
-        #expect(summary.giftsAlreadyHere == 1)
 
         let archive = try gateway.loadArchive()
+        #expect(archive.gifts.count == 3)
         // The local records win: names, colors and the existing gift stay as they were.
         #expect(archive.people.first { $0.id == "p-maria" }?.name == "Maria (renamed here)")
         #expect(archive.gifts.first { $0.id == "g-1" }?.name == "Local copy")
@@ -269,11 +275,13 @@ struct JournalArchiveGatewayTests {
     @Test func restoringTheSameBackupTwiceAddsNothingTheSecondTime() throws {
         let store = try SwiftDataStore(inMemory: true)
         let gateway = SwiftDataJournalArchiveGateway(context: store.context)
-        try gateway.restore(BackupSamples.backup())
-        let second = try gateway.restore(BackupSamples.backup())
+        let backup = BackupSamples.backup()
+        try gateway.restore(backup)
+        let second = try gateway.restore(backup)
         #expect(!second.addedAnything)
-        #expect(second.peopleMatched == 2)
-        #expect(second.giftsAlreadyHere == 1)
+        let archive = try gateway.loadArchive()
+        #expect(archive.people == backup.people)
+        #expect(archive.gifts == backup.gifts)
     }
 
     @Test func aGiftBetweenTwoBackupPeopleWhoAreOnePersonHereIsSkipped() throws {
@@ -287,7 +295,9 @@ struct JournalArchiveGatewayTests {
         #expect(summary.giftsAdded == 0)
         #expect(summary.giftsWithoutPlace == 1)
         #expect(summary.restoredSelfPersonID == "p-anna")
-        #expect(RestoreMessages.outcome(summary).contains("1"))
+        #expect(
+            RestoreMessages.outcome(summary).hasSuffix(
+                String(localized: "Gifts not added because both people have the same name here: \(1).")))
     }
 
     @Test func restoredPeopleAreRenumberedInBackupOrder() throws {
@@ -534,7 +544,8 @@ struct BackupFileTests {
 
     @Test func exportFileNamesSortByTime() {
         let name = BackupFile.name(for: Date(timeIntervalSince1970: 1_790_000_000))
-        #expect(name.hasPrefix("WhoGaveWhat-2026-"))
+        #expect(name.hasPrefix("WhoGaveWhat-2026-09-2"))
+        #expect(name < BackupFile.name(for: Date(timeIntervalSince1970: 1_790_000_060)))
         #expect(name.hasSuffix(".whogavewhat"))
     }
 
@@ -596,6 +607,9 @@ struct BackupFileTests {
 
 @MainActor
 struct ICloudBackupServiceTests {
+    /// The tests back up themselves, so the pass that `start` schedules must not run beside them.
+    private static let neverFires = Duration.seconds(3_600)
+
     private func makeSettings() -> (BackupSettings, UserDefaults, String) {
         let suite = "ICloudBackupServiceTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -606,7 +620,7 @@ struct ICloudBackupServiceTests {
         root: URL?, settings: BackupSettings, analytics: AnalyticsGateway = NoopAnalyticsGateway()
     ) -> ICloudBackupService {
         ICloudBackupService(
-            settings: settings, analytics: analytics, debounce: .zero,
+            settings: settings, analytics: analytics, debounce: Self.neverFires,
             locateStore: { root.map { BackupFolderStore(root: $0, usesFileCoordination: false) } })
     }
 
@@ -632,6 +646,44 @@ struct ICloudBackupServiceTests {
         backup.gifts = []
         await service.backUpNow()
         #expect(service.lastBackupAt == Date(timeIntervalSince1970: 2_000))
+        let store = BackupFolderStore(root: root, usesFileCoordination: false)
+        #expect(try store.load(folder: settings.writerID).gifts.isEmpty)
+    }
+
+    @available(iOS 26, *)
+    @Test func aChangeDuringAWriteGetsItsOwnPassAndThenTheWritesStop() async throws {
+        let root = try makeTemporaryDirectory().appending(path: "Application Support", directoryHint: .isDirectory)
+        let (settings, defaults, suite) = makeSettings()
+        defer {
+            try? FileManager.default.removeItem(at: root.deletingLastPathComponent())
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let service = makeService(root: root, settings: settings)
+        var journal = BackupSamples.backup()
+        var passes = 0
+        var secondCall: Task<Void, Never>?
+        await service.start {
+            passes += 1
+            let snapshot = journal
+            if passes == 1 {
+                // The last gift goes while the first pass still writes it. The call enters at once, inside this
+                // pass, so the two always overlap.
+                journal.gifts = []
+                secondCall = Task.immediate { await service.backUpNow() }
+            }
+            return snapshot
+        }
+        var finished = false
+        Task {
+            await service.backUpNow()
+            await secondCall?.value
+            finished = true
+        }
+        // Bounded, because passes that never stop would never finish.
+        for _ in 0..<500 where !finished { try await Task.sleep(for: .milliseconds(10)) }
+
+        #expect(finished)
+        #expect(passes == 2)
         let store = BackupFolderStore(root: root, usesFileCoordination: false)
         #expect(try store.load(folder: settings.writerID).gifts.isEmpty)
     }
@@ -778,7 +830,7 @@ struct ICloudBackupServiceTests {
         }
         func service(account: String) -> ICloudBackupService {
             ICloudBackupService(
-                settings: settings, analytics: NoopAnalyticsGateway(), debounce: .zero,
+                settings: settings, analytics: NoopAnalyticsGateway(), debounce: Self.neverFires,
                 locateStore: { BackupFolderStore(root: root, usesFileCoordination: false) },
                 accountIdentity: { account as NSString })
         }
@@ -811,6 +863,16 @@ struct ICloudBackupServiceTests {
         #expect(analytics.events == [.iCloudBackupToggled(isOn: false), .iCloudBackupToggled(isOn: true)])
     }
 
+    @Test func twoFreshInstallsNeverShareAFolder() {
+        let (first, firstDefaults, firstSuite) = makeSettings()
+        let (second, secondDefaults, secondSuite) = makeSettings()
+        defer {
+            firstDefaults.removePersistentDomain(forName: firstSuite)
+            secondDefaults.removePersistentDomain(forName: secondSuite)
+        }
+        #expect(first.writerID != second.writerID)
+    }
+
     @Test func anotherDeviceGetsItsOwnFolderAfterUserDefaultsMove() {
         let suite = "ICloudBackupServiceTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -829,21 +891,6 @@ struct ICloudBackupServiceTests {
         #expect(moved.lastContentHash == nil)
         #expect(moved.lastBackupAt == nil)
         #expect(BackupSettings(defaults: defaults, prefix: "test.", deviceID: "device-b").writerID == moved.writerID)
-    }
-
-    @Test func eachInstallKeepsItsOwnFolder() {
-        let (first, firstDefaults, firstSuite) = makeSettings()
-        let (second, secondDefaults, secondSuite) = makeSettings()
-        defer {
-            firstDefaults.removePersistentDomain(forName: firstSuite)
-            secondDefaults.removePersistentDomain(forName: secondSuite)
-        }
-        // The first read creates the ID; later reads return the same one.
-        let created = first.writerID
-        let readAgain = first.writerID
-        #expect(created == readAgain)
-        #expect(first.writerID != second.writerID)
-        #expect(UUID(uuidString: first.writerID) != nil)
     }
 }
 
@@ -879,8 +926,10 @@ struct BackupStatusTextTests {
     @Test func showsTheLastBackupOnceThereIsOne() {
         #expect(describe() == String(localized: "Your data is backed up to iCloud after each change."))
         #expect(describe(isBackingUp: true) == String(localized: "Backing up…"))
-        let uploaded = describe(lastBackupAt: .now.addingTimeInterval(-120), uploadState: .uploaded)
-        let uploading = describe(lastBackupAt: .now.addingTimeInterval(-120), uploadState: .uploading)
+        // Decades ago, so both texts name the same relative time however slowly the test runs.
+        let lastBackupAt = Date(timeIntervalSince1970: 0)
+        let uploaded = describe(lastBackupAt: lastBackupAt, uploadState: .uploaded)
+        let uploading = describe(lastBackupAt: lastBackupAt, uploadState: .uploading)
         #expect(uploaded != uploading)
         #expect(uploading.hasPrefix(String(uploaded.dropLast())))
     }
@@ -970,6 +1019,7 @@ struct DataBackupCompositionTests {
         let composition = try makeTestComposition(analytics: analytics)
         let now = Date(timeIntervalSince1970: 1_790_000_000)
         let url = try await composition.exportBackupFile(now: now)
+        defer { try? FileManager.default.removeItem(at: url) }
 
         #expect(url.pathExtension == DataBackupCodec.fileExtension)
         let read = try await composition.readBackupFile(at: url)

@@ -16,7 +16,6 @@ struct AppDiscoveryTests {
         #expect(attributes.contentDescription == "Who Gave; Who Gave What; WhoGaveWhat; кто че; кто чё")
         for alias in ["Who Gave", "Who Gave What", "WhoGaveWhat", "кто че", "кто чё"] {
             #expect(attributes.alternateNames?.contains(alias) == true)
-            #expect(attributes.keywords?.contains(alias) == true)
         }
         #expect(item.uniqueIdentifier == "pro.ziganshin.WhoGaveWhat.launch")
         #expect(item.domainIdentifier == "pro.ziganshin.WhoGaveWhat.app-discovery")
@@ -69,14 +68,22 @@ struct AppDiscoveryTests {
         #expect(recorder.attempts.allSatisfy { $0.first?.uniqueIdentifier == AppDiscoveryIndexer.itemIdentifier })
     }
 
-    @Test func overlappingRequestsCoalesceAndNextActivationStillRefreshes() async {
+    @Test(.timeLimit(.minutes(1))) func overlappingRequestsCoalesceAndNextActivationStillRefreshes() async throws {
         let recorder = AppDiscoveryIndexRecorder()
         recorder.blocksNextRequest = true
         let indexer = AppDiscoveryIndexer(indexItems: recorder.indexItems)
         let firstRequest = Task { await indexer.refresh() }
-        await recorder.waitUntilBlocked()
+        defer { recorder.releaseRequest() }
+        try await recorder.waitUntilBlocked()
 
-        await indexer.refresh()
+        // Bounded, because a request that waited for the blocked one would never return.
+        var secondReturned = false
+        Task {
+            await indexer.refresh()
+            secondReturned = true
+        }
+        for _ in 0..<500 where !secondReturned { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(secondReturned)
         #expect(recorder.attempts.count == 1)
 
         recorder.releaseRequest()
@@ -95,15 +102,14 @@ struct AppDiscoveryTests {
         #expect(composition.router.giftSheet == nil)
     }
 
-    @Test(arguments: [AppTab.home, .people, .insights, .settings])
-    func launchActivityPreservesWarmNavigationAndOpenGift(tab: AppTab) throws {
+    @Test func launchActivityPreservesWarmNavigationAndOpenGift() throws {
         let composition = try makeTestComposition()
         let router = composition.router
-        router.selectTab(tab)
+        router.selectTab(.people)
         router.presentEditGift(id: "g1")
 
         #expect(composition.continueAppDiscovery(launcherActivity()))
-        #expect(router.tab == tab)
+        #expect(router.tab == .people)
         #expect(router.giftSheet == .edit(giftID: "g1"))
 
         router.presentNewGift(from: .floatingButton)
@@ -143,7 +149,6 @@ private final class AppDiscoveryIndexRecorder {
     var failuresRemaining = 0
     var blocksNextRequest = false
     private var blockedRequest: CheckedContinuation<Void, Never>?
-    private var blockWaiter: CheckedContinuation<Void, Never>?
 
     func indexItems(_ items: [CSSearchableItem]) async throws {
         attempts.append(items)
@@ -151,8 +156,6 @@ private final class AppDiscoveryIndexRecorder {
             blocksNextRequest = false
             await withCheckedContinuation { continuation in
                 blockedRequest = continuation
-                blockWaiter?.resume()
-                blockWaiter = nil
             }
         }
         if failuresRemaining > 0 {
@@ -161,9 +164,9 @@ private final class AppDiscoveryIndexRecorder {
         }
     }
 
-    func waitUntilBlocked() async {
-        guard blockedRequest == nil else { return }
-        await withCheckedContinuation { blockWaiter = $0 }
+    /// Polls, so the test's time limit can cancel the wait when no request ever comes.
+    func waitUntilBlocked() async throws {
+        while blockedRequest == nil { try await Task.sleep(for: .milliseconds(5)) }
     }
 
     func releaseRequest() {

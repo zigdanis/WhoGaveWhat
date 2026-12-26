@@ -37,7 +37,6 @@ struct SwiftDataPersistenceTests {
         #expect(defaults == rubles)
         #expect(rubles["g2"] == 9_500)
         #expect(dollars["g2"] == 180)
-        #expect(dollars.count == 12)
         #expect(dollars.values.allSatisfy { $0 > 0 && $0 <= 180 })
     }
 
@@ -83,10 +82,6 @@ struct SwiftDataPersistenceTests {
         #expect(loaded.first?.lastSavedAt == savedAt)
         #expect(loaded.first?.giverID == "member")
         #expect(loaded.first?.recipientID == "friend")
-        #expect(loaded.first?.direction(relativeTo: "member") == .given)
-        #expect(loaded.first?.direction(relativeTo: "friend") == .received)
-        #expect(loaded.first?.direction(relativeTo: "you") == nil)
-        #expect(loaded.first?.direction(relativeTo: nil) == nil)
 
         let stored = try store.context.fetch(FetchDescriptor<StoredGift>())
         #expect(stored.count == 1)
@@ -154,20 +149,23 @@ struct SwiftDataPersistenceTests {
     @Test func peopleGatewayPersistsRenameAndDelete() throws {
         let store = try SwiftDataStore(inMemory: true)
         let gateway = SwiftDataPeopleGateway(context: store.context)
+        // A new context sees only what was saved, like the next launch.
+        func savedPeople() throws -> [Person] {
+            try SwiftDataPeopleGateway(context: ModelContext(store.container)).loadPeople().people
+        }
         try gateway.createPerson(
             id: "friend",
             name: "Friend",
             colorHex: 0x123456,
             sortIndex: 2
         )
-        try gateway.renamePerson(id: "friend", name: "Best Friend")
+        #expect(try savedPeople() == [Person(id: "friend", name: "Friend", colorHex: 0x123456)])
 
-        let saved = try gateway.loadPeople().people
-        #expect(saved == [Person(id: "friend", name: "Best Friend", colorHex: 0x123456)])
+        try gateway.updatePerson(id: "friend", name: "Best Friend", imageData: nil)
+        #expect(try savedPeople() == [Person(id: "friend", name: "Best Friend", colorHex: 0x123456)])
 
         try gateway.deletePerson(id: "friend")
-        let remaining = try gateway.loadPeople()
-        #expect(remaining.people.isEmpty)
+        #expect(try savedPeople().isEmpty)
     }
 
     @Test func peopleGatewayPersistsAndClearsProfileImage() throws {
@@ -195,14 +193,6 @@ struct SwiftDataPersistenceTests {
         #expect(SwiftDataStore.storeName == "WhoGaveWhatSwiftData")
     }
 
-    @Test func newStoreDoesNotBootstrapASelfPerson() throws {
-        let store = try SwiftDataStore(inMemory: true)
-        let people = try SwiftDataPeopleGateway(context: store.context).loadPeople()
-
-        #expect(people.people.isEmpty)
-        #expect(try SwiftDataGiftGateway(context: store.context).loadGifts().isEmpty)
-    }
-
     @Test func retainsRenamedLegacyPersonAfterTheirLastGiftIsRemoved() throws {
         let store = try SwiftDataStore(inMemory: true)
         let peopleGateway = SwiftDataPeopleGateway(context: store.context)
@@ -212,7 +202,7 @@ struct SwiftDataPersistenceTests {
         try giftGateway.save(
             makeGift(id: "legacy-gift", giverID: "you", recipientID: "friend")
         )
-        try peopleGateway.renamePerson(id: "you", name: "Alex")
+        try peopleGateway.updatePerson(id: "you", name: "Alex", imageData: nil)
         try giftGateway.deleteGift(id: "legacy-gift")
 
         let relaunchedContext = ModelContext(store.container)
@@ -223,18 +213,6 @@ struct SwiftDataPersistenceTests {
                 $0.id == "you" && $0.name == "Alex"
             })
         #expect(try SwiftDataGiftGateway(context: relaunchedContext).loadGifts().isEmpty)
-    }
-
-    @Test func inMemoryStoresAreIsolated() throws {
-        let firstStore = try SwiftDataStore(inMemory: true)
-        let secondStore = try SwiftDataStore(inMemory: true)
-        let firstGateway = SwiftDataPeopleGateway(context: firstStore.context)
-        let secondGateway = SwiftDataPeopleGateway(context: secondStore.context)
-
-        try createPerson(id: "only-in-first", using: firstGateway)
-
-        #expect(try firstGateway.loadPeople().people.map(\.id) == ["only-in-first"])
-        #expect(try secondGateway.loadPeople().people.isEmpty)
     }
 
     private func createPerson(

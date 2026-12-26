@@ -59,8 +59,7 @@ class UnitTestRunTests(unittest.TestCase):
 
     def test_runs_only_the_unit_suite_then_checks_names_and_catalog_on_the_booted_simulator(self):
         with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {'HEAD_SHA': 'a' * 40}), \
-                patch.object(runner.tools, 'run_command', side_effect=native_outputs()) as native, \
-                patch.object(runner.tools, 'cleanup_ci_simulator') as cleanup:
+                patch.object(runner.tools, 'run_command', side_effect=native_outputs()) as native:
             # The runner resolves its directory, and macOS temporary paths go through a symlink.
             directory = Path(temporary).resolve()
             (directory / 'DerivedData').mkdir()
@@ -86,7 +85,6 @@ class UnitTestRunTests(unittest.TestCase):
             localization = native.call_args_list[7].args[2]
             self.assertEqual(str(ROOT / 'scripts/sync-localizations.py'), localization[1])
             self.assertEqual(['--derived-data', str(directory / 'DerivedData'), '--check'], localization[2:])
-            cleanup.assert_called_once()
             metadata = json.loads((directory / 'metadata.json').read_text())
             self.assertEqual(('success', 'a' * 40, 'iPhone Duo', 'iOS 27.1', 'WhoGaveWhatTests only'),
                              (metadata['outcome'], metadata['head_sha'], metadata['device'], metadata['runtime'],
@@ -94,25 +92,48 @@ class UnitTestRunTests(unittest.TestCase):
             self.assertEqual({'en': 'Who Gave', 'ru': 'Кто Чё'}, metadata['bundle_names'])
             self.assertFalse((directory / 'DerivedData').exists())
 
-    def test_fresh_ci_fixture_is_created_booted_and_cleaned_up_after_the_suite(self):
+    def test_fresh_ci_fixture_boots_after_the_build_and_is_shut_down_after_the_suite(self):
         created = dict(name='iPhone Duo', udid=SIMULATOR_ID, state='Shutdown', isAvailable=True, runtime='iOS 27.1')
         with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}), \
                 patch.object(runner.tools, 'run_command', side_effect=native_outputs()) as native, \
-                patch.object(runner.tools, 'create_ci_simulator', return_value=created) as create, \
-                patch.object(runner.tools, 'cleanup_ci_simulator') as cleanup:
+                patch.object(runner.tools, 'create_ci_simulator', return_value=created) as create:
             runner.run(Path(temporary), runtime='iOS 27.1', device_name='iPhone Duo', fresh_ci_simulator=True)
             self.assertEqual(('iOS 27.1', 'iPhone Duo'), (create.call_args.args[2], create.call_args.args[4]))
             labels = [call.args[1] for call in native.call_args_list]
             # The Simulator boots after the build, so its first-boot work does not slow the compiler down.
-            self.assertEqual(['localization-check', 'simulator-boot', 'simulator-bootstatus', 'xcodebuild-test'], labels[-4:])
+            self.assertEqual(['localization-check', 'simulator-boot', 'simulator-bootstatus', 'xcodebuild-test',
+                              'simulator-shutdown'], labels[-5:])
             self.assertEqual(['simulator-list', 'xcodebuild-build'], labels[:2])
-            self.assertEqual([SIMULATOR_ID], [call.args[2][-1] for call in native.call_args_list if call.args[1] == 'simulator-boot'])
-            cleanup.assert_called_once()
+            self.assertEqual([SIMULATOR_ID] * 2, [call.args[2][-1] for call in native.call_args_list
+                                                  if call.args[1] in ('simulator-boot', 'simulator-shutdown')])
+
+    def test_the_ci_simulator_stops_before_the_archive_and_a_failed_shutdown_keeps_the_result(self):
+        created = dict(name='iPhone Duo', udid=SIMULATOR_ID, state='Shutdown', isAvailable=True, runtime='iOS 27.1')
+        for failures, error in (((), None), (('simulator-shutdown',), None),
+                                (('xcodebuild-test',), 'xcodebuild-test exited 65'),
+                                (('xcodebuild-test', 'simulator-shutdown'), 'xcodebuild-test exited 65')):
+            with self.subTest(failures=failures), tempfile.TemporaryDirectory() as temporary, \
+                    patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}), \
+                    patch.object(runner.tools, 'run_command', side_effect=native_outputs(failures=failures)) as native, \
+                    patch.object(runner.tools, 'create_ci_simulator', return_value=created), \
+                    patch.object(runner, 'archive_app') as archive:
+                directory = Path(temporary)
+                archive.side_effect = lambda *_: self.assertEqual('simulator-shutdown', native.call_args.args[1])
+                arguments = dict(runtime='iOS 27.1', fresh_ci_simulator=True, app_archive=directory / 'app.tar.gz')
+                if error:
+                    with self.assertRaisesRegex(runner.tools.NativeCommandError, error):
+                        runner.run(directory, **arguments)
+                else:
+                    runner.run(directory, **arguments)
+                    archive.assert_called_once()
+                self.assertEqual('simulator-shutdown', native.call_args.args[1])
+                metadata = json.loads((directory / 'metadata.json').read_text())
+                self.assertEqual(('failure' if error else 'success', error), (metadata['outcome'], metadata.get('error')))
+                self.assertEqual('simulator-shutdown' in failures, 'simulator_shutdown_error' in metadata)
 
     def test_the_archived_app_keeps_every_asset_scale_and_idiom(self):
         with tempfile.TemporaryDirectory() as temporary, \
-                patch.object(runner.tools, 'run_command', side_effect=native_outputs()) as native, \
-                patch.object(runner.tools, 'cleanup_ci_simulator'):
+                patch.object(runner.tools, 'run_command', side_effect=native_outputs()) as native:
             runner.run(Path(temporary))
             commands = {call.args[1]: call.args[2] for call in native.call_args_list}
             for label in ('xcodebuild-build', 'xcodebuild-test'):
@@ -138,10 +159,9 @@ class UnitTestRunTests(unittest.TestCase):
                               'WhoGaveWhat.app/WhoGaveWhat'], names)
 
     def test_app_archive_is_written_only_after_a_passing_run(self):
-        for failures in ((), ('localization-check',)):
+        for failures in ((), ('xcodebuild-test',)):
             with self.subTest(failures=failures), tempfile.TemporaryDirectory() as temporary, \
                     patch.object(runner.tools, 'run_command', side_effect=native_outputs(failures=failures)), \
-                    patch.object(runner.tools, 'cleanup_ci_simulator'), \
                     patch.object(runner, 'archive_app') as archive:
                 directory = Path(temporary)
                 if failures:
@@ -152,16 +172,14 @@ class UnitTestRunTests(unittest.TestCase):
                     runner.run(directory, app_archive=directory / 'app.tar.gz')
                     archive.assert_called_once_with(directory.resolve(), directory / 'app.tar.gz')
 
-    def test_native_failure_keeps_the_error_metadata_and_owned_teardown(self):
+    def test_native_failure_keeps_the_error_metadata_and_removes_the_build(self):
         for failed_label in ('xcodebuild-build', 'localization-check', 'xcodebuild-test'):
             with self.subTest(failure=failed_label), tempfile.TemporaryDirectory() as temporary, \
-                    patch.object(runner.tools, 'run_command', side_effect=native_outputs(failures=(failed_label,))) as native, \
-                    patch.object(runner.tools, 'cleanup_ci_simulator') as cleanup:
+                    patch.object(runner.tools, 'run_command', side_effect=native_outputs(failures=(failed_label,))) as native:
                 directory = Path(temporary)
                 with self.assertRaisesRegex(runner.tools.NativeCommandError, f'{failed_label} exited 65'):
                     runner.run(directory, runtime='iOS 27.1')
                 self.assertEqual(failed_label, native.call_args_list[-1].args[1])
-                cleanup.assert_called_once()
                 metadata = json.loads((directory / 'metadata.json').read_text())
                 self.assertEqual(('failure', f'{failed_label} exited 65'), (metadata['outcome'], metadata['error']))
                 self.assertFalse((directory / 'DerivedData').exists())
@@ -169,8 +187,7 @@ class UnitTestRunTests(unittest.TestCase):
     def test_wrong_compiled_app_name_fails_the_run_before_the_catalog_check(self):
         wrong = {'CFBundleDisplayName': 'WhoGaveWhat', 'CFBundleName': 'Who Gave'}
         with tempfile.TemporaryDirectory() as temporary, \
-                patch.object(runner.tools, 'run_command', side_effect=native_outputs(built_names=wrong)) as native, \
-                patch.object(runner.tools, 'cleanup_ci_simulator'):
+                patch.object(runner.tools, 'run_command', side_effect=native_outputs(built_names=wrong)) as native:
             with self.assertRaisesRegex(ValueError, "Built en app names do not match 'Who Gave'"):
                 runner.run(Path(temporary))
             self.assertNotIn('localization-check', [call.args[1] for call in native.call_args_list])
@@ -190,15 +207,11 @@ class UnitTestRunTests(unittest.TestCase):
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_tests_workflow_runs_the_unit_suite_on_a_fresh_simulator_without_ui_journeys(self):
+    def test_tests_workflow_uses_a_fresh_simulator_and_the_pr_head_sha(self):
         workflow = (ROOT / '.github/workflows/tests.yml').read_text()
         self.assertIn('python3 scripts/run-unit-tests.py "$RUNNER_TEMP/unit-tests" --runtime "$SIMULATOR_RUNTIME" '
                       '--device "$SIMULATOR_DEVICE" --fresh-ci-simulator', workflow)
         self.assertIn('HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}', workflow)
-        for removed in ('run-app-smoke', 'ui-evidence-report', 'video_test', 'spotlight_diagnostics',
-                        'AdaptiveGiftJourney', 'AppDiscoveryUITests'):
-            self.assertNotIn(removed, workflow)
-        self.assertFalse((ROOT / '.github/workflows/pr-evidence.yml').exists())
 
     def test_lightweight_checks_stay_on_linux_and_swift_quality_runs_before_the_one_build(self):
         checks = (ROOT / '.github/workflows/checks.yml').read_text()
@@ -206,25 +219,21 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('scripts/check-secrets.sh', checks)
         self.assertNotIn('macos', checks)
         self.assertNotIn('xcode-', checks)
-        self.assertNotIn('ffmpeg', checks)
         tests = (ROOT / '.github/workflows/tests.yml').read_text()
         order = [tests.index(marker) for marker in (
             'scripts/check-formatting.sh', 'scripts/lint-swift.sh', 'scripts/run-unit-tests.py')]
         self.assertEqual(sorted(order), order)
 
-    def test_the_tested_app_is_the_simulator_app_and_no_other_workflow_builds_it(self):
+    def test_simulator_app_script_downloads_the_artifact_the_tests_workflow_uploads(self):
         tests = (ROOT / '.github/workflows/tests.yml').read_text()
         self.assertIn('--app-archive "$RUNNER_TEMP/simulator-app/WhoGaveWhat-simulator.tar.gz"', tests)
         self.assertIn('name: simulator-app\n', tests)
-        self.assertNotIn('SourcePackages', tests)
-        self.assertFalse((ROOT / '.github/workflows/simulator-app.yml').exists())
         script = (ROOT / 'scripts/simulator-app.sh').read_text()
-        self.assertIn('for WORKFLOW in tests.yml simulator-app.yml', script)
+        self.assertIn('for WORKFLOW in tests.yml simulator-app.yml; do\n', script)
         self.assertIn('--name simulator-app', script)
 
     def test_app_store_screenshots_are_never_shot_in_ci(self):
         workflows = sorted((ROOT / '.github/workflows').glob('*.yml'))
-        self.assertFalse((ROOT / '.github/workflows/store-screenshots.yml').exists())
         for workflow in workflows:
             text = workflow.read_text()
             # Checking an uploaded folder is fine; capturing (a display or a Simulator) is not.
@@ -232,24 +241,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotIn('StoreScreenshotsUITests', text, workflow.name)
         metadata = (ROOT / '.github/workflows/app-store-metadata.yml').read_text()
         self.assertIn('screenshots_release:', metadata)
-        self.assertNotIn('screenshots_run_id', metadata)
         self.assertIn('store-screenshots.py "$STORE_TEMP/downloaded" --check', metadata)
-
-    def test_no_repository_file_points_at_the_removed_evidence_tooling(self):
-        tracked = subprocess.check_output(['git', 'ls-files'], cwd=ROOT, text=True).split()
-        removed = ('run-app-smoke', 'pr-evidence', 'pr-visual-evidence', 'ui-evidence-report', 'evidence_validation',
-                   'AdaptiveGiftJourneyUITests', 'AppDiscoveryUITests')
-        offenders = []
-        for name in tracked:
-            path = ROOT / name
-            if path.suffix in ('.png', '.jpg', '.json') or not path.is_file():
-                continue
-            try:
-                text = path.read_text()
-            except UnicodeDecodeError:
-                continue
-            offenders.extend(f'{name}: {marker}' for marker in removed if marker in text and name != 'scripts/tests/test_run_unit_tests.py')
-        self.assertEqual([], offenders)
 
 
 if __name__ == '__main__':

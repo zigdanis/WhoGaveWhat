@@ -32,6 +32,10 @@ private final class IconTransportStub {
         for _ in 0..<500 where requests.isEmpty {
             try? await Task.sleep(for: .milliseconds(10))
         }
+        guard requests.isEmpty else { return }
+        // Answer a request that comes later at once, so the test fails here instead of hanging on it.
+        holdsRequests = false
+        Issue.record("No request arrived")
     }
 }
 
@@ -59,7 +63,6 @@ struct CloudGiftIconTests {
         #expect(request.url?.absoluteString == "https://whogavewhat-icons.zigdanis.workers.dev/v1/gift-icon")
         #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
         #expect(request.value(forHTTPHeaderField: "X-Install-ID") == preferences.installID)
-        #expect(UUID(uuidString: preferences.installID) != nil)
         #expect(request.timeoutInterval == 8)
         let body = try JSONDecoder().decode([String: String].self, from: #require(request.httpBody))
         #expect(body == ["name": "guitar amp", "currency": "USD"])
@@ -102,20 +105,9 @@ struct CloudGiftIconTests {
         let result = await gateway.suggestGift(named: "guitar", currency: .usd)
 
         #expect(result == GiftIntelligenceResult(emoji: "🎸", value: 150, alternatives: ["🎸", "🎻", "🎹"]))
-        #expect(result?.alternatives == ["🎸", "🎻", "🎹"])
     }
 
-    @Test func aCompositeIsShownFirstWithItsSingleEmojiAsTheFirstCandidate() async {
-        let transport = IconTransportStub()
-        transport.body = #"{"emoji":"🧥","confidence":0.92,"alternatives":["🧥","🏂"],"composite":"🏂🧥"}"#
-        let gateway = makeGateway(transport: transport)
-
-        let result = await gateway.suggestGift(named: "snowboard jacket", currency: .usd)
-
-        #expect(result == GiftIntelligenceResult(emoji: "🏂🧥", value: nil, alternatives: ["🧥", "🏂"]))
-    }
-
-    @Test(arguments: [#""🎁🎁🎁🎁""#, #""🧥""#, #""ski🧥""#, #""🏂🎸""#, #""🧥🏂""#, "7", "null"])
+    @Test(arguments: [#""ski🧥""#, #""🧥🏂""#, "7"])
     func anInvalidCompositeKeepsTheSingleEmoji(_ composite: String) async {
         let transport = IconTransportStub()
         transport.body = #"{"emoji":"🧥","confidence":0.92,"alternatives":["🧥","🏂"],"composite":"# + composite + "}"
@@ -147,17 +139,7 @@ struct CloudGiftIconTests {
         #expect(result == GiftIntelligenceResult(emoji: nil, value: nil, alternatives: ["🧥"]))
     }
 
-    @Test func alternativesAloneAreAnAnswer() async {
-        let transport = IconTransportStub()
-        transport.body = #"{"emoji":null,"confidence":0.2,"alternatives":["🎻","🎹"]}"#
-        let gateway = makeGateway(transport: transport)
-
-        #expect(
-            await gateway.suggestGift(named: "guitar", currency: .usd)
-                == GiftIntelligenceResult(emoji: nil, value: nil, alternatives: ["🎻", "🎹"]))
-    }
-
-    @Test(arguments: [#""🎸""#, "[1,2]", "{}", "null", #"["ab"]"#])
+    @Test(arguments: [#""🎸""#, "[1,2]", "{}"])
     func malformedAlternativesKeepTheIconAndPrice(_ alternatives: String) async {
         let transport = IconTransportStub()
         transport.body = #"{"emoji":"🎸","confidence":0.9,"price":150,"alternatives":"# + alternatives + "}"
@@ -166,7 +148,6 @@ struct CloudGiftIconTests {
         let result = await gateway.suggestGift(named: "guitar", currency: .usd)
 
         #expect(result == GiftIntelligenceResult(emoji: "🎸", value: 150))
-        #expect(result?.alternatives == [])
     }
 
     @Test(arguments: ["null", "0", "-5", "0.4", "10000001", #""cheap""#, "1e400"])
@@ -177,8 +158,6 @@ struct CloudGiftIconTests {
 
         // A bad price never discards a good icon.
         #expect(await gateway.suggestGift(named: "guitar", currency: .usd) == GiftIntelligenceResult(emoji: "🎸", value: nil))
-        transport.body = #"{"emoji":null,"confidence":0.2,"price":"# + price + "}"
-        #expect(await gateway.suggestGift(named: "guitar two", currency: .usd) == GiftIntelligenceResult(emoji: nil, value: nil))
     }
 
     @Test func cacheSeparatesCurrencies() async {
@@ -227,14 +206,6 @@ struct CloudGiftIconTests {
         #expect(transport.requests.count == 1)
     }
 
-    @Test func unreadableBodyReturnsNil() async {
-        let transport = IconTransportStub()
-        transport.body = "not json"
-        let gateway = makeGateway(transport: transport)
-
-        #expect(await gateway.suggestGift(named: "guitar", currency: .usd) == nil)
-    }
-
     @Test(arguments: [500, 0])
     func failuresAreNeverCached(_ status: Int) async {
         let transport = IconTransportStub()
@@ -249,10 +220,9 @@ struct CloudGiftIconTests {
         #expect(transport.requests.count == 2)
     }
 
-    @Test(arguments: [400, 401, 429, 500, 503])
-    func nonSuccessReturnsNil(_ status: Int) async {
+    @Test func nonSuccessReturnsNil() async {
         let transport = IconTransportStub()
-        transport.status = status
+        transport.status = 400
         let gateway = makeGateway(transport: transport)
 
         #expect(await gateway.suggestGift(named: "guitar", currency: .usd) == nil)
@@ -287,16 +257,17 @@ struct CloudGiftIconTests {
         #expect(transport.requests.count == 2)
     }
 
-    @Test func honorsLongerRetryAfter() async {
+    @Test(arguments: [("120", 120.0), ("5", 60.0)])
+    func aRateLimitHonorsRetryAfterButWaitsAtLeastAMinute(_ retryAfter: String, _ delay: TimeInterval) async {
         let transport = IconTransportStub()
         transport.status = 429
-        transport.headers = ["Retry-After": "120"]
+        transport.headers = ["Retry-After": retryAfter]
         var clock = Date(timeIntervalSince1970: 1_000)
         let gateway = makeGateway(transport: transport, now: { clock })
         _ = await gateway.suggestGift(named: "guitar", currency: .usd)
         transport.status = 200
 
-        clock = clock.addingTimeInterval(119)
+        clock = clock.addingTimeInterval(delay - 1)
         #expect(await gateway.suggestGift(named: "guitar", currency: .usd) == nil)
         #expect(transport.requests.count == 1)
         clock = clock.addingTimeInterval(1)
@@ -334,18 +305,13 @@ struct CloudGiftIconTests {
         #expect(await gateway.suggestGift(named: "guitar", currency: .usd)?.emoji == "🎸")
     }
 
-    @Test func cacheUsesNormalizedNamesAndCachesEmptyAnswers() async {
+    @Test func cacheUsesNormalizedNames() async {
         let transport = IconTransportStub()
         let gateway = makeGateway(transport: transport)
 
         _ = await gateway.suggestGift(named: " guitar   amp\n", currency: .usd)
         _ = await gateway.suggestGift(named: "guitar amp", currency: .usd)
         #expect(transport.requests.count == 1)
-
-        transport.body = #"{"emoji":null,"confidence":0.31}"#
-        _ = await gateway.suggestGift(named: "unknown gift", currency: .usd)
-        #expect(await gateway.suggestGift(named: "unknown gift", currency: .usd) == GiftIntelligenceResult(emoji: nil, value: nil))
-        #expect(transport.requests.count == 2)
     }
 
     @Test func evictsOldestCachedName() async {

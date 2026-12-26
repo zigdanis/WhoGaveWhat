@@ -24,9 +24,11 @@ class NativeCommandTests(unittest.TestCase):
             fake_process.returncode = 65
             with patch.object(tools.subprocess, 'Popen', return_value=fake_process), \
                     patch.object(tools.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, 'pid list', '')):
-                with self.assertRaisesRegex(tools.NativeCommandError, 'exited 65'):
+                with self.assertRaisesRegex(tools.NativeCommandError, 'exited 65: compile error'):
                     tools.run_command(directory, 'build', ['xcodebuild'], 20)
-            self.assertIn('compile error', (directory / 'build.log').read_text())
+            log = (directory / 'build.log').read_text()
+            self.assertIn('build output', log)
+            self.assertIn('compile error', log)
             self.assertEqual('pid list', (directory / 'build-processes.log').read_text())
 
     @unittest.skipUnless(os.name == 'posix', 'process-group cleanup requires POSIX')
@@ -34,12 +36,10 @@ class NativeCommandTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             heartbeat = directory / 'child-heartbeat'
-            child = "import pathlib,time; p=pathlib.Path(%r); " % str(heartbeat) + \
-                    "exec(\"while True: p.open('a').write('x'); time.sleep(.02)\")"
-            parent = "import subprocess,sys,time; subprocess.Popen([sys.executable, '-c', %r]); time.sleep(30)" % child
+            script = '(while :; do printf x >> "$1"; sleep .02; done) & wait'
             with patch.object(tools, '_diagnose_processes'):
                 with self.assertRaisesRegex(tools.NativeCommandError, 'timed out after 0.5s'):
-                    tools.run_command(directory, 'bounded', [sys.executable, '-c', parent], 0.5)
+                    tools.run_command(directory, 'bounded', ['/bin/sh', '-c', script, 'sh', str(heartbeat)], 0.5)
             first = heartbeat.read_text()
             time.sleep(0.1)
             self.assertEqual(first, heartbeat.read_text())
@@ -83,18 +83,6 @@ class NativeCommandTests(unittest.TestCase):
                         os.kill(int(child_pid.read_text()), signal.SIGKILL)
                     except ProcessLookupError:
                         pass
-
-    def test_nonzero_command_output_is_preserved(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            with patch.object(tools.subprocess, 'Popen') as popen, patch.object(tools, '_diagnose_processes'):
-                process = popen.return_value
-                process.communicate.return_value = ('stdout detail', 'stderr detail')
-                process.returncode = 65
-                with self.assertRaisesRegex(tools.NativeCommandError, 'stderr detail'):
-                    tools.run_command(Path(temporary), 'native', ['xcodebuild'], 10)
-            log = (Path(temporary) / 'native.log').read_text()
-            self.assertIn('stdout detail', log)
-            self.assertIn('stderr detail', log)
 
 
 class SimulatorSelectionTests(unittest.TestCase):
@@ -233,14 +221,12 @@ class FreshCISimulatorTests(unittest.TestCase):
                          (fixture['device_name'], fixture['device_type_identifier'], fixture['runtime_build'],
                           fixture['creation_verified']))
 
-    def test_failed_creation_or_verification_never_takes_ownership_of_an_existing_device(self):
+    def test_failed_creation_or_verification_is_an_error_and_never_marked_verified(self):
         for failure in ('create-error', 'invalid-udid', 'existing-udid', 'list-error', 'wrong-runtime'):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as temporary:
                 metadata = {}
-                calls = []
 
                 def native(_directory, label, command, timeout):
-                    calls.append(command)
                     if label == 'simulator-runtimes':
                         output = json.dumps(self.runtimes_payload())
                     elif label == 'simulator-create':
@@ -253,44 +239,12 @@ class FreshCISimulatorTests(unittest.TestCase):
                         if failure == 'list-error':
                             raise tools.NativeCommandError('list timed out')
                         output = json.dumps({'devices': {'wrong-runtime': []}})
-                    elif label == 'simulator-created-state':
-                        output = json.dumps({'devices': {self.runtime_id: [dict(
-                            udid=self.created_id, state='Shutdown')]}})
                     else:
                         output = ''
                     return subprocess.CompletedProcess(command, 0, output, '')
                 with patch.object(tools, 'run_command', side_effect=native), self.assertRaises(ValueError):
                     tools.create_ci_simulator(Path(temporary), self.source_payload(), 'iOS 26.4', metadata)
-                with patch.object(tools, 'run_command', side_effect=native):
-                    tools.cleanup_ci_simulator(Path(temporary), metadata)
-                fixture = metadata['simulator_fixture']
-                self.assertFalse(fixture['creation_verified'])
-                mutations = [command for command in calls if command[2] in ('shutdown', 'delete')]
-                self.assertEqual([['xcrun', 'simctl', 'delete', self.created_id]]
-                                 if failure in ('list-error', 'wrong-runtime') else [], mutations)
-                self.assertNotIn(self.source_id, [command[-1] for command in mutations])
-
-    def test_cleanup_shuts_down_and_deletes_only_the_owned_booted_simulator(self):
-        calls = []
-
-        def native(_directory, label, command, timeout):
-            calls.append(command)
-            if label == 'simulator-created-state':
-                output = json.dumps({'devices': {self.runtime_id: [
-                    dict(udid=self.created_id, state='Booted'), dict(udid=self.source_id, state='Booted')]}})
-            else:
-                output = ''
-            return subprocess.CompletedProcess(command, 0, output, '')
-        metadata = {'simulator_fixture': {'created_simulator_id': self.created_id}}
-        with patch.object(tools, 'run_command', side_effect=native):
-            tools.cleanup_ci_simulator(Path('/unused'), metadata)
-        self.assertEqual([['xcrun', 'simctl', 'shutdown', self.created_id],
-                          ['xcrun', 'simctl', 'delete', self.created_id]],
-                         [command for command in calls if command[2] in ('shutdown', 'delete')])
-        self.assertEqual('success', metadata['simulator_fixture']['cleanup_outcome'])
-        with patch.object(tools, 'run_command', side_effect=native) as untouched:
-            tools.cleanup_ci_simulator(Path('/unused'), {})
-        untouched.assert_not_called()
+                self.assertFalse(metadata['simulator_fixture']['creation_verified'])
 
 
 if __name__ == '__main__':

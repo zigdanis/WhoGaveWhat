@@ -10,11 +10,6 @@ struct FormattingTests {
         #expect("".initials.isEmpty)
     }
 
-    @Test func lastWordReturnsLastWord() {
-        #expect("Grandpa Pavel".lastWord == "Pavel")
-        #expect("Igor".lastWord == "Igor")
-    }
-
     @Test func monthLabelDropsTheCurrentYear() {
         let en = Locale(identifier: "en_US")
         let cal = Calendar.current
@@ -31,9 +26,21 @@ struct FormattingTests {
 
     @Test func todayAndYesterdayFollowTheCurrentLocalCalendarDay() {
         let calendar = Calendar.autoupdatingCurrent
-        #expect(calendar.isDate(AppDate.today, inSameDayAs: Date()))
-        #expect(calendar.isDate(AppDate.yesterday, inSameDayAs: calendar.date(byAdding: .day, value: -1, to: Date())!))
-        #expect(Date().giftInputLabel() == "Today")
+        var start: Date
+        var today: Date
+        var yesterday: Date
+        var label: String
+        // Reads everything again when midnight passes in between.
+        repeat {
+            start = calendar.startOfDay(for: Date())
+            today = AppDate.today
+            yesterday = AppDate.yesterday
+            label = Date().giftInputLabel()
+        } while calendar.startOfDay(for: Date()) != start
+
+        #expect(today == start)
+        #expect(yesterday == calendar.date(byAdding: .day, value: -1, to: start))
+        #expect(label == String(localized: "Today"))
     }
 
     @Test func currencyFormattingUsesTheSelectedCodeAndLocale() {

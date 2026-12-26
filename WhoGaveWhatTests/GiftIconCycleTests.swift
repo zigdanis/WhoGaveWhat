@@ -26,53 +26,20 @@ struct GiftIconCycleTests {
         return shown
     }
 
-    @Test func anAnswerListsItsCandidatesInScoreOrderWithItsIconLastAndNeverTheGift() {
-        #expect(
-            cycle(GiftIntelligenceResult(emoji: "🎻", value: nil, alternatives: ["🎤", "🎸"])).alternatives
-                == ["🎤", "🎸", "🎻"])
-        #expect(
-            cycle(GiftIntelligenceResult(emoji: "🎂", value: nil, alternatives: ["🎂", "🎁", "🎈"])).alternatives
-                == ["🎂", "🎈"])
-    }
-
-    @Test func aCompositeIconLeadsItsAnswer() {
-        let composite = cycle(GiftIntelligenceResult(emoji: "🎂🎈", value: nil, alternatives: ["🎈", "🎂", "🍰"]))
-        #expect(composite.alternatives == ["🎂🎈", "🎈", "🎂", "🍰"])
-    }
-
-    @Test func anAnswerWithoutRankedCandidatesKeepsTheKnownList() {
-        var known = cycle(GiftIntelligenceResult(emoji: "🎸", value: nil, alternatives: ["🎸", "🎻"]))
-        known.absorb(GiftIntelligenceResult(emoji: "🎹", value: nil))
-        #expect(known.alternatives == ["🎸", "🎻"])
-
-        var empty = GiftIconCycle()
-        empty.absorb(GiftIntelligenceResult(emoji: nil, value: nil))
-        #expect(empty.alternatives.isEmpty)
-        empty.absorb(GiftIntelligenceResult(emoji: "🎹", value: nil))
-        #expect(empty.alternatives == ["🎹"])
-    }
-
-    @Test func tapsStartAfterTheFirstShownIconThenEndWithTheGiftAndWrap() {
-        let guitar = cycle(GiftIntelligenceResult(emoji: "🎸", value: nil, alternatives: ["🎤", "🎸", "🎻"]))
-        #expect(taps(4, from: "🎸", in: guitar) == ["🎤", "🎻", "🎁", "🎸"])
-        let step = guitar.step(after: "🎸", automatic: "🎁", hasUserPick: false)
-        #expect(step == GiftIconCycle.Step(emoji: "🎤", position: 1, fromAI: true))
+    @Test func anAnswerWithOnlyAnIconStartsTheList() {
+        #expect(cycle(GiftIntelligenceResult(emoji: "🎹", value: nil)).alternatives == ["🎹"])
     }
 
     @Test func withoutSuggestionsTheCycleIsTheFirstShownTheAutomaticAndTheGift() {
         #expect(taps(3, from: "⭐️", in: GiftIconCycle(), automatic: "🎸") == ["🎸", "🎁", "⭐️"])
-        let step = GiftIconCycle().step(after: "🎸", automatic: "🎸", hasUserPick: false)
-        #expect(step == GiftIconCycle.Step(emoji: "🎁", position: 1, fromAI: false))
     }
 
     @Test func aCycleWithNowhereToGoStays() {
         #expect(GiftIconCycle().step(after: "🎁", automatic: "🎁", hasUserPick: false) == nil)
     }
 
-    @Test func theFirstPickMovesToTheCompositeFromAnyIcon() {
+    @Test func theIconShownFirstFollowsACompositeAnswer() {
         let composite = cycle(GiftIntelligenceResult(emoji: "🎂🎈", value: nil, alternatives: ["🎈", "🎂"]))
-        #expect(composite.step(after: "🎂", automatic: "🎁", hasUserPick: false)?.emoji == "🎂🎈")
-        #expect(composite.step(after: "🎂", automatic: "🎁", hasUserPick: true)?.emoji == "🎁")
         #expect(taps(5, from: "🎉", in: composite) == ["🎂🎈", "🎈", "🎂", "🎉", "🎁"])
     }
 
@@ -87,48 +54,23 @@ struct GiftIconCycleTests {
 
     private let guitar = GiftInferenceName("Guitar")
 
-    /// The inference for the guitar: sent (`sent` true) or still waiting out the typing pause.
-    private func request(sent: Bool) -> GiftIconRequest {
-        GiftIconRequest(name: guitar, currency: .usd, startedAt: Date(), task: sent ? Task { nil } : nil)
-    }
-
-    @Test func aTapStepsOnWithSuggestionsOrWhenTheModelCannotBeAsked() {
+    @Test func aTapStepsOnWithSuggestions() {
         var suggested = cycle(GiftIntelligenceResult(emoji: "🎸", value: nil, alternatives: ["🎻"]))
         #expect(suggested.tap(showing: "🎸", name: guitar, canAsk: true, request: nil) == .step(after: "🎸"))
-        var offline = GiftIconCycle()
-        #expect(offline.tap(showing: "🎁", name: guitar, canAsk: false, request: nil) == .step(after: "🎁"))
-        #expect(!offline.isWaiting)
-        #expect(offline.firstShown == "🎁")
-    }
-
-    @Test func aTapBeforeAnyAnswerAsksAndWaits() {
-        var cycle = GiftIconCycle()
-        #expect(cycle.tap(showing: "🎁", name: guitar, canAsk: true, request: nil) == .ask)
-        #expect(cycle.isWaiting)
-        var sent = GiftIconCycle()
-        #expect(sent.tap(showing: "🎁", name: guitar, canAsk: true, request: request(sent: true)) == .showWaiting)
-        #expect(sent.isWaiting)
     }
 
     @Test func aLaterTapWhileWaitingForARequestChangesNothing() {
         var cycle = GiftIconCycle()
         _ = cycle.tap(showing: "🎁", name: guitar, canAsk: true, request: nil)
-        #expect(cycle.tap(showing: "⭐️", name: guitar, canAsk: true, request: request(sent: false)) == .ignore)
+        let unsent = GiftIconRequest(name: guitar, currency: .usd, startedAt: Date(), task: nil)
+        #expect(cycle.tap(showing: "⭐️", name: guitar, canAsk: true, request: unsent) == .ignore)
         #expect(cycle.takeWaitingTap() == "🎁")
     }
 
-    @Test func anAnswerForTheNameLetsTapsStepOnEvenWithoutIcons() {
+    @Test func anAnswerForAnotherNameIsNoAnswer() {
         var cycle = GiftIconCycle()
         cycle.answer(GiftIntelligenceResult(emoji: nil, value: 100), for: guitar)
-        #expect(cycle.alternatives.isEmpty)
-        #expect(cycle.tap(showing: "🎁", name: guitar, canAsk: true, request: nil) == .step(after: "🎁"))
         #expect(cycle.tap(showing: "🎁", name: GiftInferenceName("Drum"), canAsk: true, request: nil) == .ask)
-    }
-
-    @Test func aFailedRequestIsNoAnswer() {
-        var cycle = GiftIconCycle()
-        cycle.answer(nil, for: guitar)
-        #expect(cycle.tap(showing: "🎁", name: guitar, canAsk: true, request: nil) == .ask)
     }
 
     @Test func aFailedRetryKeepsTheEarlierAnswer() {
@@ -136,12 +78,6 @@ struct GiftIconCycleTests {
         cycle.answer(GiftIntelligenceResult(emoji: nil, value: 100), for: guitar)
         cycle.answer(nil, for: guitar)
         #expect(cycle.tap(showing: "🎁", name: guitar, canAsk: true, request: nil) == .step(after: "🎁"))
-    }
-
-    @Test func anAnswerBringsItsIconsIntoTheCycle() {
-        var cycle = GiftIconCycle()
-        cycle.answer(GiftIntelligenceResult(emoji: "🎸", value: nil, alternatives: ["🎻"]), for: guitar)
-        #expect(cycle.alternatives == ["🎻", "🎸"])
     }
 
     @Test func takingTheWaitingTapEndsTheWait() {

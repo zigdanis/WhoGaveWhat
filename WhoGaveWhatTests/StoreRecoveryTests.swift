@@ -344,6 +344,11 @@ struct DataLoadRecoveryTests {
         #expect(composition.data.selfPersonID == stored?.id)
         #expect(preferences.selfPersonID == stored?.id)
         #expect(analytics.eventNames.filter { $0 == "person_created" }.count == 1)
+        // Only the source: after the failed reload the event still counts the people from before.
+        #expect(
+            analytics.events.contains { event in
+                if case .personCreated(source: .peopleWelcome, _) = event { true } else { false }
+            })
     }
 
     @Test func addingSomeoneElseLeavesTheViewpointAlone() throws {

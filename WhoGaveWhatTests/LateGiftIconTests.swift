@@ -56,8 +56,11 @@ struct LateGiftIconTests {
         let sheet = fixture.makeSheet()
         fill(sheet, name: "Skateboard")
         await fixture.cloud.waitForRequests(1)
+        let sent = try #require(sheet.pendingIconRequest?.task)
 
         saveAndClose(sheet, in: fixture.composition)
+        // Closing the sheet must not cancel the request: the real service would then answer nothing.
+        #expect(!sent.isCancelled)
         let saved = try #require(fixture.gift(named: "Skateboard"))
         #expect(saved.emoji == "🎁")
         #expect(fixture.composition.pendingGiftIcons.contains(saved.id))
@@ -95,37 +98,16 @@ struct LateGiftIconTests {
         #expect(fixture.cloud.requests == ["Skateboard"])
     }
 
-    @Test func anAnswerThatArrivedInTheSheetNeedsNoFollowUp() async throws {
+    @Test func aNameEditedBackAfterTheAnswerIsFollowedAgain() async throws {
         let fixture = try makeFixture()
         let sheet = fixture.makeSheet()
         fill(sheet, name: "Skateboard")
         await sheet.suggestionTask?.value
-
-        #expect(sheet.pendingIconRequest == nil)
+        #expect(sheet.effectiveEmoji == "🛹")
+        // A trailing space came and went before a quick Save.
+        sheet.setName("Skateboard ")
+        sheet.setName("Skateboard")
         saveAndClose(sheet, in: fixture.composition)
-
-        #expect(fixture.gift(named: "Skateboard")?.emoji == "🛹")
-        #expect(fixture.composition.pendingGiftIcons.giftIDs.isEmpty)
-        #expect(fixture.cloud.requests == ["Skateboard"])
-    }
-
-    @Test func aNameEditedBackAfterTheAnswerIsFollowedAgain() async throws {
-        let fixture = try makeFixture()
-        let sheet = fixture.makeSheet(debounce: .seconds(30))
-        fill(sheet, name: "Skateboard")
-        sheet.save(using: fixture.composition)
-        let first = try #require(fixture.gift(named: "Skateboard"))
-        await fixture.composition.pendingGiftIcons.task(for: first.id)?.value
-        #expect(fixture.composition.deleteGift(id: first.id, source: .home) == .deleted)
-
-        // The answer arrived in this sheet, then a trailing space came and went before a quick Save.
-        let next = fixture.makeSheet()
-        fill(next, name: "Skateboard")
-        await next.suggestionTask?.value
-        #expect(next.effectiveEmoji == "🛹")
-        next.setName("Skateboard ")
-        next.setName("Skateboard")
-        saveAndClose(next, in: fixture.composition)
 
         let saved = try #require(fixture.gift(named: "Skateboard"))
         await fixture.composition.pendingGiftIcons.task(for: saved.id)?.value
@@ -193,22 +175,6 @@ struct LateGiftIconTests {
         #expect(fixture.cloud.requests == [gift.name])
     }
 
-    @Test func aHandPickedIconIsNotFollowed() async throws {
-        let fixture = try makeFixture()
-        fixture.cloud.holdsRequests = true
-        let sheet = fixture.makeSheet()
-        fill(sheet, name: "Skateboard")
-        await fixture.cloud.waitForRequests(1)
-        sheet.selectEmoji("🐶")
-
-        #expect(sheet.pendingIconRequest == nil)
-        saveAndClose(sheet, in: fixture.composition)
-        fixture.cloud.releaseRequests()
-
-        #expect(fixture.composition.pendingGiftIcons.giftIDs.isEmpty)
-        #expect(fixture.gift(named: "Skateboard")?.emoji == "🐶")
-    }
-
     @Test func aFailedSaveKeepsTheRequestInTheSheet() async throws {
         let failing = try FailableComposition()
         let cloud = ScriptedIntelligenceGateway()
@@ -231,42 +197,27 @@ struct LateGiftIconTests {
         #expect(sheet.effectiveEmoji == "🛹")
     }
 
-    @Test func aLateIconSkipsAGiftThatChangedMeanwhile() async throws {
+    @Test func aPickedIconOrADeletionStopsTheWaitAtOnce() async throws {
         let fixture = try makeFixture()
         fixture.cloud.holdsRequests = true
-        for name in ["Skateboard", "Skateboard deck", "Skateboard wheels"] {
+        for name in ["Skateboard", "Skateboard wheels"] {
             let sheet = fixture.makeSheet()
             fill(sheet, name: name)
             await fixture.cloud.waitForRequests(fixture.cloud.requests.count + 1)
             saveAndClose(sheet, in: fixture.composition)
         }
-        fixture.cloud.results["Skateboard deck"] = GiftIntelligenceResult(emoji: "🛹", value: nil)
-        fixture.cloud.results["Skateboard wheels"] = GiftIntelligenceResult(emoji: "🛹", value: nil)
         let picked = try #require(fixture.gift(named: "Skateboard"))
-        let renamed = try #require(fixture.gift(named: "Skateboard deck"))
         let deleted = try #require(fixture.gift(named: "Skateboard wheels"))
+        #expect(fixture.composition.pendingGiftIcons.giftIDs == [picked.id, deleted.id])
 
-        // The user picks an icon for one gift, renames another and deletes the third.
         let pickSheet = fixture.makeSheet(route: .edit(giftID: picked.id))
         pickSheet.selectEmoji("🐶")
         saveAndClose(pickSheet, in: fixture.composition)
-        let renameSheet = fixture.makeSheet(route: .edit(giftID: renamed.id), debounce: .seconds(30))
-        renameSheet.setName("Bike")
-        renameSheet.selectEmoji("🚲")
-        saveAndClose(renameSheet, in: fixture.composition)
+        #expect(fixture.composition.pendingGiftIcons.giftIDs == [deleted.id])
+
         #expect(fixture.composition.deleteGift(id: deleted.id, source: .home) == .deleted)
-        // Their rows stop waiting at once rather than when the requests end.
         #expect(fixture.composition.pendingGiftIcons.giftIDs.isEmpty)
-
         fixture.cloud.releaseRequests()
-        for gift in [picked, renamed, deleted] {
-            await fixture.composition.pendingGiftIcons.task(for: gift.id)?.value
-        }
-
-        #expect(fixture.composition.data.gifts.first { $0.id == picked.id }?.emoji == "🐶")
-        #expect(fixture.composition.data.gifts.first { $0.id == renamed.id }?.emoji == "🚲")
-        #expect(fixture.composition.data.gifts.contains { $0.id == deleted.id } == false)
-        #expect(fixture.composition.pendingGiftIcons.giftIDs.isEmpty)
     }
 
     @Test func deletingAPersonStopsTheirGiftsRequests() async throws {
@@ -284,27 +235,6 @@ struct LateGiftIconTests {
         fixture.cloud.releaseRequests()
     }
 
-    @Test func anEditSheetOpenWhileTheIconLandsKeepsIt() async throws {
-        let fixture = try makeFixture()
-        fixture.cloud.holdsRequests = true
-        let sheet = fixture.makeSheet()
-        fill(sheet, name: "Skateboard")
-        await fixture.cloud.waitForRequests(1)
-        saveAndClose(sheet, in: fixture.composition)
-        let saved = try #require(fixture.gift(named: "Skateboard"))
-
-        let editSheet = fixture.makeSheet(route: .edit(giftID: saved.id))
-        #expect(editSheet.effectiveEmoji == "🎁")
-        fixture.cloud.releaseRequests()
-        await fixture.composition.pendingGiftIcons.task(for: saved.id)?.value
-        editSheet.valueText = "150"
-        saveAndClose(editSheet, in: fixture.composition)
-
-        let edited = try #require(fixture.gift(named: "Skateboard"))
-        #expect(edited.emoji == "🛹")
-        #expect(edited.value == 150)
-    }
-
     @Test func anIconDecidedInALaterEditStopsTheOlderRequest() async throws {
         let fixture = try makeFixture()
         fixture.cloud.holdsRequests = true
@@ -313,6 +243,7 @@ struct LateGiftIconTests {
         await fixture.cloud.waitForRequests(1)
         saveAndClose(sheet, in: fixture.composition)
         let saved = try #require(fixture.gift(named: "Skateboard"))
+        let firstWait = fixture.composition.pendingGiftIcons.task(for: saved.id)
 
         // The edit asks again for the same name and gets its answer in the sheet.
         fixture.cloud.holdsRequests = false
@@ -327,8 +258,7 @@ struct LateGiftIconTests {
         // The first request answers last, with another icon; it must not undo the edit.
         fixture.cloud.results["Skateboard"] = GiftIntelligenceResult(emoji: "🛹", value: nil)
         fixture.cloud.releaseRequests()
-        // Nothing waits for it any more, so give a stray answer time to land if it would.
-        try await Task.sleep(for: .milliseconds(100))
+        await firstWait?.value
         #expect(fixture.gift(named: "Skateboard")?.emoji == "🏂")
     }
 

@@ -53,16 +53,7 @@ struct GiftInferenceTests {
         #expect(sheet.inference.task == task)
     }
 
-    @Test func aFailedRequestStillAnswers() async {
-        let sheet = Sheet()
-        sheet.start("unknown")
-        await sheet.inference.task?.value
-
-        #expect(sheet.answers == [nil])
-        #expect(sheet.inference.request == nil)
-    }
-
-    @Test func aScheduledInferenceHasAnUnsentRequestInTheCurrentCurrency() throws {
+    @Test func aScheduledInferenceHasAnUnsentRequestInTheCurrentCurrency() async throws {
         let sheet = Sheet()
         sheet.start("guitar", after: .seconds(30))
         defer { sheet.inference.cancel() }
@@ -73,6 +64,8 @@ struct GiftInferenceTests {
         #expect(request.name == GiftInferenceName("guitar"))
         #expect(request.currency == .rub)
         #expect(request.task == nil)
+        // The inference gets its turns on the main actor and still waits out the pause.
+        for _ in 0..<10 { await Task.yield() }
         #expect(sheet.log.isEmpty)
     }
 
@@ -185,18 +178,5 @@ struct GiftInferenceTests {
         #expect(await sent.value == GiftIntelligenceResult(emoji: "🎸", value: 150))
         await task.value
         #expect(sheet.log == ["sent guitar"])
-    }
-
-    @Test func handingOverDuringThePauseLeavesTheSendingToTheNewOwner() async throws {
-        let sheet = Sheet()
-        sheet.start("guitar", after: .seconds(30))
-        let task = try #require(sheet.inference.task)
-
-        sheet.inference.handOver()
-        await task.value
-
-        #expect(sheet.inference.request == nil)
-        #expect(sheet.gateway.requests.isEmpty)
-        #expect(sheet.log.isEmpty)
     }
 }

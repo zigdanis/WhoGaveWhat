@@ -69,7 +69,6 @@ final class StoreScreenshotsUITests: XCTestCase {
         ]
         // Debug-only seeded gifts and people; amounts follow the language's currency.
         app.launchEnvironment["KS_SAMPLE_DATA"] = "1"
-        app.launchEnvironment["KS_START"] = "app"
         app.launchEnvironment["KS_RESET_SELF"] = "1"
         app.launchEnvironment["KS_APPEARANCE"] = "light"
         // Fixed cloud answers and no on-device model, so no network and no Apple Intelligence reach the shots.

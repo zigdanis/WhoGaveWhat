@@ -5,6 +5,7 @@ import os
 import re
 import signal
 import subprocess
+import time
 import uuid
 
 
@@ -15,7 +16,6 @@ class NativeCommandError(ValueError):
 COLD_BOOT_TIMEOUT_SECONDS = 600
 # iPhone 17 Pro is the default local Simulator; CI passes an explicit model and runtime.
 DEFAULT_DEVICE = "iPhone 17 Pro"
-SHUTDOWN_TIMEOUT_SECONDS = 180
 # How long a timed-out command gets to exit after each signal, and its inherited pipes to drain.
 CLEANUP_TIMEOUT_SECONDS = 5
 PIPE_DRAIN_TIMEOUT_SECONDS = 2
@@ -55,6 +55,7 @@ def _signal_process_group(process, sig, cleanup_notes):
 def run_command(directory, label, command, timeout, *, cwd=None):
     """Run a bounded command and always preserve stdout, stderr, and failure context."""
     print(f"[{label}] {' '.join(map(str, command))}", flush=True)
+    started = time.monotonic()
     try:
         process = subprocess.Popen(command, cwd=cwd, text=True, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, start_new_session=True)
@@ -125,6 +126,7 @@ def run_command(directory, label, command, timeout, *, cwd=None):
             cleanup_notes.append(f"process diagnostics failed: {diagnostic_error}")
         raise NativeCommandError(f"{label} timed out after {timeout}s") from error
     (directory / f"{label}.log").write_text(f"STDOUT\n{stdout}\nSTDERR\n{stderr}\n")
+    print(f"[{label}] took {time.monotonic() - started:.0f} s", flush=True)
     if process.returncode:
         _diagnose_processes(directory, label)
         raise NativeCommandError(f"{label} exited {process.returncode}: {stderr.strip() or stdout.strip()}")
@@ -218,7 +220,7 @@ def create_ci_simulator(directory, payload, requested_runtime, metadata, device_
                     for device in devices}
     if created_id in existing_ids:
         raise ValueError("simctl create returned a pre-existing Simulator; refusing ownership")
-    # Record ownership immediately so a later list or preparation failure still cleans up only this device.
+    # Record the device immediately, so the metadata names it even when a later step fails.
     fixture["created_simulator_id"] = created_id
     listing = run_command(directory, "simulator-created-list", [
         "xcrun", "simctl", "list", "devices", "available", "--json"], 30)
@@ -230,30 +232,6 @@ def create_ci_simulator(directory, payload, requested_runtime, metadata, device_
     fixture["creation_verified"] = True
     return {**matches[0], "udid": created_id, "runtime": requested_runtime,
             "runtime_identifier": fixture["runtime_identifier"]}
-
-
-def cleanup_ci_simulator(directory, metadata):
-    """Remove only the Simulator whose creation this invocation recorded."""
-    fixture = metadata.get("simulator_fixture", {})
-    created_id = fixture.get("created_simulator_id")
-    if not created_id:
-        return
-    fixture["cleanup_outcome"] = "failure"
-    try:
-        listing = run_command(directory, "simulator-created-state", [
-            "xcrun", "simctl", "list", "devices", "--json"], 30)
-        matches = [device for devices in json.loads(listing.stdout).get("devices", {}).values()
-                   for device in devices if device.get("udid", "").upper() == created_id]
-        if len(matches) != 1:
-            raise ValueError("Cannot locate the run-owned Simulator for cleanup")
-        if matches[0].get("state") != "Shutdown":
-            run_command(directory, "simulator-created-shutdown", ["xcrun", "simctl", "shutdown", created_id],
-                        SHUTDOWN_TIMEOUT_SECONDS)
-        run_command(directory, "simulator-created-delete", ["xcrun", "simctl", "delete", created_id], 60)
-        fixture["cleanup_outcome"] = "success"
-    except (ValueError, OSError, subprocess.SubprocessError) as error:
-        # Preserve the original native result and exported diagnostics on cleanup failure.
-        fixture["cleanup_error"] = str(error)
 
 
 def export_xcresult_attachments(result_bundle, attachments, directory):

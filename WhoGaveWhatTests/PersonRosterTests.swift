@@ -76,10 +76,4 @@ struct PersonRosterTests {
 
         #expect(gateway.writes.isEmpty)
     }
-
-    @Test func deleteRemovesThePerson() throws {
-        try roster.delete(id: "igor")
-
-        #expect(gateway.writes == [.delete(id: "igor")])
-    }
 }

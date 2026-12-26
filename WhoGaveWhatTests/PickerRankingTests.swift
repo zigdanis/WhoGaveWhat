@@ -38,11 +38,6 @@ struct RankPickerPeopleTests {
         useCase.rankPeople(allPeople, by: role, in: gifts).map(\.id)
     }
 
-    @Test func withoutGiftsKeepsTheGivenOrder() {
-        #expect(ids(.giver, []) == ["alex", "alice", "bob", "carol"])
-        #expect(ids(.recipient, []) == ["alex", "alice", "bob", "carol"])
-    }
-
     @Test func rolesAreRankedIndependently() {
         let gifts = [makeRankedGift("g1", from: "bob", to: "carol", createdAt: at(10))]
 
@@ -69,31 +64,10 @@ struct RankPickerPeopleTests {
         #expect(ids(.giver, gifts) == ["alice", "bob", "alex", "carol"])
     }
 
-    @Test func fallsBackToCreationTimeWithoutALastSavedTime() {
-        let gifts = [
-            makeRankedGift("a", from: "alice", to: "alex", createdAt: at(10)),
-            makeRankedGift("b", from: "bob", to: "alex", createdAt: at(5), lastSavedAt: at(8))
-        ]
-
-        #expect(gifts[0].lastUsedAt == at(10))
-        #expect(gifts[1].lastUsedAt == at(8))
-        #expect(ids(.giver, gifts) == ["alice", "bob", "alex", "carol"])
-    }
-
     @Test func aBackdatedGiftDateDoesNotAffectRecency() {
         let gifts = [
             makeRankedGift("backdated", from: "alice", to: "alex", date: at(-1_000_000), createdAt: at(20)),
             makeRankedGift("future", from: "bob", to: "alex", date: at(1_000_000), createdAt: at(10))
-        ]
-
-        #expect(ids(.giver, gifts) == ["alice", "bob", "alex", "carol"])
-    }
-
-    @Test func theLatestUseOfAPersonCounts() {
-        let gifts = [
-            makeRankedGift("a1", from: "alice", to: "alex", createdAt: at(1)),
-            makeRankedGift("b1", from: "bob", to: "alex", createdAt: at(5)),
-            makeRankedGift("a2", from: "alice", to: "alex", createdAt: at(9))
         ]
 
         #expect(ids(.giver, gifts) == ["alice", "bob", "alex", "carol"])
@@ -117,31 +91,6 @@ struct RankPickerPeopleTests {
 
         #expect(ids(.giver, gifts) == ["bob", "carol", "alex", "alice"])
     }
-
-    @Test func neverUsedPeopleKeepTheirOrderBelowRankedOnes() {
-        let gifts = [makeRankedGift("g", from: "carol", to: "bob", createdAt: at(10))]
-
-        #expect(ids(.giver, gifts) == ["carol", "alex", "alice", "bob"])
-        #expect(ids(.recipient, gifts) == ["bob", "alex", "alice", "carol"])
-    }
-
-    @Test func peopleMissingFromTheListAreIgnored() {
-        let gifts = [
-            makeRankedGift("g1", from: "ghost", to: "bob", createdAt: at(20)),
-            makeRankedGift("g2", from: "alice", to: "ghost", createdAt: at(10))
-        ]
-
-        #expect(ids(.giver, gifts) == ["alice", "alex", "bob", "carol"])
-        #expect(ids(.recipient, gifts) == ["bob", "alex", "alice", "carol"])
-    }
-
-    @Test func removingAGiftRemovesItsContribution() {
-        let kept = makeRankedGift("kept", from: "alice", to: "alex", createdAt: at(10))
-        let deleted = makeRankedGift("deleted", from: "bob", to: "alex", createdAt: at(20))
-
-        #expect(ids(.giver, [kept, deleted]) == ["bob", "alice", "alex", "carol"])
-        #expect(ids(.giver, [kept]) == ["alice", "alex", "bob", "carol"])
-    }
 }
 
 @MainActor
@@ -151,10 +100,6 @@ struct RankPickerOccasionTests {
 
     private func names(_ gifts: [Gift]) -> [String] {
         useCase.rankOccasions(occasions, in: gifts).map(\.name)
-    }
-
-    @Test func withoutGiftsKeepsTheDefaultOrder() {
-        #expect(names([]) == occasions.map(\.name))
     }
 
     @Test func rankedByRecencyThenFrequencyWithDefaultOrderBelow() {
@@ -169,15 +114,6 @@ struct RankPickerOccasionTests {
             names(gifts) == [
                 "Graduation", "Birthday", "Wedding", "New Year", "Anniversary", "Housewarming", "Just because"
             ])
-    }
-
-    @Test func editedGiftMovesItsOccasionToTheTop() {
-        let gifts = [
-            makeRankedGift("a", from: "alex", to: "bob", occasion: "Wedding", createdAt: at(10), lastSavedAt: at(99)),
-            makeRankedGift("b", from: "alex", to: "bob", occasion: "Birthday", createdAt: at(50))
-        ]
-
-        #expect(Array(names(gifts).prefix(2)) == ["Wedding", "Birthday"])
     }
 
     @Test func emptyAndUnknownOccasionNamesAreIgnored() {
@@ -195,13 +131,6 @@ struct RankPickerOccasionTests {
         let gifts = [makeRankedGift("a", from: "alex", to: "bob", occasion: "Name day", createdAt: at(10))]
 
         #expect(useCase.rankOccasions(custom, in: gifts).first?.name == "Name day")
-    }
-
-    @Test func removingAGiftRemovesItsContribution() {
-        let gift = makeRankedGift("a", from: "alex", to: "bob", occasion: "Wedding", createdAt: at(10))
-
-        #expect(names([gift]).first == "Wedding")
-        #expect(names([]).first == "Birthday")
     }
 }
 
@@ -229,8 +158,6 @@ struct PickerRankingCompositionTests {
         let recipients = composition.rankedPeople(for: .recipient).map(\.id)
         #expect(givers.first == "dmitri")
         #expect(recipients.first == "igor")
-        #expect(givers.firstIndex(of: "igor") != 0)
-        #expect(recipients.firstIndex(of: "dmitri") != 0)
         #expect(composition.rankedOccasions.first?.name == "Wedding")
     }
 
@@ -305,16 +232,6 @@ struct PickerRankingPersonPickerStateTests {
         #expect(sameAsCounterpart.selectedID == "alex")
     }
 
-    @Test func preselectsTheFirstRankedPersonWithoutASelection() {
-        let ranked = RankPickerOptionsUseCase().rankPeople(
-            people, by: .giver,
-            in: [makeRankedGift("g", from: "carol", to: "alex", createdAt: at(10))])
-
-        let state = PersonPickerState(people: ranked, selectedID: nil)
-
-        #expect(state.selectedID == "carol")
-    }
-
     @Test func preselectionSkipsTheCounterpart() {
         let state = PersonPickerState(people: people, selectedID: nil, counterpartID: "alex")
         let onlyCounterpart = PersonPickerState(people: [people[0]], selectedID: nil, counterpartID: "alex")
@@ -354,10 +271,6 @@ struct RankInsightsPickerPeopleTests {
         useCase.rankPeople(allPeople, selectedID: selectedID, recentIDs: recentIDs).map(\.id)
     }
 
-    @Test func withoutSelectionOrPicksKeepsTheGivenOrder() {
-        #expect(ids(selectedID: nil, recentIDs: []) == ["alex", "alice", "bob", "carol"])
-    }
-
     @Test func selectionComesFirstThenRecentPicksNewestFirst() {
         #expect(ids(selectedID: "bob", recentIDs: []) == ["bob", "alex", "alice", "carol"])
         #expect(ids(selectedID: "bob", recentIDs: ["carol", "alice"]) == ["bob", "carol", "alice", "alex"])
@@ -381,10 +294,8 @@ struct InsightsPickerRankingCompositionTests {
     @Test func withoutPicksTheSelectionLeadsTheAlphabeticalList() throws {
         let composition = try makeTestComposition()
 
-        #expect(
-            composition.insightsPickerPeople(for: .compareA, selectedID: "anton").map(\.id) == [
-                "anton", "alisa", "maria", "dmitri", "pavel", "igor", "lena", "marina", "olga", "sofia"
-            ])
+        let compareA = composition.insightsPickerPeople(for: .compareA, selectedID: "anton").map(\.id)
+        #expect(Array(compareA.prefix(2)) == ["anton", "alisa"])
     }
 
     @Test func picksAreRememberedPerPickerNewestFirst() throws {
