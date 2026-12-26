@@ -4,7 +4,6 @@ import SwiftUI
 /// just above the tab bar by `addGiftAction` and the People screen.
 struct FloatingActionButton: View {
     let title: LocalizedStringKey
-    let systemImage: String
     let action: () -> Void
 
     @Environment(\.haptics) private var haptics
@@ -14,17 +13,15 @@ struct FloatingActionButton: View {
             haptics.play(.softImpact)
             action()
         } label: {
-            Label(title, systemImage: systemImage)
+            Label(title, systemImage: "plus")
                 .font(Font.app(16, .semibold))
                 .foregroundStyle(Color.onFill)
                 .lineLimit(1)
                 .padding(.horizontal, 6)
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .prominentGlassButtonStyle()
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
-        .tint(Color.brandFill)
+        .prominentCapsuleButton()
         .padding(.bottom, 6)
+        .accessibilityLabel(Text(title))
     }
 }

@@ -12,42 +12,14 @@ struct IntrinsicModalHeaderHeightKey: PreferenceKey {
 /// Unlike a navigation container, it does not claim the presenter's full height.
 struct IntrinsicModalScaffold<Content: View>: View {
     let title: LocalizedStringResource
-    let leadingActionTitle: LocalizedStringResource?
-    let onLeadingAction: (() -> Void)?
-    let leadingActionAccessibilityIdentifier: String?
-    let trailingActionTitle: LocalizedStringResource?
-    let onTrailingAction: (() -> Void)?
-    let trailingActionIsEnabled: Bool
-    let trailingActionIsProminent: Bool
-    let trailingActionAccessibilityIdentifier: String?
-    let titleAccessibilityIdentifier: String?
+    var leadingActionTitle: LocalizedStringResource?
+    var onLeadingAction: (() -> Void)?
+    var trailingActionTitle: LocalizedStringResource?
+    var onTrailingAction: (() -> Void)?
+    var trailingActionIsEnabled = true
+    var trailingActionAccessibilityIdentifier: String?
+    var titleAccessibilityIdentifier: String?
     @ViewBuilder let content: Content
-
-    init(
-        title: LocalizedStringResource,
-        leadingActionTitle: LocalizedStringResource? = nil,
-        onLeadingAction: (() -> Void)? = nil,
-        leadingActionAccessibilityIdentifier: String? = nil,
-        trailingActionTitle: LocalizedStringResource? = nil,
-        onTrailingAction: (() -> Void)? = nil,
-        trailingActionIsEnabled: Bool = true,
-        trailingActionIsProminent: Bool = false,
-        trailingActionAccessibilityIdentifier: String? = nil,
-        titleAccessibilityIdentifier: String? = nil,
-        @ViewBuilder content: () -> Content
-    ) {
-        self.title = title
-        self.leadingActionTitle = leadingActionTitle
-        self.onLeadingAction = onLeadingAction
-        self.leadingActionAccessibilityIdentifier = leadingActionAccessibilityIdentifier
-        self.trailingActionTitle = trailingActionTitle
-        self.onTrailingAction = onTrailingAction
-        self.trailingActionIsEnabled = trailingActionIsEnabled
-        self.trailingActionIsProminent = trailingActionIsProminent
-        self.trailingActionAccessibilityIdentifier = trailingActionAccessibilityIdentifier
-        self.titleAccessibilityIdentifier = titleAccessibilityIdentifier
-        self.content = content()
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -55,11 +27,9 @@ struct IntrinsicModalScaffold<Content: View>: View {
                 title: title,
                 leadingActionTitle: leadingActionTitle,
                 onLeadingAction: onLeadingAction,
-                leadingActionAccessibilityIdentifier: leadingActionAccessibilityIdentifier,
                 trailingActionTitle: trailingActionTitle,
                 onTrailingAction: onTrailingAction,
                 trailingActionIsEnabled: trailingActionIsEnabled,
-                trailingActionIsProminent: trailingActionIsProminent,
                 trailingActionAccessibilityIdentifier: trailingActionAccessibilityIdentifier,
                 titleAccessibilityIdentifier: titleAccessibilityIdentifier
             )
@@ -74,11 +44,9 @@ private struct IntrinsicModalHeader: View {
     let title: LocalizedStringResource
     let leadingActionTitle: LocalizedStringResource?
     let onLeadingAction: (() -> Void)?
-    let leadingActionAccessibilityIdentifier: String?
     let trailingActionTitle: LocalizedStringResource?
     let onTrailingAction: (() -> Void)?
     let trailingActionIsEnabled: Bool
-    let trailingActionIsProminent: Bool
     let trailingActionAccessibilityIdentifier: String?
     let titleAccessibilityIdentifier: String?
     @Environment(\.compactVerticalSpace) private var compactVerticalSpace
@@ -171,8 +139,7 @@ private struct IntrinsicModalHeader: View {
         if let leadingActionTitle, let onLeadingAction {
             headerAction(
                 title: leadingActionTitle,
-                action: onLeadingAction,
-                accessibilityIdentifier: leadingActionAccessibilityIdentifier
+                action: onLeadingAction
             )
             .fixedSize(horizontal: true, vertical: false)
             .onGeometryChange(for: CGFloat.self) { geometry in
@@ -191,7 +158,7 @@ private struct IntrinsicModalHeader: View {
                 title: trailingActionTitle,
                 action: onTrailingAction,
                 accessibilityIdentifier: trailingActionAccessibilityIdentifier,
-                isProminent: trailingActionIsProminent,
+                isProminent: true,
                 isEnabled: trailingActionIsEnabled
             )
             .disabled(!trailingActionIsEnabled)
@@ -219,7 +186,7 @@ private struct IntrinsicModalHeader: View {
     private func headerAction(
         title: LocalizedStringResource,
         action: @escaping () -> Void,
-        accessibilityIdentifier: String?,
+        accessibilityIdentifier: String? = nil,
         isProminent: Bool = false,
         isEnabled: Bool = true
     ) -> some View {

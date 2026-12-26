@@ -131,11 +131,11 @@ struct GiftDetailView: View {
     }
 
     private func detailRow(
-        _ fm: GiftDirectionAppearance, icon: GiftDetailIcon,
+        _ fm: GiftDirectionAppearance, icon: GiftFieldIcon,
         label: String, value: String
     ) -> some View {
         HStack(spacing: 12) {
-            GiftDetailIconView(icon: icon, accent: fm.main, tint: fm.tint)
+            GiftFieldIconView(icon: icon, accent: fm.main, tint: fm.tint)
             Text(LocalizedStringKey(label)).font(Font.app(16, .regular)).foregroundColor(Color.textPrimary)
                 .fixedSize(horizontal: true, vertical: false)
             Text(value).font(Font.app(16, .semibold)).foregroundColor(fm.main)
@@ -178,39 +178,6 @@ struct GiftDetailView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Nothing was deleted. Try again.")
-        }
-    }
-}
-
-private enum GiftDetailIcon {
-    case system(String)
-    case asset(String)
-}
-
-private struct GiftDetailIconView: View {
-    let icon: GiftDetailIcon
-    let accent: Color
-    let tint: Color
-
-    var body: some View {
-        iconImage
-            .foregroundColor(accent)
-            .frame(width: 34, height: 34)
-            .background(RoundedRectangle(cornerRadius: DesignMetrics.radiusSmall, style: .continuous).fill(tint))
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private var iconImage: some View {
-        switch icon {
-        case .system(let name):
-            Image(systemName: name)
-                .font(.system(size: 15, weight: .semibold))
-        case .asset(let name):
-            Image(name)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 18, height: 18)
         }
     }
 }

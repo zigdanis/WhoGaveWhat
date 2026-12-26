@@ -9,6 +9,22 @@ enum WelcomeMetrics {
     static let horizontalInset: CGFloat = 24
 }
 
+extension View {
+    /// This view as a full-width section of a tab's `List`. The row spans the full width and pads itself, so the
+    /// cell has room for a welcome tile's glow instead of clipping it.
+    func welcomeListSection(bottomPadding: CGFloat) -> some View {
+        Section {
+            padding(.horizontal, WelcomeMetrics.horizontalInset)
+                .padding(.top, 8)
+                .padding(.bottom, bottomPadding)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        }
+        .zeroHorizontalListSectionMargins()
+    }
+}
+
 /// A quiet text action under the card's main button.
 struct WelcomeSecondaryAction {
     let title: LocalizedStringKey
@@ -45,10 +61,7 @@ struct WelcomeCard<Hero: View>: View {
                     }
                     // Same cap as the floating button, so the label stays on one line.
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .prominentGlassButtonStyle()
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.large)
-                    .tint(Color.brandFill)
+                    .prominentCapsuleButton()
                     .accessibilityIdentifier(identifier)
                     if let secondary {
                         Button {
@@ -143,7 +156,6 @@ struct InsightsGlyph: View {
 /// halfway between its quietest and brightest.
 struct BreathingGlow: View {
     let isActive: Bool
-    var cornerRadius: CGFloat = DesignMetrics.radiusLarge
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
@@ -156,7 +168,7 @@ struct BreathingGlow: View {
         let isPulsing = !reduceMotion && scenePhase == .active && isActive
         // A paused timeline asks for no frames, so nothing animates while the pulse is off.
         TimelineView(.animation(paused: !isPulsing)) { context in
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: DesignMetrics.radiusLarge, style: .continuous)
                 .fill(Color.brandGlow)
                 .glowLevel(isPulsing ? Self.level(at: context.date, since: pulseStart) : 0.5, opacity: opacity)
         }

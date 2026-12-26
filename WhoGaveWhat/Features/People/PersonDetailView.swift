@@ -35,14 +35,12 @@ struct PersonDetailView: View {
             }
             // Header + stats + filter — quiet rows, no separators.
             Section {
-                VStack(spacing: 0) {
-                    AvatarView(initials: name.initials, color: color, size: .large, imageData: composition.data.entityImageData(entityId))
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 6)
-                .accessibilityElement(children: .ignore)
-                .accessibilityAddTraits(.isImage)
-                .accessibilityIdentifier("person-detail.hero")
+                AvatarView(initials: name.initials, color: color, size: .large, imageData: composition.data.entityImageData(entityId))
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 6)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isImage)
+                    .accessibilityIdentifier("person-detail.hero")
 
                 Card {
                     Toggle("This is me", isOn: selfBinding(isSelf))
@@ -54,12 +52,8 @@ struct PersonDetailView: View {
                 .padding(.top, 18)
 
                 HStack(spacing: 10) {
-                    statCard(
-                        arrow: "↙", label: "Received", color: Color.received,
-                        count: history.received.count, value: history.received.totals)
-                    statCard(
-                        arrow: "↗", label: "Given", color: Color.given,
-                        count: history.given.count, value: history.given.totals)
+                    statCard(.received, gifts: history.received)
+                    statCard(.given, gifts: history.given)
                 }
                 // Both cards take the taller one's height, so a caption that wraps (several currencies)
                 // keeps them aligned.
@@ -87,20 +81,7 @@ struct PersonDetailView: View {
             } else {
                 Section {
                     ForEach(list) { gift in
-                        NavigationLink(value: gift) {
-                            GiftRow(
-                                gift: gift,
-                                subtitle: composition.data.giftSubtitle(gift),
-                                dateLabel: gift.date.giftShortLabel(),
-                                isInferringIcon: composition.pendingGiftIcons.contains(gift.id))
-                        }
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 12))
-                        .swipeToDelete(
-                            title: Text("Delete this gift?"), allowsFullSwipe: true,
-                            failureTitle: Text("Could not delete the gift")
-                        ) {
-                            composition.deleteGift(id: gift.id, source: .personDetail)
-                        }
+                        giftListRow(gift, composition: composition, deletionSource: .personDetail)
                     }
                 }
             }
@@ -159,7 +140,6 @@ struct PersonDetailView: View {
             initialName: name,
             initialImageData: composition.data.entityImageData(entityId),
             deleteConfirmationMessage: PersonDeletionText.message(name: name, giftsCount: count),
-            focusesNameOnAppear: false,
             onCancel: { renaming = false },
             onSave: { newName, imageData in
                 try composition.updatePerson(id: entityId, name: newName, imageData: imageData)
@@ -185,18 +165,19 @@ struct PersonDetailView: View {
         }
     }
 
-    private func statCard(arrow: String, label: String, color: Color, count: Int, value: CurrencyAmounts) -> some View {
-        Card {
+    private func statCard(_ direction: GiftDirection, gifts: [Gift]) -> some View {
+        let appearance = direction.appearance
+        return Card {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
-                    Text(arrow).font(Font.app(15, .semibold))
-                    Text(LocalizedStringKey(label)).font(Font.app(13, .semibold))
+                    Text(appearance.arrow).font(Font.app(15, .semibold))
+                    if let label = appearance.label { Text(label).font(Font.app(13, .semibold)) }
                 }
-                .foregroundColor(color)
-                Text("\(count)").font(Font.app(25, .bold, rounded: true)).tracking(-0.4).foregroundColor(Color.textPrimary).padding(.top, 9)
+                .foregroundColor(appearance.main)
+                Text("\(gifts.count)").font(Font.app(25, .bold, rounded: true)).tracking(-0.4).foregroundColor(Color.textPrimary).padding(.top, 9)
                 // The count is shown above; the caption only needs the plural form of "gifts".
                 // Several currencies are listed side by side, never added together.
-                Text("person.stat-caption \(count) \(formattedAmounts(value, preferred: composition.defaultCurrency))")
+                Text("person.stat-caption \(gifts.count) \(formattedAmounts(gifts.totals, preferred: composition.defaultCurrency))")
                     .font(Font.app(13, .regular)).foregroundColor(Color.textSecondary).padding(.top, 2)
                     .fixedSize(horizontal: false, vertical: true)
             }

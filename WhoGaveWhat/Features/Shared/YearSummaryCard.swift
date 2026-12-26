@@ -1,24 +1,23 @@
 import SwiftUI
 
-/// Summary of one year on Home and Insights. With a viewpoint it splits received and given
-/// and shows the net; without one it shows what circulated, with an optional pointer to People.
+/// Summary of one year on Insights. With a viewpoint it splits received and given
+/// and shows the net; without one it shows what circulated, with a pointer to People.
 struct YearSummaryCard: View {
     let summary: YearSummary
-    let hasViewpoint: Bool
     /// Listed first when amounts are in several currencies.
     let preferredCurrency: SupportedCurrency
     let years: [Int]
     @Binding var selectedYear: Int
-    /// Shows the "mark yourself" hint when there is no viewpoint; nil leaves it out.
-    var onMarkSelf: (() -> Void)?
-    /// Whose summary this is; shown next to the year when there is a viewpoint. nil keeps the plain header.
-    var owner: Person?
+    /// Runs from the "mark yourself" hint, which shows only when there is no viewpoint.
+    let onMarkSelf: () -> Void
+    /// The viewpoint person, whose summary this is; shown next to the year. nil means there is no viewpoint.
+    let owner: Person?
 
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {
-                    if let owner, hasViewpoint {
+                    if let owner {
                         ownerIdentity(owner)
                     } else {
                         yearCaption
@@ -26,7 +25,7 @@ struct YearSummaryCard: View {
                     Spacer(minLength: 8)
                     YearMenu(years: years, selection: $selectedYear)
                 }
-                if hasViewpoint {
+                if owner != nil {
                     viewpointContent
                 } else {
                     circulatedContent
@@ -45,10 +44,8 @@ struct YearSummaryCard: View {
 
     private func ownerIdentity(_ owner: Person) -> some View {
         HStack(spacing: 10) {
-            AvatarView(
-                initials: owner.name.initials, color: owner.color, size: .compact, imageData: owner.imageData
-            )
-            .accessibilityHidden(true)
+            AvatarView(person: owner, size: .compact)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(owner.name)
                     .font(Font.app(15, .semibold)).foregroundColor(Color.textPrimary)
@@ -89,20 +86,18 @@ struct YearSummaryCard: View {
                     .font(Font.app(14, .regular)).foregroundColor(Color.textSecondary)
             }
             .accessibilityElement(children: .combine)
-            if let onMarkSelf {
-                Button(action: onMarkSelf) {
-                    HStack(spacing: 8) {
-                        Text("Mark yourself in People to see your balance")
-                            .font(Font.app(14, .regular)).foregroundColor(Color.brand)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Chevron()
-                    }
-                    .contentShape(Rectangle())
+            Button(action: onMarkSelf) {
+                HStack(spacing: 8) {
+                    Text("Mark yourself in People to see your balance")
+                        .font(Font.app(14, .regular)).foregroundColor(Color.brand)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Chevron()
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("year-summary.mark-self")
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("year-summary.mark-self")
         }
     }
 

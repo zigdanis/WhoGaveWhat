@@ -17,7 +17,6 @@ private struct SwipeToDeleteConfirmation: ViewModifier {
     let confirmLabel: Text
     let message: Text?
     let allowsFullSwipe: Bool
-    let isEnabled: Bool
     let failureTitle: Text
     let onConfirm: () -> DeletionResult
     @State private var confirming = false
@@ -26,15 +25,13 @@ private struct SwipeToDeleteConfirmation: ViewModifier {
     func body(content: Content) -> some View {
         content
             .swipeActions(edge: .trailing, allowsFullSwipe: allowsFullSwipe) {
-                if isEnabled {
-                    Button {
-                        confirming = true
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .accessibilityLabel("Delete")
-                    .tint(Color.destructive)
+                Button {
+                    confirming = true
+                } label: {
+                    Image(systemName: "trash")
                 }
+                .accessibilityLabel("Delete")
+                .tint(Color.destructive)
             }
             .confirmationDialog(title, isPresented: $confirming, titleVisibility: .visible) {
                 Button(role: .destructive) {
@@ -65,7 +62,6 @@ extension View {
         confirmLabel: Text = Text("Delete"),
         message: Text? = nil,
         allowsFullSwipe: Bool,
-        isEnabled: Bool = true,
         failureTitle: Text,
         onConfirm: @escaping () -> DeletionResult
     ) -> some View {
@@ -75,7 +71,6 @@ extension View {
                 confirmLabel: confirmLabel,
                 message: message,
                 allowsFullSwipe: allowsFullSwipe,
-                isEnabled: isEnabled,
                 failureTitle: failureTitle,
                 onConfirm: onConfirm))
     }

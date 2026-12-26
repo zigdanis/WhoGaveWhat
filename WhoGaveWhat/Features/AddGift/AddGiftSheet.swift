@@ -57,7 +57,6 @@ struct AddGiftSheet: View {
             trailingActionTitle: savesFromHeader ? "Save" : nil,
             onTrailingAction: savesFromHeader ? { state.save(using: composition) } : nil,
             trailingActionIsEnabled: state.input.canSave,
-            trailingActionIsProminent: true,
             trailingActionAccessibilityIdentifier: "add-gift.save",
             titleAccessibilityIdentifier: "add-gift.title"
         ) {
@@ -73,8 +72,6 @@ struct AddGiftSheet: View {
                         toName: state.draft.toID.map(composition.data.entityName),
                         accent: fm.main,
                         tint: fm.tint,
-                        fromAccessibilityIdentifier: "add-gift.from",
-                        toAccessibilityIdentifier: "add-gift.to",
                         onSelectFrom: { state.open(.from) },
                         onSelectTo: { state.open(.to) },
                         canSwapPeople: state.canSwapPeople,
@@ -156,7 +153,7 @@ struct AddGiftSheet: View {
         .presentationBackground(Color.appBackground)
         // Compact windows stack the picker as a second sheet; regular-width ones use `pickerPopover`.
         .sheet(item: compactPicker) { kind in
-            AddGiftPickerPresentation(kind: kind, state: state, composition: composition)
+            AddGiftPickerSheet(kind: kind, state: state, composition: composition)
         }
         // The sheet stays open with the draft, so the user can tap Save again.
         .alert("Could not save the gift", isPresented: $state.isShowingSaveError) {
@@ -225,10 +222,7 @@ private struct GiftSaveButton: View {
                 .foregroundStyle(isEnabled ? Color.onFill : Color.textSecondary)
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
         }
-        .prominentGlassButtonStyle()
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
-        .tint(Color.brandFill)
+        .prominentCapsuleButton()
         .disabled(!isEnabled)
         .accessibilityIdentifier("add-gift.save")
     }
@@ -244,8 +238,6 @@ private struct GiftBasicsSection: View {
     let toName: String?
     let accent: Color
     let tint: Color
-    let fromAccessibilityIdentifier: String
-    let toAccessibilityIdentifier: String
     let onSelectFrom: () -> Void
     let onSelectTo: () -> Void
     let canSwapPeople: Bool
@@ -280,7 +272,7 @@ private struct GiftBasicsSection: View {
                     value: fromName,
                     accent: accent,
                     tint: tint,
-                    accessibilityIdentifier: fromAccessibilityIdentifier,
+                    accessibilityIdentifier: "add-gift.from",
                     onTap: onSelectFrom
                 )
                 .modifier(pickerPopover(.from))
@@ -292,7 +284,7 @@ private struct GiftBasicsSection: View {
                     value: toName,
                     accent: accent,
                     tint: tint,
-                    accessibilityIdentifier: toAccessibilityIdentifier,
+                    accessibilityIdentifier: "add-gift.to",
                     onTap: onSelectTo
                 )
                 .modifier(pickerPopover(.to))
@@ -481,7 +473,7 @@ private struct GiftDetailsSection: View {
 }
 
 private struct GiftEntryRow: View {
-    let icon: GiftEntryIcon
+    let icon: GiftFieldIcon
     let label: LocalizedStringKey
     let value: String?
     let accent: Color
@@ -492,7 +484,7 @@ private struct GiftEntryRow: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 12) {
-                GiftEntryIconView(icon: icon, accent: accent, tint: tint)
+                GiftFieldIconView(icon: icon, accent: accent, tint: tint)
                 Text(label).font(Font.app(16, .regular)).foregroundColor(Color.textPrimary)
                     .fixedSize(horizontal: true, vertical: false)
                 Text(value ?? String(localized: "Choose"))
@@ -508,39 +500,6 @@ private struct GiftEntryRow: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier(accessibilityIdentifier)
         .accessibilityValue(value ?? String(localized: "Choose"))
-    }
-}
-
-private enum GiftEntryIcon {
-    case system(String)
-    case asset(String)
-}
-
-private struct GiftEntryIconView: View {
-    let icon: GiftEntryIcon
-    let accent: Color
-    let tint: Color
-
-    var body: some View {
-        iconImage
-            .foregroundColor(accent)
-            .frame(width: 34, height: 34)
-            .background(RoundedRectangle(cornerRadius: DesignMetrics.radiusSmall, style: .continuous).fill(tint))
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private var iconImage: some View {
-        switch icon {
-        case .system(let name):
-            Image(systemName: name)
-                .font(.system(size: 15, weight: .semibold))
-        case .asset(let name):
-            Image(name)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 18, height: 18)
-        }
     }
 }
 
@@ -657,22 +616,12 @@ struct AddGiftPickerPopover: ViewModifier {
 /// One tap-to-reveal picker — from / to (a unified person list), occasion, or
 /// date — the lists with manual-entry support so the user can add a new option
 /// inline.
-struct AddGiftPickerPresentation: View {
-    let kind: AddGiftPicker
-    let state: AddGiftState
-    let composition: AppComposition
-
-    var body: some View {
-        AddGiftPickerSheet(kind: kind, state: state, composition: composition)
-    }
-}
-
 private struct AddGiftPickerSheet: View {
     let kind: AddGiftPicker
     let state: AddGiftState
     let composition: AppComposition
     /// A popover sizes itself from its content, so the sheet detents stay off; a detent would stretch it.
-    var isPopover = false
+    let isPopover: Bool
     @State private var customText = ""
     @State private var fittedHeight: CGFloat = 520
     @State private var headerHeight: CGFloat = 56
@@ -684,12 +633,7 @@ private struct AddGiftPickerSheet: View {
         self.state = state
         self.composition = composition
         self.isPopover = isPopover
-        switch kind {
-        case .date:
-            _selectedDetent = State(initialValue: .height(520))
-        default:
-            _selectedDetent = State(initialValue: .medium)
-        }
+        _selectedDetent = State(initialValue: kind == .date ? .height(520) : .medium)
     }
 
     var body: some View {
@@ -724,10 +668,7 @@ private struct AddGiftPickerSheet: View {
         isDate ? [.height(fittedHeight), .large] : [.medium, .large]
     }
 
-    private var isDate: Bool {
-        if case .date = kind { return true }
-        return false
-    }
+    private var isDate: Bool { kind == .date }
 
     private var title: LocalizedStringResource {
         switch kind {
@@ -820,7 +761,6 @@ private struct AddGiftPickerSheet: View {
                     onSelectDate: state.selectDate
                 )
                 .padding(.horizontal, 6)
-                .accessibilityIdentifier("date-picker.calendar.selected-\(datePickerAccessibilityIdentifier(for: state.draft.date))")
             }
         }
         .padding(16)
@@ -845,11 +785,6 @@ private struct AddGiftPickerSheet: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(accessibilityIdentifier)
-    }
-
-    private func datePickerAccessibilityIdentifier(for date: Date) -> String {
-        let components = Calendar.autoupdatingCurrent.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
     }
 
     // MARK: Shared bits
@@ -928,12 +863,7 @@ private struct PersonPickerContent: View {
                                     pickerState.select(person.id)
                                     onSelection(person.id)
                                 } label: {
-                                    PersonPickerRow(
-                                        name: person.name,
-                                        color: person.color,
-                                        imageData: person.imageData,
-                                        isSelected: isSelected
-                                    )
+                                    PersonPickerRow(person: person, isSelected: isSelected)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("person-picker.person.\(person.id)")
