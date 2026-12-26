@@ -42,7 +42,9 @@ final class SentryCrashReportingGateway: AnalyticsGateway {
     }
 
     func update(_ context: AnalyticsContext) {
-        apply(context)
+        SentrySDK.configureScope { scope in
+            scope.setContext(value: context.properties.anyValues, key: "app_state")
+        }
     }
 
     /// Sentry copies an error's whole `userInfo` into the report, and a SwiftData or Foundation
@@ -53,11 +55,5 @@ final class SentryCrashReportingGateway: AnalyticsGateway {
         return NSError(
             domain: nsError.domain, code: nsError.code,
             userInfo: [NSLocalizedDescriptionKey: "\(nsError.domain) \(nsError.code) (\(type(of: error)))"])
-    }
-
-    private func apply(_ context: AnalyticsContext) {
-        SentrySDK.configureScope { scope in
-            scope.setContext(value: context.properties.anyValues, key: "app_state")
-        }
     }
 }

@@ -11,7 +11,6 @@ struct HomeView: View {
     @State private var restoreNotice: String?
 
     var body: some View {
-        let year = currentYear
         List {
             ScreenHeadingSection(title: "Who gave what")
             if composition.data.isLoadFailing {
@@ -20,50 +19,20 @@ struct HomeView: View {
             if composition.data.isJournalEmpty, let backup = composition.iCloudBackup,
                 let offer = backup.restoreOffer
             {
-                Section {
-                    RestoreOfferCard(
-                        composition: composition, backup: backup, offer: offer,
-                        onPartialRestore: { restoreNotice = $0 }
-                    )
-                    .padding(.horizontal, WelcomeMetrics.horizontalInset)
-                    .padding(.top, 8)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                }
-                .zeroHorizontalListSectionMargins()
+                RestoreOfferCard(
+                    composition: composition, backup: backup, offer: offer,
+                    onPartialRestore: { restoreNotice = $0 }
+                )
+                .welcomeListSection(bottomPadding: 0)
             }
             if composition.data.showsGiftsWelcome {
-                Section {
-                    HomeWelcome(router: composition.router)
-                        // The row spans the full width and pads itself, so the cell has room for the
-                        // welcome tile's glow instead of clipping it.
-                        .padding(.horizontal, 24)
-                        .padding(.top, 8)
-                        .padding(.bottom, 24)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
-                .zeroHorizontalListSectionMargins()
+                HomeWelcome(router: composition.router)
+                    .welcomeListSection(bottomPadding: 24)
             } else {
                 ForEach(timeline) { group in
                     Section {
                         ForEach(group.gifts) { gift in
-                            NavigationLink(value: gift) {
-                                GiftRow(
-                                    gift: gift,
-                                    subtitle: composition.data.giftSubtitle(gift),
-                                    dateLabel: gift.date.giftShortLabel(displayYear: year),
-                                    isInferringIcon: composition.pendingGiftIcons.contains(gift.id))
-                            }
-                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 12))
-                            .swipeToDelete(
-                                title: Text("Delete this gift?"), allowsFullSwipe: true,
-                                failureTitle: Text("Could not delete the gift")
-                            ) {
-                                composition.deleteGift(id: gift.id, source: .home)
-                            }
+                            giftListRow(gift, composition: composition, deletionSource: .home)
                         }
                     } header: {
                         monthHeader(group)
@@ -84,18 +53,13 @@ struct HomeView: View {
         .animation(.default, value: composition.iCloudBackup?.restoreOffer?.id)
         .alert(
             "Backup restored",
-            isPresented: Binding(get: { restoreNotice != nil }, set: { if !$0 { restoreNotice = nil } }),
+            isPresented: $restoreNotice.isPresent(),
             presenting: restoreNotice
         ) { _ in
             Button("OK", role: .cancel) {}
         } message: { notice in
             Text(verbatim: notice)
         }
-    }
-
-    /// Months and dates omit the year only for the current calendar year.
-    private var currentYear: Int {
-        Calendar.current.component(.year, from: Date())
     }
 
     /// Month name with that month's total, one amount per currency.
@@ -116,7 +80,6 @@ struct HomeView: View {
         composition.buildTimeline.execute(
             gifts: composition.data.gifts,
             filter: "all",
-            relativeTo: composition.data.selfPerson?.id,
-            displayYear: currentYear)
+            relativeTo: composition.data.selfPerson?.id)
     }
 }

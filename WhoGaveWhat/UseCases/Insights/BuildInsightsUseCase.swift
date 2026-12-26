@@ -13,7 +13,6 @@ struct PersonBalance: Identifiable, Equatable {
     var id: String { person.id }
     /// Per currency, positive when the viewpoint person received more than they gave.
     var net: CurrencyAmounts { receivedValue - givenValue }
-    var isEven: Bool { net.isEven }
     /// Gift count balance, oriented like `net`: positive when the viewpoint person received
     /// more gifts from `person` than they gave them.
     var countNet: Int { receivedCount - givenCount }

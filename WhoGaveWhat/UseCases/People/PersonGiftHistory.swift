@@ -8,7 +8,6 @@ enum PersonGiftFilter: String, CaseIterable {
 /// A person's gift history: every gift they gave or received, newest first, split by direction
 /// as seen by that person.
 struct PersonGiftHistory {
-    let personID: String
     /// Every gift the person gave or received, newest first.
     let all: [Gift]
     /// The gifts the person received, newest first.
@@ -18,16 +17,12 @@ struct PersonGiftHistory {
 
     /// Picks the person's gifts out of `gifts`, which may hold anyone's.
     init(personID: String, gifts: [Gift]) {
-        self.personID = personID
         all =
             gifts
-            .filter { $0.giverID == personID || $0.recipientID == personID }
+            .filter { $0.direction(relativeTo: personID) != nil }
             .sorted(by: Gift.newestFirst)
-        func direction(_ gift: Gift) -> GiftDirection? {
-            GiftDirectionResolver.resolve(giverID: gift.giverID, recipientID: gift.recipientID, relativeTo: personID)
-        }
-        received = all.filter { direction($0) == .received }
-        given = all.filter { direction($0) == .given }
+        received = all.filter { $0.direction(relativeTo: personID) == .received }
+        given = all.filter { $0.direction(relativeTo: personID) == .given }
     }
 
     /// The gifts the filter shows, newest first.

@@ -103,11 +103,10 @@ struct InsightsView: View {
     private var summaryCard: some View {
         YearSummaryCard(
             summary: useCase.summary(gifts: data.gifts, relativeTo: selfPerson?.id, year: year),
-            hasViewpoint: selfPerson != nil,
             preferredCurrency: composition.defaultCurrency,
             years: useCase.availableYears(gifts: data.gifts),
             selectedYear: yearBinding,
-            onMarkSelf: selfPerson == nil ? { composition.router.tab = .people } : nil,
+            onMarkSelf: { composition.router.tab = .people },
             owner: selfPerson)
     }
 
@@ -191,11 +190,9 @@ struct InsightsView: View {
     private var balancesSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(text: "Balance with each person")
-            if selfPerson == nil {
-                if let subject {
-                    personButton(subject, caption: "Balances for", slot: .subject)
-                        .accessibilityIdentifier("insights.balances.subject")
-                }
+            if selfPerson == nil, let subject {
+                personButton(subject, caption: "Balances for", slot: .subject)
+                    .accessibilityIdentifier("insights.balances.subject")
             }
             balancesCard
         }
@@ -339,8 +336,7 @@ struct InsightsView: View {
                 Text(caption)
                     .font(Font.app(12, .regular)).foregroundColor(Color.textSecondary)
                 HStack(spacing: 8) {
-                    AvatarView(
-                        initials: person.name.initials, color: person.color, size: .compact, imageData: person.imageData)
+                    AvatarView(person: person, size: .compact)
                     Text(person.name)
                         .font(Font.app(15, .semibold)).foregroundColor(Color.textPrimary)
                         .lineLimit(2)
@@ -372,9 +368,7 @@ private struct BalanceRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AvatarView(
-                initials: balance.person.name.initials, color: balance.person.color, size: .compact,
-                imageData: balance.person.imageData)
+            AvatarView(person: balance.person, size: .compact)
             VStack(alignment: .leading, spacing: 2) {
                 Text(balance.person.name)
                     .font(Font.app(16, .semibold)).foregroundColor(Color.textPrimary)
@@ -419,11 +413,7 @@ private struct InsightsPersonPicker: View {
                             Button {
                                 onSelect(person.id)
                             } label: {
-                                PersonPickerRow(
-                                    name: person.name,
-                                    color: person.color,
-                                    imageData: person.imageData,
-                                    isSelected: isSelected)
+                                PersonPickerRow(person: person, isSelected: isSelected)
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("insights.picker.person.\(person.id)")

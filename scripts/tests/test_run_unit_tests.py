@@ -60,6 +60,7 @@ class UnitTestRunTests(unittest.TestCase):
     def test_runs_only_the_unit_suite_then_checks_names_and_catalog_on_the_booted_simulator(self):
         with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {'HEAD_SHA': 'a' * 40}), \
                 patch.object(runner.tools, 'run_command', side_effect=native_outputs()) as native:
+            # The runner resolves its directory, and macOS temporary paths go through a symlink.
             directory = Path(temporary).resolve()
             (directory / 'DerivedData').mkdir()
             runner.run(directory, runtime='iOS 27.1', device_name='iPhone Duo')

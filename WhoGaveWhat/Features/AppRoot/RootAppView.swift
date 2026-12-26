@@ -25,9 +25,15 @@ struct RootAppView: View {
             }
             stack(.insights, "Insights", image: "Insights") {
                 // Insights is a read-only summary, so it has no floating "Add a gift" button.
-                ScreenScroll(maxWidth: InsightsLayout.twoColumnMaxWidth) {
+                ScrollView {
                     InsightsView(composition: composition)
+                        .padding(.top, 4)
+                        .padding(.bottom, 12)
                 }
+                .readableColumn(maxWidth: InsightsLayout.twoColumnMaxWidth)
+                .scrollIndicators(.hidden)
+                .softBottomScrollEdge()
+                .background(Color.appBackground)
                 .tabRootTitle("Insights")
             }
             // Settings is a preferences screen, so it has no floating "Add a gift" button.
@@ -95,36 +101,6 @@ struct RootAppView: View {
     }
 }
 
-/// Shared scroll container for a tab's root screen — content scrolls under the
-/// floating glass tab bar.
-struct ScreenScroll<Content: View>: View {
-    var maxWidth: CGFloat = ReadableWidth.content
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        ScrollView {
-            content
-                .padding(.top, 4)
-                .padding(.bottom, 12)
-        }
-        .readableColumn(maxWidth: maxWidth)
-        .scrollIndicators(.hidden)
-        .softBottomScrollEdge()
-        .background(Color.appBackground)
-    }
-}
-
-/// The floating "Add a gift" button, pinned just above the tab bar on Home.
-/// A regular-width iPad window shows `ToolbarAddButton` in the top toolbar instead.
-struct AddGiftFAB: View {
-    let action: () -> Void
-
-    var body: some View {
-        FloatingActionButton(title: "Add a gift", systemImage: "plus", action: action)
-            .accessibilityLabel("Add a gift")
-    }
-}
-
 extension View {
     /// The "Add a gift" action while `isVisible`: pinned above the bottom tab bar, or in the top toolbar of a
     /// regular-width iPad window, where the tab bar sits at the top and the bottom center is out of reach.
@@ -144,7 +120,7 @@ private struct AddGiftAction: ViewModifier {
         content
             .safeAreaInset(edge: .bottom) {
                 if isVisible && !layout.placesAddActionInToolbar {
-                    AddGiftFAB { present(from: .floatingButton) }
+                    FloatingActionButton(title: "Add a gift") { present(from: .floatingButton) }
                 }
             }
             .toolbar {

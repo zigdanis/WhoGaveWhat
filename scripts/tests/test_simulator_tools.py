@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -48,7 +49,11 @@ class NativeCommandTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             child_pid = directory / 'child.pid'
-            script = f"echo partial stdout; echo partial stderr >&2; sleep 30 & echo $! > '{child_pid}'; wait"
+            # A shell starts fast enough to record its PID within the shortened cleanup limits below.
+            child = ['/bin/sh', '-c', 'echo $$ > "$0"; exec sleep 30', str(child_pid)]
+            parent = "import subprocess,sys,time; print('partial stdout', flush=True); " + \
+                     "print('partial stderr', file=sys.stderr, flush=True); " + \
+                     "subprocess.Popen(%r); time.sleep(30)" % child
 
             def denied_killpg(_pid, _signal):
                 raise PermissionError('group signal denied')
@@ -56,18 +61,15 @@ class NativeCommandTests(unittest.TestCase):
             def diagnostics(path, label):
                 (path / f'{label}-processes.log').write_text('process list captured')
 
-            class FastPopen(subprocess.Popen):
-                """Runs run_command's timeouts ten times faster; an unbounded wait stays unbounded."""
-                def communicate(self, input=None, timeout=None):
-                    return super().communicate(input, timeout=timeout and timeout / 10)
-
+            self.assertLess(tools.CLEANUP_TIMEOUT_SECONDS + tools.PIPE_DRAIN_TIMEOUT_SECONDS, 9)
             started = time.monotonic()
             try:
-                with patch.object(tools.subprocess, 'Popen', FastPopen), \
-                        patch.object(tools.os, 'killpg', side_effect=denied_killpg), \
+                with patch.object(tools.os, 'killpg', side_effect=denied_killpg), \
+                        patch.object(tools, 'CLEANUP_TIMEOUT_SECONDS', 0.5), \
+                        patch.object(tools, 'PIPE_DRAIN_TIMEOUT_SECONDS', 0.2), \
                         patch.object(tools, '_diagnose_processes', side_effect=diagnostics):
-                    with self.assertRaisesRegex(tools.NativeCommandError, 'timed out after 10s'):
-                        tools.run_command(directory, 'bounded', ['/bin/sh', '-c', script], 10)
+                    with self.assertRaisesRegex(tools.NativeCommandError, 'timed out after 1s'):
+                        tools.run_command(directory, 'bounded', [sys.executable, '-c', parent], 1)
                 self.assertLess(time.monotonic() - started, 10)
                 log = (directory / 'bounded.log').read_text()
                 self.assertIn('partial stdout', log)
