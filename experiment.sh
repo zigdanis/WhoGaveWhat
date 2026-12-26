@@ -11,17 +11,17 @@ newsim() { xcrun simctl create "$1" "iPhone Duo" "iOS 27.1"; }
 suite() { local name=$1 sim=$2; shift 2; timed $name xcodebuild test-without-building "$@" -destination "platform=iOS Simulator,id=$sim" \
   -parallel-testing-enabled NO -resultBundlePath $W/$name.xcresult -collect-test-diagnostics never -only-testing:WhoGaveWhatTests
   grep -E "Test run with|All tests' started" $W/$name.log; grep -m1 -E '^20.* WhoGaveWhat\[' $W/$name.log | cut -c1-60; date '+%H:%M:%S now'; }
-sample() { say "cpu $1"; top -l 2 -n 12 -o cpu -stats command,cpu,time | tail -13; uptime; }
-sysctl -n hw.ncpu hw.memsize; xcrun simctl list devices available | grep -A12 'iOS 27'
+sample() { say "top $1"; ps -Axo cputime,rss,comm | sort -rn | head -${2:-14} | awk '{n=split($0,a,"/"); print $1, int($2/1024) "MB", a[n]}'; sysctl -n vm.swapusage; uptime; }
+sysctl -n hw.ncpu hw.memsize
 build plain COMPILER_INDEX_STORE_ENABLE=NO
-build wmo COMPILER_INDEX_STORE_ENABLE=NO SWIFT_COMPILATION_MODE=wholemodule
-P=(-project WhoGaveWhat.xcodeproj -scheme WhoGaveWhat -derivedDataPath $W/plain)
 X=(-xctestrun $W/plain/Build/Products/*.xctestrun)
-A=$(newsim A); timed boot-A xcrun simctl boot $A; (sleep 25; sample boot-A) & timed status-A xcrun simctl bootstatus $A -b; tail -4 $W/status-A.log; wait
-sample before-A-suite; (sleep 60; sample A-suite) & suite A-project $A $P; wait
-suite A-warm-xctestrun $A $X
-xcrun simctl shutdown $A
-B=$(newsim B); timed boot-B xcrun simctl boot $B; suite B-nowait-xctestrun $B $X
-xcrun simctl shutdown $B
-C=$(newsim C); timed boot-C xcrun simctl boot $C; timed status-C xcrun simctl bootstatus $C -b; suite C-xctestrun $C $X
+D=(); for j in $(<optional-daemons.txt); do D+=(--disabledJob=com.apple.$j); done
+say "disabled ${#D}"
+A=$(newsim A); timed boot-A-lean xcrun simctl boot $A $D; timed status-A xcrun simctl bootstatus $A -b; sample A-lean 25
+suite A-lean $A $X; sample A-after 25
+suite A-lean-again $A $X
+xcrun simctl shutdown $A; sleep 5
+B=$(newsim B); timed boot-B-lean xcrun simctl boot $B $D; suite B-lean-nowait $B $X; sample B-after
+xcrun simctl shutdown $B; sleep 5
+C=$(newsim C); timed boot-C-full xcrun simctl boot $C; timed status-C xcrun simctl bootstatus $C -b; suite C-full $C $X; sample C-after 25
 xcrun simctl shutdown $C
