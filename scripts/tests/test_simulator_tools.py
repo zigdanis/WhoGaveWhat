@@ -61,6 +61,7 @@ class NativeCommandTests(unittest.TestCase):
             def diagnostics(path, label):
                 (path / f'{label}-processes.log').write_text('process list captured')
 
+            self.assertLess(tools.CLEANUP_TIMEOUT_SECONDS + tools.PIPE_DRAIN_TIMEOUT_SECONDS, 9)
             started = time.monotonic()
             try:
                 with patch.object(tools.os, 'killpg', side_effect=denied_killpg), \
