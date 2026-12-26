@@ -24,10 +24,10 @@ final class SwiftDataGiftGateway: GiftGateway {
         guard gift.giverID != gift.recipientID else {
             throw SwiftDataPersistenceError.identicalGiftEndpoints(id: gift.giverID)
         }
-        guard let giver = try fetchPerson(id: gift.giverID) else {
+        guard let giver = try context.person(id: gift.giverID) else {
             throw SwiftDataPersistenceError.missingPerson(endpoint: .giver, id: gift.giverID)
         }
-        guard let recipient = try fetchPerson(id: gift.recipientID) else {
+        guard let recipient = try context.person(id: gift.recipientID) else {
             throw SwiftDataPersistenceError.missingPerson(endpoint: .recipient, id: gift.recipientID)
         }
 
@@ -64,13 +64,13 @@ final class SwiftDataGiftGateway: GiftGateway {
         storedGift.createdAt = gift.createdAt
         storedGift.emojiPickedByUser = gift.emojiPickedByUser
         storedGift.lastSavedAt = gift.lastSavedAt
-        try saveContext()
+        try context.saveOrRollBack()
     }
 
     func deleteGift(id: String) throws {
         if let gift = try fetchGift(id: id) {
             context.delete(gift)
-            try saveContext()
+            try context.saveOrRollBack()
         }
     }
 
@@ -82,25 +82,6 @@ final class SwiftDataGiftGateway: GiftGateway {
             })
         descriptor.fetchLimit = 1
         return try context.fetch(descriptor).first
-    }
-
-    private func fetchPerson(id: String) throws -> StoredPerson? {
-        let requestedID = id
-        var descriptor = FetchDescriptor<StoredPerson>(
-            predicate: #Predicate { person in
-                person.id == requestedID
-            })
-        descriptor.fetchLimit = 1
-        return try context.fetch(descriptor).first
-    }
-
-    private func saveContext() throws {
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
-        }
     }
 }
 

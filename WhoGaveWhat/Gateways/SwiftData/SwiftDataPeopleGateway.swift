@@ -29,18 +29,18 @@ final class SwiftDataPeopleGateway: PeopleGateway {
             sortIndex: sortIndex
         )
         context.insert(person)
-        try saveContext()
+        try context.saveOrRollBack()
     }
 
     func renamePerson(id: String, name: String) throws {
-        if let person = try fetchPerson(id: id) {
+        if let person = try context.person(id: id) {
             person.name = name
-            try saveContext()
+            try context.saveOrRollBack()
         }
     }
 
     func updatePerson(id: String, name: String, imageData: Data?) throws {
-        guard let person = try fetchPerson(id: id) else { return }
+        guard let person = try context.person(id: id) else { return }
         let oldName = person.name
         let oldImageData = person.imageData
         person.name = name
@@ -56,7 +56,7 @@ final class SwiftDataPeopleGateway: PeopleGateway {
     }
 
     func deletePerson(id: String) throws {
-        if let person = try fetchPerson(id: id) {
+        if let person = try context.person(id: id) {
             // iOS 18 SwiftData traps ("an appropriate default value is not configured") when
             // deleting a person still has to detach it from a gift's non-optional giver or
             // recipient. So there the gifts are deleted first and the context processes those
@@ -70,26 +70,7 @@ final class SwiftDataPeopleGateway: PeopleGateway {
                 }
             }
             context.delete(person)
-            try saveContext()
-        }
-    }
-
-    private func fetchPerson(id: String) throws -> StoredPerson? {
-        let requestedID = id
-        var descriptor = FetchDescriptor<StoredPerson>(
-            predicate: #Predicate { person in
-                person.id == requestedID
-            })
-        descriptor.fetchLimit = 1
-        return try context.fetch(descriptor).first
-    }
-
-    private func saveContext() throws {
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
+            try context.saveOrRollBack()
         }
     }
 }

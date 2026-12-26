@@ -110,12 +110,7 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
         }
 
         guard summary.addedAnything else { return summary }
-        do {
-            try save(context)
-        } catch {
-            context.rollback()
-            throw error
-        }
+        try context.saveOrRollBack(save)
         return summary
     }
 
