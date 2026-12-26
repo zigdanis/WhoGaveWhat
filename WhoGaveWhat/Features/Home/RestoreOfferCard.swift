@@ -47,10 +47,7 @@ struct RestoreOfferCard: View {
                         .padding(.vertical, 4)
                     }
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .prominentGlassButtonStyle()
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.large)
-                    .tint(Color.brandFill)
+                    .prominentCapsuleButton()
                     .disabled(isRestoring)
                     .accessibilityIdentifier("backup.offer.restore")
                     Button {
@@ -75,7 +72,7 @@ struct RestoreOfferCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("backup.offer")
-        .alert("Couldn't restore the backup", isPresented: isFailing, presenting: failure) { _ in
+        .alert("Couldn't restore the backup", isPresented: $failure.isPresent(), presenting: failure) { _ in
             Button("OK", role: .cancel) {}
         } message: { message in
             Text(verbatim: message)
@@ -89,10 +86,6 @@ struct RestoreOfferCard: View {
 
     private var contents: String {
         RestoreMessages.contents(giftsCount: offer.summary.giftsCount, peopleCount: offer.summary.peopleCount)
-    }
-
-    private var isFailing: Binding<Bool> {
-        Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
     }
 
     private func restore() {

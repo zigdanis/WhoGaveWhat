@@ -15,22 +15,13 @@ struct PeopleView: View {
                 LoadFailedListSection { composition.reloadData() }
             }
             if composition.data.showsPeopleWelcome {
-                Section {
-                    PeopleWelcome(
-                        onAddYourself: { addMode = .yourself },
-                        onAddSomeoneElse: { addMode = .welcomePerson }
-                    )
-                    // The row spans the full width and pads itself, like the Home welcome.
-                    .padding(.horizontal, WelcomeMetrics.horizontalInset)
-                    .padding(.top, 8)
-                    .padding(.bottom, 24)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                }
-                .zeroHorizontalListSectionMargins()
+                PeopleWelcome(
+                    onAddYourself: { addMode = .yourself },
+                    onAddSomeoneElse: { addMode = .welcomePerson }
+                )
+                .welcomeListSection(bottomPadding: 24)
             } else {
-                ForEach(sortedPeople) { person in
+                ForEach(composition.buildInsights.alphabetical(composition.data.people)) { person in
                     personRow(person)
                 }
             }
@@ -43,9 +34,8 @@ struct PeopleView: View {
         .safeAreaInset(edge: .bottom) {
             // The welcome card carries the only add actions until the first person.
             if !layout.placesAddActionInToolbar, !isEmpty {
-                AddPersonFloatingAction {
-                    addMode = .person
-                }
+                FloatingActionButton(title: "Add person") { addMode = .person }
+                    .accessibilityIdentifier("people.add-person")
             }
         }
         .toolbar {
@@ -77,19 +67,12 @@ struct PeopleView: View {
         composition.data.people.isEmpty
     }
 
-    private var sortedPeople: [Person] {
-        composition.data.people.sorted {
-            $0.name.localizedStandardCompare($1.name) == .orderedAscending
-        }
-    }
-
     private func personRow(_ person: Person) -> some View {
         let history = PersonGiftHistory(personID: person.id, gifts: composition.data.gifts)
         let count = history.all.count
         return NavigationLink(value: person.id) {
             PersonRow(
-                name: person.name, color: person.color,
-                imageData: person.imageData,
+                person: person,
                 isSelf: composition.data.isSelf(person.id),
                 history: history,
                 preferredCurrency: composition.defaultCurrency)
@@ -123,20 +106,8 @@ private enum PersonAddMode: String, Identifiable {
     }
 }
 
-private struct AddPersonFloatingAction: View {
-    let action: () -> Void
-
-    var body: some View {
-        FloatingActionButton(title: "Add person", systemImage: "plus", action: action)
-            .accessibilityLabel("Add person")
-            .accessibilityIdentifier("people.add-person")
-    }
-}
-
 struct PersonRow: View {
-    let name: String
-    let color: Color
-    let imageData: Data?
+    let person: Person
     let isSelf: Bool
     let history: PersonGiftHistory
     /// Listed first when the person's gifts are in several currencies.
@@ -144,10 +115,10 @@ struct PersonRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AvatarView(initials: name.initials, color: color, size: .regular, imageData: imageData)
+            AvatarView(person: person, size: .regular)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(name).font(Font.app(16, .semibold)).foregroundColor(Color.textPrimary)
+                    Text(person.name).font(Font.app(16, .semibold)).foregroundColor(Color.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                     if isSelf {
                         YouBadge()
@@ -164,7 +135,7 @@ struct PersonRow: View {
                 .lineLimit(1)
                 .layoutPriority(1)
         }
-        .padding(.horizontal, 0).padding(.vertical, 13)
+        .padding(.vertical, 13)
         .contentShape(Rectangle())
     }
 }

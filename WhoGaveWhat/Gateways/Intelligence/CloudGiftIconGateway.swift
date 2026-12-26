@@ -31,7 +31,6 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
     private static let maximumPrice = 10_000_000.0
 
     private let preferences: PreferencesGateway
-    private let baseURL: URL
     private let transport: Transport
     private let now: @MainActor () -> Date
     private let analytics: AnalyticsGateway
@@ -41,13 +40,11 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
 
     init(
         preferences: PreferencesGateway,
-        endpoint: URL = CloudGiftIconGateway.endpoint,
         now: @escaping @MainActor () -> Date = { Date() },
         transport: Transport? = nil,
         analytics: AnalyticsGateway = NoopAnalyticsGateway()
     ) {
         self.preferences = preferences
-        baseURL = endpoint
         self.now = now
         self.analytics = analytics
         if let transport {
@@ -82,7 +79,7 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
         if let cached = cache[cacheKey] { return cached }
         guard now() >= backoffUntil else { return nil }
 
-        var request = URLRequest(url: baseURL.appendingPathComponent("v1/gift-icon"), timeoutInterval: 8)
+        var request = URLRequest(url: Self.endpoint.appendingPathComponent("v1/gift-icon"), timeoutInterval: 8)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(installID, forHTTPHeaderField: "X-Install-ID")

@@ -15,6 +15,7 @@ final class AppComposition {
     private(set) var isSceneActive = false
     let reviewPrompt: ReviewPromptUseCase
     let preferences: PreferencesGateway
+    private let giftGateway: GiftGateway
     private let peopleGateway: PeopleGateway
     /// The whole journal for exports and backups, and where restores add records; nil only in tests
     /// that build the app from bare gateways.
@@ -22,14 +23,11 @@ final class AppComposition {
     /// The automatic backup in the user's iCloud; nil in tests and verification launches.
     let iCloudBackup: ICloudBackupService?
 
-    let loadGiftsUseCase: LoadGiftsUseCase
     let saveGiftUseCase: SaveGiftUseCase
-    let deleteGiftUseCase: DeleteGiftUseCase
     let suggestGift: SuggestGiftUseCase
     /// Icon inferences that keep running after a quick Save closed the gift sheet.
     let pendingGiftIcons: PendingGiftIcons
     let buildTimeline = BuildGiftTimelineUseCase()
-    let loadPeopleUseCase: LoadPeopleUseCase
     private let personRoster: PersonRoster
     let buildInsights = BuildInsightsUseCase()
     let rankPickerOptions = RankPickerOptionsUseCase()
@@ -132,6 +130,7 @@ final class AppComposition {
         self.analytics = analytics
         self.haptics = haptics
         appDiscovery = AppDiscoveryIndexer(analytics: analytics)
+        self.giftGateway = giftGateway
         self.peopleGateway = peopleGateway
         self.journalArchive = journalArchive
         self.iCloudBackup = iCloudBackup
@@ -139,12 +138,9 @@ final class AppComposition {
         router = AppRouter(launchEnvironment: launchEnvironment, analytics: analytics)
         reviewPrompt = Self.makeReviewPrompt(
             preferences: preferences, launchEnvironment: launchEnvironment, launchArguments: launchArguments)
-        loadGiftsUseCase = LoadGiftsUseCase(gateway: giftGateway)
         saveGiftUseCase = SaveGiftUseCase(giftGateway: giftGateway, suggestGift: suggestGift)
-        deleteGiftUseCase = DeleteGiftUseCase(gateway: giftGateway)
         self.suggestGift = suggestGift
         pendingGiftIcons = PendingGiftIcons(suggestGift: suggestGift, giftGateway: giftGateway)
-        loadPeopleUseCase = LoadPeopleUseCase(gateway: peopleGateway)
         personRoster = PersonRoster(gateway: peopleGateway)
 
         // Verification launches can start without a viewpoint left over from an earlier run.
@@ -196,13 +192,13 @@ final class AppComposition {
         let gifts: [Gift]
         let people: PeopleSnapshot
         do {
-            gifts = try loadGiftsUseCase.execute()
+            gifts = try giftGateway.loadGifts()
         } catch {
             noteLoadFailure(operation: "load_gifts", error: error)
             return false
         }
         do {
-            people = try loadPeopleUseCase.execute()
+            people = try peopleGateway.loadPeople()
         } catch {
             noteLoadFailure(operation: "load_people", error: error)
             return false
@@ -349,7 +345,7 @@ final class AppComposition {
     private func giftSavedProperties(for gift: Gift, input: SaveGiftInput) -> GiftSavedProperties {
         let direction: GiftSavedDirection
         if let selfID = data.selfPersonID {
-            switch GiftDirectionResolver.resolve(giverID: gift.giverID, recipientID: gift.recipientID, relativeTo: selfID) {
+            switch gift.direction(relativeTo: selfID) {
             case .received: direction = .received
             case .given: direction = .given
             case nil: direction = .unrelated
@@ -378,7 +374,7 @@ final class AppComposition {
             return .failed
         }
         do {
-            try deleteGiftUseCase.execute(id: id)
+            try giftGateway.deleteGift(id: id)
         } catch {
             analytics.report(AnalyticsFailure(operation: "delete_gift", error: error))
             haptics.play(.error)

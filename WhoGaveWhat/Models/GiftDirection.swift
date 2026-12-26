@@ -1,4 +1,4 @@
-enum GiftDirection: String, Codable, CaseIterable, Hashable {
+enum GiftDirection: String {
     case received
     case given
 }

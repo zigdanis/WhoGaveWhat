@@ -40,16 +40,8 @@ struct LoadFailedListSection: View {
     let retry: () -> Void
 
     var body: some View {
-        Section {
-            LoadFailedCard(retry: retry)
-                .padding(.horizontal, WelcomeMetrics.horizontalInset)
-                .padding(.top, 8)
-                .padding(.bottom, 16)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-        }
-        .zeroHorizontalListSectionMargins()
+        LoadFailedCard(retry: retry)
+            .welcomeListSection(bottomPadding: 16)
     }
 }
 
@@ -72,10 +64,7 @@ struct RetryButton: View {
         }
         // Same cap as the welcome card's action, so the label stays on one line.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .prominentGlassButtonStyle()
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
-        .tint(Color.brandFill)
+        .prominentCapsuleButton()
         .accessibilityIdentifier(identifier)
     }
 }

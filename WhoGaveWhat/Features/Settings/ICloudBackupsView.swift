@@ -53,7 +53,7 @@ struct ICloudBackupsView: View {
         .refreshable { await backup.refreshCandidates() }
         .restoreFlow(composition: composition, pending: $pendingRestore, readFailure: $readFailure)
         .confirmationDialog(
-            "Delete this backup from iCloud?", isPresented: isDeleting, titleVisibility: .visible, presenting: deletion
+            "Delete this backup from iCloud?", isPresented: $deletion.isPresent(), titleVisibility: .visible, presenting: deletion
         ) { candidate in
             Button("Delete Backup", role: .destructive) {
                 Task { await delete(candidate) }
@@ -115,10 +115,6 @@ struct ICloudBackupsView: View {
         if candidate.isPreviousCopy { parts.append(String(localized: "Earlier copy")) }
         parts.append(contents)
         return parts.joined(separator: " · ")
-    }
-
-    private var isDeleting: Binding<Bool> {
-        Binding(get: { deletion != nil }, set: { if !$0 { deletion = nil } })
     }
 
     private func load(_ candidate: BackupCandidate) async {

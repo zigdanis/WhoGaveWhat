@@ -6,7 +6,6 @@ struct PersonEditorSheet: View {
     let initialName: String
     let showsPhoto: Bool
     let deleteConfirmationMessage: String?
-    let focusesNameOnAppear: Bool
     let onCancel: () -> Void
     let onSave: (String, Data?) throws -> Void
     /// Runs after the user confirms Delete; on `failed` the sheet stays open and says nothing was deleted.
@@ -34,7 +33,6 @@ struct PersonEditorSheet: View {
         initialImageData: Data? = nil,
         showsPhoto: Bool = true,
         deleteConfirmationMessage: String? = nil,
-        focusesNameOnAppear: Bool = true,
         onCancel: @escaping () -> Void,
         onSave: @escaping (String, Data?) throws -> Void,
         onDelete: (() -> DeletionResult)? = nil
@@ -43,7 +41,6 @@ struct PersonEditorSheet: View {
         self.initialName = initialName
         self.showsPhoto = showsPhoto
         self.deleteConfirmationMessage = deleteConfirmationMessage
-        self.focusesNameOnAppear = focusesNameOnAppear
         self.onCancel = onCancel
         self.onSave = onSave
         self.onDelete = onDelete
@@ -110,7 +107,7 @@ struct PersonEditorSheet: View {
         .presentationBackground(Color.appBackground)
         .interactiveDismissDisabled(photoImport.isLoading)
         .onAppear {
-            if focusesNameOnAppear {
+            if sizesToContent {
                 nameIsFocused = true
             }
         }
@@ -134,9 +131,7 @@ struct PersonEditorSheet: View {
         }
         .alert(
             Text(errorTitle),
-            isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } })
+            isPresented: $errorMessage.isPresent()
         ) {
             Button("OK", role: .cancel) { errorMessage = nil }
         } message: {
@@ -242,15 +237,9 @@ private struct PersonEditorHeader: View {
             .accessibilityIdentifier("person-editor.cancel")
 
             Spacer(minLength: 0)
-            if !name.isEmpty {
-                Text(verbatim: name)
-                    .accessibilityIdentifier("person-editor.title")
-                    .accessibilityAddTraits(.isHeader)
-            } else {
-                Text(title)
-                    .accessibilityIdentifier("person-editor.title")
-                    .accessibilityAddTraits(.isHeader)
-            }
+            (name.isEmpty ? Text(title) : Text(verbatim: name))
+                .accessibilityIdentifier("person-editor.title")
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
 
             Button(action: onSave) {

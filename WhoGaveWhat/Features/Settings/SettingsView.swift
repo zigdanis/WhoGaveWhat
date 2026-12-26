@@ -18,7 +18,6 @@ struct SettingsView: View {
                     } label: {
                         SettingsValueRow(
                             icon: "banknote.fill",
-                            tint: Color.brandFill,
                             label: "Default currency",
                             value: currencyDisplayName
                         )
@@ -27,7 +26,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.currency")
                     .accessibilityValue(composition.defaultCurrency.code)
                 }
-                SettingsFootnote(text: "settings.default-currency.footnote")
+                SettingsFootnote(text: Text("settings.default-currency.footnote"))
                     .padding(.top, 7)
 
                 DataBackupSettingsSection(composition: composition)
@@ -42,7 +41,6 @@ struct SettingsView: View {
                         } label: {
                             SettingsActionRow(
                                 icon: "hand.raised.fill",
-                                tint: Color.brandFill,
                                 label: "Privacy Policy",
                                 opensInBrowser: true
                             )
@@ -56,7 +54,6 @@ struct SettingsView: View {
                         } label: {
                             SettingsActionRow(
                                 icon: "doc.text.fill",
-                                tint: Color.brandFill,
                                 label: "Third-party licenses"
                             )
                         }
@@ -82,10 +79,10 @@ struct SettingsView: View {
 
 /// Secondary text below a settings card, in the inset of the card's content.
 struct SettingsFootnote: View {
-    let text: LocalizedStringResource
+    let text: Text
 
     var body: some View {
-        Text(text)
+        text
             .font(Font.app(13, .regular)).foregroundColor(Color.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14)
@@ -95,13 +92,12 @@ struct SettingsFootnote: View {
 
 private struct SettingsValueRow: View {
     let icon: String
-    let tint: Color
     let label: LocalizedStringResource
     let value: String
 
     var body: some View {
         HStack(spacing: 12) {
-            SettingsIconTile(name: icon, tint: tint)
+            SettingsIconTile(name: icon)
             Text(label).font(Font.app(16, .regular)).foregroundColor(Color.textPrimary)
             Spacer(minLength: 8)
             Text(value).font(Font.app(16, .regular)).foregroundColor(Color.textSecondary)
@@ -114,7 +110,6 @@ private struct SettingsValueRow: View {
 
 struct SettingsActionRow: View {
     let icon: String
-    let tint: Color
     let label: LocalizedStringResource
     var opensInBrowser = false
     /// Shows a spinner in place of the chevron while the row's action runs.
@@ -122,7 +117,7 @@ struct SettingsActionRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            SettingsIconTile(name: icon, tint: tint)
+            SettingsIconTile(name: icon)
             Text(label).font(Font.app(16, .regular)).foregroundColor(Color.textPrimary)
             Spacer(minLength: 8)
             if isBusy {
@@ -141,25 +136,29 @@ struct SettingsActionRow: View {
 
 struct SettingsIconTile: View {
     let name: String
-    let tint: Color
 
     var body: some View {
         Image(systemName: name)
             .font(.system(size: 14, weight: .semibold))
             .foregroundColor(Color.onFill)
             .frame(width: 30, height: 30)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint))
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.brandFill))
     }
 }
 
 private struct CurrencyPickerView: View {
+    // Only the currencies the app supports; the icon Worker has price buckets for just these.
+    private static let currencies = SupportedCurrency.allCases.sorted { lhs, rhs in
+        currencyName(code: lhs.code).localizedCaseInsensitiveCompare(currencyName(code: rhs.code)) == .orderedAscending
+    }
+
     let composition: AppComposition
 
     var body: some View {
         List {
             Section {
-                ForEach(CurrencyOption.all) { option in
-                    row(option)
+                ForEach(Self.currencies) { currency in
+                    row(currency)
                 }
             } footer: {
                 Text("settings.default-currency.footnote")
@@ -174,25 +173,25 @@ private struct CurrencyPickerView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func row(_ option: CurrencyOption) -> some View {
+    private func row(_ currency: SupportedCurrency) -> some View {
         Button {
-            composition.setDefaultCurrency(option.currency)
+            composition.setDefaultCurrency(currency)
         } label: {
             HStack(spacing: 12) {
-                Text(option.symbol)
+                Text(currencySymbol(code: currency.code))
                     .font(Font.app(16, .semibold))
                     .foregroundColor(Color.brand)
                     .frame(width: 42, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(option.name)
+                    Text(currencyName(code: currency.code))
                         .font(Font.app(16, .regular))
                         .foregroundColor(Color.textPrimary)
-                    Text(verbatim: option.code)
+                    Text(verbatim: currency.code)
                         .font(Font.app(13, .regular))
                         .foregroundColor(Color.textSecondary)
                 }
                 Spacer(minLength: 8)
-                if composition.defaultCurrency == option.currency {
+                if composition.defaultCurrency == currency {
                     Image(systemName: "checkmark")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(Color.brand)
@@ -202,32 +201,7 @@ private struct CurrencyPickerView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("settings.currency.\(option.code)")
-        .accessibilityValue(option.code)
+        .accessibilityIdentifier("settings.currency.\(currency.code)")
+        .accessibilityValue(currency.code)
     }
-}
-
-private struct CurrencyOption: Identifiable {
-    let currency: SupportedCurrency
-    let name: String
-    let symbol: String
-
-    var code: String { currency.code }
-    var id: String { code }
-
-    static let all: [CurrencyOption] = {
-        let locale = Locale.autoupdatingCurrent
-        // Only the currencies the app supports; the icon Worker has price buckets for just these.
-        return SupportedCurrency.allCases
-            .map { currency in
-                CurrencyOption(
-                    currency: currency,
-                    name: currencyName(code: currency.code, locale: locale),
-                    symbol: currencySymbol(code: currency.code, locale: locale)
-                )
-            }
-            .sorted { lhs, rhs in
-                lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-            }
-    }()
 }

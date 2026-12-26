@@ -43,15 +43,12 @@ extension Font {
 }
 
 extension View {
-    /// Soft, diffuse shadow for lifted surfaces and hero marks.
-    /// Grouped cards sit flat on the background; floating controls use glass.
-    func softShadow(prominent: Bool = false) -> some View {
-        shadow(
-            color: Color.black.opacity(prominent ? 0.16 : 0.06),
-            radius: prominent ? 18 : 6,
-            x: 0,
-            y: prominent ? 8 : 2
-        )
+    /// The primary action's look: a large prominent capsule filled with the brand color.
+    func prominentCapsuleButton() -> some View {
+        prominentGlassButtonStyle()
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .tint(Color.brandFill)
     }
 }
 
@@ -84,20 +81,18 @@ func formattedSignedCurrency(
 func formattedAmounts(
     _ amounts: CurrencyAmounts,
     preferred: SupportedCurrency,
-    separator: String = " · ",
     locale: Locale = .autoupdatingCurrent
 ) -> String {
-    amountLines(amounts, preferred: preferred, locale: locale).joined(separator: separator)
+    amountLines(amounts, preferred: preferred, locale: locale).joined(separator: " · ")
 }
 
 /// `formattedAmounts` with each amount signed like `formattedSignedCurrency`.
 func formattedSignedAmounts(
     _ amounts: CurrencyAmounts,
     preferred: SupportedCurrency,
-    separator: String = " · ",
     locale: Locale = .autoupdatingCurrent
 ) -> String {
-    amountLines(amounts, preferred: preferred, signed: true, locale: locale).joined(separator: separator)
+    amountLines(amounts, preferred: preferred, signed: true, locale: locale).joined(separator: " · ")
 }
 
 /// One formatted amount per displayed currency, in display order.
