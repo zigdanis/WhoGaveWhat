@@ -100,7 +100,7 @@ final class SwiftDataStore {
             }
         }
         if seed {
-            try seedIfNeeded(currency: sampleCurrency)
+            try seedSampleData(currency: sampleCurrency)
         }
     }
 
@@ -118,9 +118,7 @@ final class SwiftDataStore {
         return gifts.count
     }
 
-    private func seedIfNeeded(currency: SupportedCurrency) throws {
-        guard try context.fetchCount(FetchDescriptor<StoredPerson>()) == 0 else { return }
-
+    private func seedSampleData(currency: SupportedCurrency) throws {
         func localized(_ value: String) -> String {
             String(localized: String.LocalizationValue(value))
         }
