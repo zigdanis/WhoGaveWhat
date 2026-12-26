@@ -5,10 +5,6 @@ extension String {
         let letters = split(separator: " ").compactMap(\.first)
         return String(letters.prefix(2)).uppercased()
     }
-
-    var lastWord: String {
-        String(split(separator: " ").last ?? "")
-    }
 }
 
 enum LocalizedCount {

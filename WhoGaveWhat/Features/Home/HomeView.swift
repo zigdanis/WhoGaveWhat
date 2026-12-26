@@ -77,9 +77,6 @@ struct HomeView: View {
     }
 
     private var timeline: [GiftTimelineSection] {
-        composition.buildTimeline.execute(
-            gifts: composition.data.gifts,
-            filter: "all",
-            relativeTo: composition.data.selfPerson?.id)
+        composition.buildTimeline.execute(gifts: composition.data.gifts)
     }
 }

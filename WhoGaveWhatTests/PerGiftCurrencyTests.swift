@@ -242,8 +242,7 @@ struct PerGiftCurrencyTests {
         let comparison = composition.buildInsights.comparison(
             gifts: composition.data.gifts, a: composition.data.people[0], b: composition.data.people[1], year: year)
         #expect(comparison.comparableValues == nil)
-        let month = try #require(
-            composition.buildTimeline.execute(gifts: composition.data.gifts, filter: "all", relativeTo: "me").first)
+        let month = try #require(composition.buildTimeline.execute(gifts: composition.data.gifts).first)
         #expect(month.total == both)
 
         let locale = Locale(identifier: "en_US")

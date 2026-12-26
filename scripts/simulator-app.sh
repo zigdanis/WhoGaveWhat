@@ -20,16 +20,10 @@ else
 fi
 
 # Artifacts expire after 14 days while their runs stay successful, so take the newest run that still has one.
-# Runs of the retired Simulator app workflow (a Release build) are the fallback until their artifacts expire.
 RUN=
-CANDIDATES=
-for WORKFLOW in tests.yml simulator-app.yml; do
-  CANDIDATES+=$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --status success "${FILTER[@]}" \
-    --limit 20 --json databaseId,headSha,event 2>/dev/null \
-    | jq -c --arg target "$TARGET" --arg workflow "$WORKFLOW" \
-      '.[] | select($target != "master" or .event != "pull_request") | . + {workflow: $workflow}' || true)
-  CANDIDATES+=$'\n'
-done
+CANDIDATES=$(gh run list --repo "$REPO" --workflow tests.yml --status success "${FILTER[@]}" \
+  --limit 20 --json databaseId,headSha,event \
+  | jq -c --arg target "$TARGET" '.[] | select($target != "master" or .event != "pull_request")')
 while read -r CANDIDATE; do
   test -n "$CANDIDATE" || continue
   ARTIFACT_ID=$(gh api "repos/$REPO/actions/runs/$(jq -r .databaseId <<< "$CANDIDATE")/artifacts" \
@@ -44,9 +38,6 @@ test -n "$RUN" || {
   exit 1
 }
 RUN_ID=$(jq -r .databaseId <<< "$RUN")
-if [ "$(jq -r .workflow <<< "$RUN")" = simulator-app.yml ]; then
-  echo "warning: no tested Debug app for $TARGET; this is the retired Release build, which ignores KS_SAMPLE_DATA and the other KS_ variables. A Tests run of a newer commit (with master merged in) provides the Debug app." >&2
-fi
 
 APP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/whogavewhat-simulator-app.XXXXXX")
 gh run download "$RUN_ID" --repo "$REPO" --name simulator-app --dir "$APP_DIR"

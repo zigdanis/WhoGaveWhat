@@ -16,8 +16,6 @@ struct PersonBalance: Identifiable, Equatable {
     /// Gift count balance, oriented like `net`: positive when the viewpoint person received
     /// more gifts from `person` than they gave them.
     var countNet: Int { receivedCount - givenCount }
-    /// True when both gave the same number of gifts, whatever those gifts were worth.
-    var isCountEven: Bool { countNet == 0 }
 }
 
 /// Gifts exchanged between two people, in both directions. Values are kept per currency.
@@ -31,7 +29,6 @@ struct PersonComparison: Equatable {
 
     /// From A's side, per currency: positive when A received more from B than A gave to B.
     var net: CurrencyAmounts { bToAValue - aToBValue }
-    var isEven: Bool { net.isEven }
 
     /// Both directions' values as plain numbers, for setting them against each other. Nil when
     /// non-zero amounts are in more than one currency: they are never converted, so they cannot be compared.
@@ -55,7 +52,6 @@ struct YearSummary: Equatable {
     let givenCount: Int
 
     var net: CurrencyAmounts { receivedValue - givenValue }
-    var isEven: Bool { net.isEven }
 }
 
 struct BuildInsightsUseCase {
