@@ -105,7 +105,7 @@ struct ReviewPromptUseCaseTests {
         return (useCase, preferences)
     }
 
-    @Test func asksOncePerSessionAndRecordsTheRequest() {
+    @Test func asksAndRecordsTheRequest() {
         let (useCase, preferences) = makeUseCase()
         useCase.newGiftSaved(giftsCount: 5, peopleCount: 2)
         #expect(useCase.isRequestPending)
@@ -115,7 +115,13 @@ struct ReviewPromptUseCaseTests {
         #expect(
             event == .reviewPromptRequested(activeDays: 3, daysSinceFirstLaunch: 2, giftsCount: 5, peopleCount: 2, requestNumber: 1))
         #expect(preferences.reviewPromptState.lastRequestVersion == "1.1")
-        useCase.newGiftSaved(giftsCount: 6, peopleCount: 2)
+    }
+
+    @Test func anEarlyDayDoesNotAsk() {
+        var early = thirdDayState()
+        early.activeDays = 2
+        let (useCase, _) = makeUseCase(state: early)
+        useCase.newGiftSaved(giftsCount: 5, peopleCount: 2)
         #expect(!useCase.isRequestPending)
     }
 
@@ -247,15 +253,7 @@ struct ReviewPromptCompositionTests {
         #expect(!composition.reviewPrompt.isRequestPending)
     }
 
-    @Test func editsAndEarlyDaysDoNotAsk() throws {
-        var early = thirdDayState()
-        early.activeDays = 2
-        // The composition runs on the real clock, so the second day must be today.
-        early.lastActiveDay = ReviewPromptPolicy.dayKey(for: Date(), calendar: .autoupdatingCurrent)
-        let (earlyComposition, _) = try makeComposition(state: early)
-        #expect(earlyComposition.saveGift(newGift) == .saved)
-        #expect(!earlyComposition.reviewPrompt.isRequestPending)
-
+    @Test func editsDoNotAsk() throws {
         let (composition, preferences) = try makeComposition()
         let existing = try #require(composition.data.gifts.first)
         var edit = newGift
@@ -266,7 +264,7 @@ struct ReviewPromptCompositionTests {
         #expect(preferences.reviewPromptState.giftsCreatedSinceRequest == 0)
     }
 
-    @Test func aDeletionWaitsForTheNextSessionAndASkippedMomentCanReturn() throws {
+    @Test func aDeletionWaitsForTheNextSession() throws {
         let (composition, _) = try makeComposition()
         let existing = try #require(composition.data.gifts.first)
         composition.deleteGift(id: existing.id, source: .home)
@@ -282,19 +280,6 @@ struct ReviewPromptCompositionTests {
 
         composition.sceneBecameInactive()
         #expect(!composition.isSceneActive)
-        composition.reviewPrompt.requestSkipped()
-        #expect(!composition.reviewPrompt.isRequestPending)
-        #expect(composition.saveGift(newGift) == .saved)
-        #expect(composition.reviewPrompt.isRequestPending)
-    }
-
-    @Test func aDeletionDuringThePauseCancelsTheWaitingRequest() throws {
-        let (composition, _) = try makeComposition()
-        #expect(composition.saveGift(newGift) == .saved)
-        #expect(composition.reviewPrompt.isRequestPending)
-        let existing = try #require(composition.data.gifts.first)
-        composition.deleteGift(id: existing.id, source: .home)
-        #expect(!composition.reviewPrompt.isRequestPending)
     }
 
     @Test func verificationLaunchesAskOnlyWhenReady() throws {

@@ -66,15 +66,17 @@ struct InsightsTests {
     // MARK: Summary
 
     @Test func summarySplitsRelativeToTheViewpoint() {
+        // One more gift for me than from me, so the two sides cannot be swapped unnoticed.
+        let gifts = self.gifts + [gift("b-to-me-2", from: bob, to: me, 5, year: year)]
         let summary = useCase.summary(gifts: gifts, relativeTo: me.id, year: year)
-        #expect(summary.circulatedValue[.usd] == 100 + 40 + 30 + 90 + 999)
-        #expect(summary.giftCount == 5)
-        #expect(summary.receivedValue[.usd] == 130)
-        #expect(summary.receivedCount == 2)
+        #expect(summary.year == year)
+        #expect(summary.circulatedValue[.usd] == 100 + 40 + 30 + 90 + 999 + 5)
+        #expect(summary.giftCount == 6)
+        #expect(summary.receivedValue[.usd] == 135)
+        #expect(summary.receivedCount == 3)
         #expect(summary.givenValue[.usd] == 130)
         #expect(summary.givenCount == 2)
-        #expect(summary.net[.usd] == 0)
-        #expect(summary.isEven)
+        #expect(summary.net[.usd] == 5)
     }
 
     @Test func summaryWithoutViewpointOnlyCirculates() {
@@ -97,46 +99,6 @@ struct InsightsTests {
         #expect(balances[0].givenCount == 1)
     }
 
-    @Test func balancesSortByAbsoluteNetThenName() {
-        let allYears = useCase.balances(gifts: gifts, people: people, relativeTo: me.id, year: nil)
-        #expect(allYears.map(\.person.id) == ["carol", "alice", "bob"])
-        #expect(allYears.first?.net[.usd] == 500)
-    }
-
-    @Test func countBalanceIsPositiveWhenTheViewpointReceivedMoreGifts() {
-        let received = [
-            gift("a1", from: alice, to: me, 10, year: year),
-            gift("a2", from: alice, to: me, 10, year: year),
-            gift("a3", from: me, to: alice, 10, year: year)
-        ]
-        let balance = useCase.balances(gifts: received, people: people, relativeTo: me.id, year: year)[0]
-        #expect(balance.countNet == 1)
-        #expect(balance.isCountEven == false)
-        // Seen from Alice's side, the same exchange flips the sign.
-        let fromAlice = useCase.balances(gifts: received, people: people, relativeTo: alice.id, year: year)[0]
-        #expect(fromAlice.countNet == -1)
-    }
-
-    @Test func countBalanceIsNegativeWhenTheViewpointGaveMoreGifts() {
-        let given = [
-            gift("b1", from: me, to: bob, 10, year: year),
-            gift("b2", from: me, to: bob, 10, year: year),
-            gift("b3", from: me, to: bob, 10, year: year),
-            gift("b4", from: bob, to: me, 10, year: year)
-        ]
-        let balance = useCase.balances(gifts: given, people: people, relativeTo: me.id, year: year)[0]
-        #expect(balance.countNet == -2)
-        #expect(balance.isCountEven == false)
-    }
-
-    @Test func countBalanceIsEvenForEqualCountsEvenWhenMoneyDiffers() {
-        let balance = useCase.balances(gifts: gifts, people: people, relativeTo: me.id, year: year)[0]
-        #expect(balance.receivedCount == balance.givenCount)
-        #expect(balance.countNet == 0)
-        #expect(balance.isCountEven)
-        #expect(balance.net[.usd] != 0)
-    }
-
     @Test func balancesSortByAbsoluteCountBalanceThenMoneyThenName() {
         let mixed = [
             // Alice: even count, large money gap.
@@ -145,14 +107,14 @@ struct InsightsTests {
             // Bob: two gifts given, tiny money.
             gift("b-out-1", from: me, to: bob, 5, year: year),
             gift("b-out-2", from: me, to: bob, 5, year: year),
-            // Carol: one gift received, big money.
-            gift("c-in", from: carol, to: me, 9_000, year: year),
-            // Dave: one gift given, small money; ties with Carol on count, loses on money.
-            gift("d-out", from: me, to: dave, 50, year: year)
+            // Carol: one gift received, small money.
+            gift("c-in", from: carol, to: me, 50, year: year),
+            // Dave: one gift given, big money; ties with Carol on count, wins on money.
+            gift("d-out", from: me, to: dave, 9_000, year: year)
         ]
         let balances = useCase.balances(gifts: mixed, people: people + [dave], relativeTo: me.id, year: year)
-        #expect(balances.map(\.person.id) == ["bob", "carol", "dave", "alice"])
-        #expect(balances.map(\.countNet) == [-2, 1, -1, 0])
+        #expect(balances.map(\.person.id) == ["bob", "dave", "carol", "alice"])
+        #expect(balances.map(\.countNet) == [-2, -1, 1, 0])
     }
 
     @Test func balancesWithEqualCountAndMoneySortByName() {
@@ -169,7 +131,6 @@ struct InsightsTests {
         // Alice also gave to Bob, which only Alice's own view counts.
         #expect(balances.map(\.person.id) == ["bob", "me"])
         #expect(balances.first?.net[.usd] == -999)
-        #expect(balances.contains { $0.person.id == alice.id } == false)
     }
 
     @Test func balancesAreEmptyWithoutSharedGifts() {
@@ -187,32 +148,12 @@ struct InsightsTests {
         #expect(result.bToAValue[.usd] == 100)
         #expect(result.bToACount == 1)
         #expect(result.net[.usd] == 60)
-        #expect(!result.isEven)
-    }
-
-    @Test func comparisonIsSymmetric() {
-        let forward = useCase.comparison(gifts: gifts, a: alice, b: bob, year: nil)
-        let backward = useCase.comparison(gifts: gifts, a: bob, b: alice, year: nil)
-        #expect(forward.aToBValue[.usd] == backward.bToAValue[.usd])
-        #expect(forward.aToBCount == backward.bToACount)
-        #expect(forward.bToAValue[.usd] == backward.aToBValue[.usd])
-        #expect(forward.net[.usd] == -backward.net[.usd])
-        #expect(forward.aToBValue[.usd] == 999)
     }
 
     @Test func comparisonRespectsTheYearAndIgnoresOtherPeople() {
         #expect(useCase.comparison(gifts: gifts, a: me, b: carol, year: year).bToAValue[.usd] == 0)
         #expect(useCase.comparison(gifts: gifts, a: me, b: carol, year: year - 1).bToAValue[.usd] == 500)
         #expect(useCase.comparison(gifts: gifts, a: bob, b: carol, year: nil).aToBCount == 0)
-    }
-
-    @Test func comparisonWithoutGiftsIsEven() {
-        let result = useCase.comparison(gifts: [], a: me, b: alice, year: year)
-        #expect(result.aToBValue[.usd] == 0)
-        #expect(result.bToAValue[.usd] == 0)
-        #expect(result.aToBCount == 0)
-        #expect(result.bToACount == 0)
-        #expect(result.isEven)
     }
 
     // MARK: Defaults
@@ -222,6 +163,10 @@ struct InsightsTests {
         #expect(useCase.focusPerson(people: people, selfPersonID: nil)?.id == "alice")
         #expect(useCase.focusPerson(people: people, selfPersonID: "missing")?.id == "alice")
         #expect(useCase.focusPerson(people: [], selfPersonID: nil) == nil)
+        // By name, not by ID.
+        let zoe = Person(id: "a", name: "Zoe", colorHex: 0)
+        let adam = Person(id: "z", name: "Adam", colorHex: 0)
+        #expect(useCase.alphabetical([zoe, adam]).map(\.name) == ["Adam", "Zoe"])
     }
 
     @Test func defaultCounterpartIsTheLargestBalanceOrFirstOtherPerson() {

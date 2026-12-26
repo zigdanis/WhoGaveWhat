@@ -344,6 +344,7 @@ struct DataLoadRecoveryTests {
         #expect(composition.data.selfPersonID == stored?.id)
         #expect(preferences.selfPersonID == stored?.id)
         #expect(analytics.eventNames.filter { $0 == "person_created" }.count == 1)
+        #expect(analytics.events.contains(.personCreated(source: .peopleWelcome, peopleCount: 1)))
     }
 
     @Test func addingSomeoneElseLeavesTheViewpointAlone() throws {

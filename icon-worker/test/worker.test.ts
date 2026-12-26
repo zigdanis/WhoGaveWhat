@@ -1058,11 +1058,12 @@ describe("shared request deadline", () => {
         model: "jev-1.14.0",
         attemptTimeoutMs: 3000,
         maxAttempts: 2,
-        totalTimeoutMs: 50,
+        totalTimeoutMs: 500,
         fetcher: jev.fetcher,
-        sleep: async () => {
+        // Never ends by itself, so only the deadline can stop the backoff.
+        sleep: () => {
           slept = true;
-          await new Promise((resolve) => setTimeout(resolve, 70));
+          return new Promise(() => {});
         },
       }),
     ).rejects.toMatchObject({ inputTokens: 1000, unknownUsageAttempts: 0 });

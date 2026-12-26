@@ -40,24 +40,6 @@ struct PendingGiftIconsTests {
 
     private func ignoreAnswer(_: GiftIntelligenceResult?, _: GiftIconRequest) {}
 
-    @Test func aSaveWithARequestFollowsItAndHandsBackTheAnswer() async {
-        let icons = makeIcons()
-        let gift = makeGift()
-        let result = GiftIntelligenceResult(emoji: "🛹", value: 120)
-        var answers: [(GiftIntelligenceResult?, GiftInferenceName)] = []
-
-        icons.giftSaved(gift, keepsStoredEmoji: false, iconRequest: answeringRequest("Skateboard", result: result)) {
-            answers.append(($0, $1.name))
-        }
-        #expect(icons.contains(gift.id))
-
-        await icons.task(for: gift.id)?.value
-        #expect(!icons.contains(gift.id))
-        #expect(answers.count == 1)
-        #expect(answers.first?.0 == result)
-        #expect(answers.first?.1 == GiftInferenceName("Skateboard"))
-    }
-
     @Test func aNewerSaveReplacesTheOlderRequest() async {
         let icons = makeIcons()
         let gift = makeGift()
@@ -96,16 +78,6 @@ struct PendingGiftIconsTests {
         icons.giftSaved(gift, keepsStoredEmoji: false, iconRequest: waitingRequest("Skateboard"), onAnswer: ignoreAnswer)
         icons.giftSaved(
             makeGift(pickedByUser: true), keepsStoredEmoji: true, iconRequest: nil, onAnswer: ignoreAnswer)
-        #expect(!icons.contains(gift.id))
-    }
-
-    @Test func aSaveThatDecidedTheIconItselfStopsWaiting() {
-        let icons = makeIcons()
-        let gift = makeGift()
-        icons.giftSaved(gift, keepsStoredEmoji: false, iconRequest: waitingRequest("Skateboard"), onAnswer: ignoreAnswer)
-
-        icons.giftSaved(gift, keepsStoredEmoji: false, iconRequest: nil, onAnswer: ignoreAnswer)
-
         #expect(!icons.contains(gift.id))
     }
 

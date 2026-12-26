@@ -89,6 +89,7 @@ func makeTestComposition(
         store: try SwiftDataStore(inMemory: true, seed: true),
         preferences: preferences,
         intelligence: TestIntelligenceGateway(),
+        launchEnvironment: [:],
         analytics: analytics,
         haptics: haptics
     )

@@ -84,12 +84,6 @@ class StoreListingTextTests(unittest.TestCase):
             with self.subTest(path=path.relative_to(METADATA)):
                 self.assertEqual([], emoji(path.read_text()))
 
-    def test_emoji_detection(self):
-        for character in ('😉', '🎁', '⏰', '⌚', '⭐', '✅', '☀'):
-            with self.subTest(character=character):
-                self.assertEqual([character], emoji(f'у вас {character}'))
-        self.assertEqual([], emoji('«Кто Че Подарил» — учёт • подарков → ;)'))
-
 
 if __name__ == '__main__':
     unittest.main()

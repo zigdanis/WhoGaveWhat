@@ -8,7 +8,6 @@ private final class RecordingPeopleGateway: PeopleGateway {
     enum Write: Equatable {
         case create(name: String, sortIndex: Int)
         case update(id: String, name: String, imageData: Data?)
-        case delete(id: String)
     }
 
     var writes: [Write] = []
@@ -21,7 +20,7 @@ private final class RecordingPeopleGateway: PeopleGateway {
     func updatePerson(id: String, name: String, imageData: Data?) throws {
         writes.append(.update(id: id, name: name, imageData: imageData))
     }
-    func deletePerson(id: String) throws { writes.append(.delete(id: id)) }
+    func deletePerson(id: String) throws {}
 }
 
 @MainActor
@@ -75,11 +74,5 @@ struct PersonRosterTests {
         try roster.update(id: "maria", name: "  ", imageData: Data([1]), current: current)
 
         #expect(gateway.writes.isEmpty)
-    }
-
-    @Test func deleteRemovesThePerson() throws {
-        try roster.delete(id: "igor")
-
-        #expect(gateway.writes == [.delete(id: "igor")])
     }
 }

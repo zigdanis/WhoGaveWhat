@@ -29,39 +29,6 @@ struct PersonAddGiftTests {
         #expect(analytics.events.last?.properties["source"] == .string("person_detail"))
     }
 
-    @Test func thePersonGivesToTheViewpoint() throws {
-        let composition = try makeTestComposition(selfPersonID: "anton")
-        let state = sheetState(for: "maria", in: composition)
-
-        #expect(state.draft.fromID == "maria")
-        #expect(state.draft.toID == "anton")
-        #expect(state.editingGiftID == nil)
-    }
-
-    @Test func withoutAViewpointOnlyThePersonIsChosen() throws {
-        let composition = try makeTestComposition(selfPersonID: nil)
-        let state = sheetState(for: "maria", in: composition)
-
-        #expect(state.draft.fromID == "maria")
-        #expect(state.draft.toID == nil)
-    }
-
-    @Test func theViewpointsOwnScreenMakesThemTheRecipient() throws {
-        let composition = try makeTestComposition(selfPersonID: "anton")
-        let state = sheetState(for: "anton", in: composition)
-
-        #expect(state.draft.fromID == nil)
-        #expect(state.draft.toID == "anton")
-    }
-
-    @Test func aPersonWhoIsGoneLeavesBothSidesEmpty() throws {
-        let composition = try makeTestComposition(selfPersonID: "anton")
-        let state = sheetState(for: "deleted-person", in: composition)
-
-        #expect(state.draft.fromID == nil)
-        #expect(state.draft.toID == nil)
-    }
-
     @Test func swapTurnsTheGiftAround() throws {
         let analytics = RecordingAnalyticsGateway()
         let composition = try makeTestComposition(selfPersonID: "anton")

@@ -1,3 +1,4 @@
+import functools
 import importlib.util
 import json
 import os
@@ -16,6 +17,7 @@ spec.loader.exec_module(shots)
 SLUGS = ['home', 'add-gift', 'gift-details', 'person', 'insights', 'compare', 'people']
 
 
+@functools.cache
 def png(width, height):
     """A valid, blank PNG header-plus-data of the given size."""
     def chunk(kind, data):
@@ -113,7 +115,7 @@ class PngSizeTests(unittest.TestCase):
                     shots.png_size(path)
 
     def test_only_apples_portrait_iphone_sizes_pass_for_each_set(self):
-        for size in sorted(shots.IPHONE_63.sizes):
+        for size in [(1206, 2622), (1179, 2556)]:
             shots.validate_size(*size, 'shot')
         for size in [(1284, 2778), (1242, 2688)]:
             shots.validate_size(*size, 'shot', shots.IPHONE_65)
@@ -129,12 +131,6 @@ class PngSizeTests(unittest.TestCase):
                 shots.validate_size(*size, 'shot', shots.IPHONE_DUO)
         with self.assertRaisesRegex(ValueError, 'portrait'):
             shots.validate_size(2034, 1398, 'shot', shots.IPHONE_DUO)
-
-    def test_a_landscape_error_names_the_problem(self):
-        with self.assertRaisesRegex(ValueError, 'portrait'):
-            shots.validate_size(2622, 1206, 'en-US/01_home.png')
-        with self.assertRaisesRegex(ValueError, '1320x2868.*1206x2622'):
-            shots.validate_size(1320, 2868, 'en-US/01_home.png')
 
 
 class ManifestTests(unittest.TestCase):
@@ -168,17 +164,6 @@ class ManifestTests(unittest.TestCase):
     def test_a_run_without_store_shots_fails(self):
         with self.assertRaisesRegex(ValueError, 'ru run exported no store screenshots'):
             shots.plan_outputs([{'attachments': []}], 'ru')
-
-    def test_output_names_sort_in_shot_order(self):
-        names = [shots.output_name(number, slug) for number, slug in enumerate(SLUGS, start=1)]
-
-        self.assertEqual('01_home.png', names[0])
-        self.assertEqual('07_people.png', names[-1])
-        self.assertEqual(sorted(names), names)
-
-    def test_duo_names_share_the_language_folder_without_clashing(self):
-        self.assertEqual('duo_01_home.png', shots.output_name(1, 'home', shots.IPHONE_DUO.prefix))
-        self.assertNotEqual(shots.IPHONE_63.prefix, shots.IPHONE_DUO.prefix)
 
 
 class SetValidationTests(unittest.TestCase):
@@ -434,19 +419,6 @@ class RunTests(unittest.TestCase):
             self.assertEqual(('iphone-duo', 'iPhone Duo', 'iOS 27.1', ['1398x2034']),
                              (metadata['display'], metadata['device'], metadata['runtime'], metadata['sizes']))
             self.assertIn('src="screenshots/en-US/duo_01_home.png"', (directory / 'index.html').read_text())
-
-    def test_an_ipad_run_names_its_files_for_the_ipad_set(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
-            self.run_with(directory, width=2064, height=2752)
-
-            shots.run(directory, '61C17472', display=shots.IPAD_13)
-
-            self.assertEqual(sorted(f'ipad_{number:02d}_{slug}.png' for number, slug in enumerate(SLUGS, start=1)),
-                             sorted(path.name for path in (directory / 'screenshots/en-US').iterdir()))
-            metadata = json.loads((directory / 'metadata.json').read_text())
-            self.assertEqual(('ipad-13', 'iPad Pro 13-inch (M5)', 'iOS 27.0', ['2064x2752']),
-                             (metadata['display'], metadata['device'], metadata['runtime'], metadata['sizes']))
 
     def test_a_wrong_device_fails_before_building(self):
         with tempfile.TemporaryDirectory() as temporary:

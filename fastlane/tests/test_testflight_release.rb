@@ -114,11 +114,13 @@ class TestflightReleaseTest < Minitest::Test
     assert_raises(RuntimeError) { @release.update_notes! }
     @env['RESUME_RUN_ID'] = '100'
     [nil, { 'attributes' => { 'processingState' => 'PROCESSING' } }].each do |build|
-      @release.stub(:exact_build, build) { assert_raises(RuntimeError) { @release.update_notes! } }
+      error = @release.stub(:exact_build, build) { assert_raises(RuntimeError) { @release.update_notes! } }
+      assert_includes error.message, 'exact processed build'
     end
     @env['NOTES_RU'] = ' '
     @release.stub(:exact_build, { 'attributes' => { 'processingState' => 'VALID' } }) do
-      assert_raises(RuntimeError) { @release.update_notes! }
+      error = assert_raises(RuntimeError) { @release.update_notes! }
+      assert_includes error.message, 'nonempty EN/RU notes'
     end
   end
 
@@ -131,7 +133,8 @@ class TestflightReleaseTest < Minitest::Test
     reserve
     @release.stub(:save!, nil) { @release.begin_upload! }
     @release.stub(:exact_build, nil) { refute @release.upload_needed? }
-    assert_raises(RuntimeError) { @release.begin_upload! }
+    error = assert_raises(RuntimeError) { @release.begin_upload! }
+    assert_includes error.message, 'already attempted an upload'
   end
 
   def test_reserved_release_can_upload_but_visible_build_is_reused

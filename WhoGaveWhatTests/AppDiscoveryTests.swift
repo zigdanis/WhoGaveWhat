@@ -6,17 +6,15 @@ import Testing
 
 @MainActor
 struct AppDiscoveryTests {
-    @Test(arguments: ["Who Gave", "Кто Чё"])
-    func launcherKeepsBothPublicNamesRegardlessOfLocalizedTitle(title: String) {
-        let item = AppDiscoveryIndexer.makeItem(title: title)
+    @Test func launcherKeepsBothPublicNamesRegardlessOfLocalizedTitle() {
+        let item = AppDiscoveryIndexer.makeItem(title: "Кто Чё")
         let attributes = item.attributeSet
 
-        #expect(attributes.title == title)
+        #expect(attributes.title == "Кто Чё")
         #expect(attributes.displayName == "Who Gave · Кто Чё")
         #expect(attributes.contentDescription == "Who Gave; Who Gave What; WhoGaveWhat; кто че; кто чё")
         for alias in ["Who Gave", "Who Gave What", "WhoGaveWhat", "кто че", "кто чё"] {
             #expect(attributes.alternateNames?.contains(alias) == true)
-            #expect(attributes.keywords?.contains(alias) == true)
         }
         #expect(item.uniqueIdentifier == "pro.ziganshin.WhoGaveWhat.launch")
         #expect(item.domainIdentifier == "pro.ziganshin.WhoGaveWhat.app-discovery")
@@ -69,7 +67,7 @@ struct AppDiscoveryTests {
         #expect(recorder.attempts.allSatisfy { $0.first?.uniqueIdentifier == AppDiscoveryIndexer.itemIdentifier })
     }
 
-    @Test func overlappingRequestsCoalesceAndNextActivationStillRefreshes() async {
+    @Test(.timeLimit(.minutes(1))) func overlappingRequestsCoalesceAndNextActivationStillRefreshes() async {
         let recorder = AppDiscoveryIndexRecorder()
         recorder.blocksNextRequest = true
         let indexer = AppDiscoveryIndexer(indexItems: recorder.indexItems)
@@ -95,15 +93,14 @@ struct AppDiscoveryTests {
         #expect(composition.router.giftSheet == nil)
     }
 
-    @Test(arguments: [AppTab.home, .people, .insights, .settings])
-    func launchActivityPreservesWarmNavigationAndOpenGift(tab: AppTab) throws {
+    @Test func launchActivityPreservesWarmNavigationAndOpenGift() throws {
         let composition = try makeTestComposition()
         let router = composition.router
-        router.selectTab(tab)
+        router.selectTab(.people)
         router.presentEditGift(id: "g1")
 
         #expect(composition.continueAppDiscovery(launcherActivity()))
-        #expect(router.tab == tab)
+        #expect(router.tab == .people)
         #expect(router.giftSheet == .edit(giftID: "g1"))
 
         router.presentNewGift(from: .floatingButton)

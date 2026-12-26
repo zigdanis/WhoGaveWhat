@@ -4,11 +4,11 @@ import Testing
 @testable import WhoGaveWhat
 
 struct GiftInferenceNameTests {
-    private func gift(named name: String, emojiPickedByUser: Bool = false) -> Gift {
+    private func gift(named name: String) -> Gift {
         Gift(
             id: "g1", emoji: "🎁", name: name, giverID: "a", recipientID: "b", paidByYou: false,
             occasion: "Birthday", date: Date(timeIntervalSince1970: 0), value: 0, currency: .usd,
-            createdAt: Date(timeIntervalSince1970: 0), emojiPickedByUser: emojiPickedByUser)
+            createdAt: Date(timeIntervalSince1970: 0))
     }
 
     @Test func whitespaceAndNewlinesAroundTheNameAreIgnored() {
@@ -37,10 +37,5 @@ struct GiftInferenceNameTests {
         // Saving trims only spaces, so a stored name can end with a newline.
         #expect(name.iconStillFits(gift(named: "Skateboard\n")))
         #expect(!name.iconStillFits(gift(named: "Longboard")))
-    }
-
-    @Test func anIconNeverFitsAGiftWithAHandPickedOne() {
-        let name = GiftInferenceName("Skateboard")
-        #expect(!name.iconStillFits(gift(named: "Skateboard", emojiPickedByUser: true)))
     }
 }

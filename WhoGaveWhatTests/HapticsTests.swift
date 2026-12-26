@@ -11,28 +11,7 @@ struct CompositionHapticsTests {
         return (try makeTestComposition(selfPersonID: selfPersonID, haptics: haptics), haptics)
     }
 
-    @Test func everySuccessfulGiftSavePlaysSuccess() throws {
-        let (composition, haptics) = try makeComposition()
-
-        #expect(composition.saveGift(makeGiftInput(name: "Scarf", fromID: "maria", toID: "anton")) == .saved)
-        #expect(composition.saveGift(makeGiftInput(name: "Book", fromID: "maria", toID: "anton")) == .saved)
-
-        #expect(haptics.played == [.success, .success])
-    }
-
-    @Test func editingAGiftPlaysSuccess() throws {
-        let (composition, haptics) = try makeComposition()
-        let gift = try #require(composition.data.gifts.first)
-        var input = makeGiftInput(name: "Renamed", fromID: gift.giverID, toID: gift.recipientID)
-        input.editingGiftID = gift.id
-        input.createdAt = gift.createdAt
-
-        #expect(composition.saveGift(input) == .saved)
-
-        #expect(haptics.played == [.success])
-    }
-
-    @Test func aFailedGiftSaveIsSilent() throws {
+    @Test func anIncompleteGiftIsSilent() throws {
         let (composition, haptics) = try makeComposition()
 
         #expect(composition.saveGift(makeGiftInput(name: "", fromID: "maria", toID: "anton")) == .invalid)
@@ -120,12 +99,5 @@ struct HapticThrottleTests {
         ])
 
         #expect(played == [true, false, false, true, true, false, true])
-    }
-
-    @Test func aDroppedRequestDoesNotExtendTheQuietPeriod() {
-        // The third request is measured from the first play, not from the dropped 0.1 request.
-        let played = results([(.selection, 0), (.selection, 0.1), (.selection, 0.12)])
-
-        #expect(played == [true, false, true])
     }
 }

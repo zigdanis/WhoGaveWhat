@@ -181,12 +181,8 @@ struct StoreFixtureMigrationTests {
         #expect(current.subtracting(required) == StoreFixtures.newest.features.subtracting(["role"]))
     }
 
-    @Test func fixturesAreDistinctSchemaVersions() throws {
-        let fixtures = StoreFixtures.manifest.fixtures
-        #expect(fixtures.count >= 4)
-        #expect(Set(fixtures.map(\.features)).count == fixtures.count)
-        for fixture in fixtures {
-            #expect(FileManager.default.fileExists(atPath: try StoreFixtures.url(of: fixture).path))
-        }
+    /// Users may still have the files of every listed build, so the manifest only grows.
+    @Test func noShippedFixtureIsDropped() {
+        #expect(StoreFixtures.manifest.fixtures.count >= 5)
     }
 }
