@@ -101,14 +101,9 @@ struct BackupFolderStore: Sendable {
             // The earlier copy is offered too when the latest is empty or cannot be restored whole (a photo
             // is missing), and the earlier one is complete.
             if summary.isEmpty || !isComplete(json, photos: photos),
-                let previous = try? readPreviousJSON(folder: folder), previous != json,
-                let previousSummary = try? DataBackupCodec.decodeSummary(previous), !previousSummary.isEmpty,
-                isComplete(previous, photos: photos)
+                let previous = previousCandidate(folder: folder, thisWriterID: thisWriterID)
             {
-                found.append(
-                    BackupCandidate(
-                        folderName: folder, summary: previousSummary, isThisDevice: isThisDevice,
-                        isPreviousCopy: true))
+                found.append(previous)
             }
             return found
         }
@@ -256,7 +251,7 @@ struct BackupCandidate: Identifiable, Equatable, Sendable {
     let summary: DataBackupSummary
     /// Written by this install of the app.
     let isThisDevice: Bool
-    /// The copy before the latest one, listed when the latest is empty.
+    /// The copy before the latest one, listed when the latest is empty or cannot be restored whole.
     var isPreviousCopy = false
 
     var id: String { isPreviousCopy ? folderName + "/previous" : folderName }
