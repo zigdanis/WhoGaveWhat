@@ -38,19 +38,21 @@ platform :ios do
       UI.important('No App Review contact in BETA_REVIEW_INFO: the App Review section stays as set in App Store Connect')
       metadata_path = StoreMetadata.metadata_without_review_information(metadata_path, ENV.fetch('STORE_TEMP', Dir.tmpdir))
     end
-    begin
-      api_key = app_store_connect_api_key(key_id: ENV.fetch('ASC_KEY_ID'), issuer_id: ENV.fetch('ASC_ISSUER_ID'),
-                                          key_filepath: ENV.fetch('ASC_KEY_PATH'), duration: 1200)
-    ensure
-      # Clear even when token creation fails, before Fastlane prints lane context.
-      lane_context.delete(SharedValues::APP_STORE_CONNECT_API_KEY)
-    end
+    api_key = connect_api_key
     deliver(api_key: api_key, app_identifier: TestflightRelease::APP_ID, app_version: version,
             metadata_path: metadata_path, screenshots_path: screenshots_path,
             skip_screenshots: screenshots_path.nil?, overwrite_screenshots: true,
             skip_binary_upload: true, submit_for_review: false, automatic_release: false, force: true,
             run_precheck_before_submit: false, precheck_include_in_app_purchases: false,
             ignore_language_directory_validation: false, app_review_information: review)
+  end
+
+  def connect_api_key
+    app_store_connect_api_key(key_id: ENV.fetch('ASC_KEY_ID'), issuer_id: ENV.fetch('ASC_ISSUER_ID'),
+                              key_filepath: ENV.fetch('ASC_KEY_PATH'), duration: 1200)
+  ensure
+    # Clear even when token creation fails, before Fastlane prints lane context.
+    lane_context.delete(SharedValues::APP_STORE_CONNECT_API_KEY)
   end
 
   def run_release(upload:, status_only: false, notes_only: false)
@@ -61,13 +63,7 @@ platform :ios do
     ENV['PROJECT_VERSION'] = settings.fetch('MARKETING_VERSION')
     ENV['PROJECT_BUILD'] = settings.fetch('CURRENT_PROJECT_VERSION')
     release = TestflightRelease.new
-    begin
-      api_key = app_store_connect_api_key(key_id: ENV.fetch('ASC_KEY_ID'), issuer_id: ENV.fetch('ASC_ISSUER_ID'),
-                                          key_filepath: ENV.fetch('ASC_KEY_PATH'), duration: 1200)
-    ensure
-      # Clear even when token creation fails, before Fastlane prints lane context.
-      lane_context.delete(SharedValues::APP_STORE_CONNECT_API_KEY)
-    end
+    api_key = connect_api_key
     if upload && !status_only && (notes_only || ENV['RESUME_RUN_ID'].to_s.empty?)
       validate_release_notes(release.requested_notes)
     end
@@ -145,32 +141,27 @@ platform :ios do
     unless settings['INFOPLIST_KEY_ITSAppUsesNonExemptEncryption'] == 'NO'
       UI.user_error!('Encryption declaration needs review before release')
     end
-    settings.fetch('MARKETING_VERSION')
-    settings.fetch('CURRENT_PROJECT_VERSION')
     settings
   end
 
   def configure_release_signing(project, profiles)
-    { 'WhoGaveWhat' => TestflightRelease::APP_ID }.each do |target, identifier|
-      update_code_signing_settings(path: project, use_automatic_signing: false,
-                                  targets: [target], build_configurations: ['Release'],
-                                  team_id: ENV.fetch('APPLE_TEAM_ID'),
-                                  profile_name: profiles.fetch(identifier))
-    end
+    update_code_signing_settings(path: project, use_automatic_signing: false,
+                                targets: ['WhoGaveWhat'], build_configurations: ['Release'],
+                                team_id: ENV.fetch('APPLE_TEAM_ID'),
+                                profile_name: profiles.fetch(TestflightRelease::APP_ID))
   end
 
   def verify_release_archive(archive, record)
     app = File.join(archive, 'Products/Applications/WhoGaveWhat.app')
-    paths = [File.join(app, 'Info.plist')] + Dir[File.join(app, 'PlugIns/*.appex/Info.plist')]
-    UI.user_error!('Archive must contain only WhoGaveWhat') unless paths.length == 1 && File.file?(paths.first)
-    expected_ids = [TestflightRelease::APP_ID]
-    paths.each do |path|
-      info = CFPropertyList.native_types(CFPropertyList::List.new(file: path).value)
-      UI.user_error!('Unexpected archived bundle identifier') unless expected_ids.delete(info['CFBundleIdentifier'])
-      UI.user_error!('Archived encryption declaration differs from source') unless info['ITSAppUsesNonExemptEncryption'] == false
-      unless info['CFBundleShortVersionString'] == record.fetch('version') && info['CFBundleVersion'] == record.fetch('build_number')
-        UI.user_error!('Archived app version or build number differs from release receipt')
-      end
+    plist = File.join(app, 'Info.plist')
+    unless File.file?(plist) && Dir[File.join(app, 'PlugIns/*.appex/Info.plist')].empty?
+      UI.user_error!('Archive must contain only WhoGaveWhat')
+    end
+    info = CFPropertyList.native_types(CFPropertyList::List.new(file: plist).value)
+    UI.user_error!('Unexpected archived bundle identifier') unless info['CFBundleIdentifier'] == TestflightRelease::APP_ID
+    UI.user_error!('Archived encryption declaration differs from source') unless info['ITSAppUsesNonExemptEncryption'] == false
+    unless info['CFBundleShortVersionString'] == record.fetch('version') && info['CFBundleVersion'] == record.fetch('build_number')
+      UI.user_error!('Archived app version or build number differs from release receipt')
     end
     # The generated sample portraits are development assets and must never ship.
     if Dir[File.join(app, '**/*.car')].any? { |catalog| File.binread(catalog).include?('sample-face-') }

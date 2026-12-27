@@ -68,9 +68,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Show Apple release build tools
-        run: |
-          xcodebuild -version
-          xcrun simctl help
+        run: xcodebuild -version
       - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1
         with:
           ruby-version: '3.3'
