@@ -8,6 +8,10 @@ The app remembers who gave what to whom, and infers an icon and an approximate p
 The `.whogavewhat` file the user exports from Settings or picks to restore from: one backup with its photos inside. Export never writes a file larger than import will read.
 _Avoid_: Export file
 
+**Earlier copy**:
+The backup an install wrote before its latest one, kept in the same iCloud folder. It gets its own row in the restore list only when the latest copy is empty or cannot be restored whole, and Home never offers it.
+_Avoid_: Previous backup, old backup
+
 **Inference name**:
 The gift name an icon and price inference is for, without the whitespace around it. Changing only that whitespace does not make it another name.
 _Avoid_: Trimmed name

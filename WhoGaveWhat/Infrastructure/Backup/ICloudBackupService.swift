@@ -28,7 +28,8 @@ final class ICloudBackupService {
     /// The last attempt to write the backup failed, e.g. the device is out of space.
     private(set) var lastWriteFailed = false
     /// Every backup found in iCloud, newest first, after `refreshCandidates()`.
-    private(set) var candidates: [BackupCandidate] = []
+    var candidates: [BackupCandidate] { candidateList.all }
+    private var candidateList = BackupCandidateList()
     private(set) var isLoadingCandidates = false
     /// The user chose "Not now" on Home's restore offer; Settings still offers every backup.
     private(set) var isRestoreOfferDismissed: Bool
@@ -252,8 +253,7 @@ final class ICloudBackupService {
     /// The newest backup from another install, offered on an empty Home.
     var restoreOffer: BackupCandidate? {
         guard !isRestoreOfferDismissed else { return nil }
-        // An earlier copy stays in Settings: its install emptied the journal on purpose.
-        return candidates.first { !$0.isThisDevice && !$0.isPreviousCopy && !$0.summary.isEmpty }
+        return candidateList.offer
     }
 
     func dismissRestoreOffer() {
@@ -279,7 +279,7 @@ final class ICloudBackupService {
             await refreshCandidates()
             return
         }
-        candidates = found
+        candidateList = BackupCandidateList(found)
     }
 
     /// Loads a backup with its photos. When the latest copy cannot be loaded, its complete previous copy
@@ -291,7 +291,7 @@ final class ICloudBackupService {
             Result { try store.load(folder: candidate.folderName, previousCopy: candidate.isPreviousCopy) }
         }.value
         if case .failure = result, !candidate.isPreviousCopy,
-            !candidates.contains(where: { $0.folderName == candidate.folderName && $0.isPreviousCopy }),
+            !candidateList.listsEarlierCopy(of: candidate),
             let earlier = await Task.detached(
                 priority: .userInitiated,
                 operation: {
@@ -299,8 +299,7 @@ final class ICloudBackupService {
                 }
             ).value
         {
-            candidates.append(earlier)
-            candidates.sort { $0.summary.createdAt > $1.summary.createdAt }
+            candidateList.addEarlierCopy(earlier)
         }
         return try result.get()
     }
@@ -310,7 +309,7 @@ final class ICloudBackupService {
         try await Task.detached(priority: .userInitiated) {
             try store.delete(folder: candidate.folderName, previousCopyOnly: candidate.isPreviousCopy)
         }.value
-        candidates.removeAll { $0.folderName == candidate.folderName && (candidate.isPreviousCopy ? $0.isPreviousCopy : true) }
+        candidateList.remove(candidate)
         if candidate.isThisDevice && !candidate.isPreviousCopy {
             // The next change writes a complete backup again.
             record.forget()
@@ -339,7 +338,7 @@ final class ICloudBackupService {
         pendingBackup?.cancel()
         pendingBackup = nil
         record.forget()
-        candidates = []
+        candidateList = BackupCandidateList()
         uploadState = nil
         availability = .checking
         Task {
