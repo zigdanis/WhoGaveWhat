@@ -31,6 +31,6 @@ The prior 73.3% result used icon-only requests and included one provider failure
 - TypeScript, 115 Worker/evaluation tests, deterministic catalog generation and dry-run bundle.
 - Swift formatting, 77 repository Python tests, secret-pattern and whitespace checks.
 - Independent Opus 5.5 and GPT-6.1-Sol reviews, with their confirmed findings fixed and re-checked.
-- All available raw runs, prompts, configs and partial-run formats are retained under `eval/results/`; none is ignored. No API key is saved in artifacts or repository files.
+- All available raw runs and prompts are retained under `eval/results/`; each study's config and per-case rows are inside its `study.json`. No API key is saved in artifacts or repository files.
 
 This is a backend-only change; no iOS code or API response fields change. Deployment is the existing `Icon Worker deploy` workflow, after merging the verified stack.

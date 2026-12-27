@@ -111,7 +111,8 @@ export function explicitAmount(name: string): number | null {
   const grouped = /^\d{1,3}([\s.,]\d{3})+$/.test(digits);
   const number = Number(grouped ? digits.replace(/[\s.,]/g, "") : digits.replace(",", "."));
   const thousands = suffix !== undefined || /тысяч?\p{L}*$/u.test(whole);
-  const value = thousands ? number * 1_000 : number;
+  // Rounding first drops the floating-point error of e.g. 16.1 * 1000, but keeps a real fraction.
+  const value = thousands ? Math.round(number * 1e6) / 1e3 : number;
   if (!thousands && !grouped && looksLikeYear(value) && !hasCurrencyMark(text, matches[0].index!, whole.length))
     return null;
   return Number.isInteger(value) && value > 0 && value <= MAX_EXPLICIT_AMOUNT ? value : null;

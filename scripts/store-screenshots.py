@@ -277,6 +277,11 @@ def render_review(sets, title="WhoGaveWhat App Store screenshots: every set", so
     return "\n".join(parts) + "\n"
 
 
+def visible_files(folder):
+    """The entries of `folder` without the .DS_Store that Finder leaves in every folder it shows."""
+    return [path for path in folder.iterdir() if path.name != ".DS_Store"]
+
+
 def combine_sets(parts, out):
     """Merge the per-set artifacts `<parts>/store-screenshots-<display>` into `<out>/screenshots/<locale>/`.
 
@@ -297,14 +302,14 @@ def combine_sets(parts, out):
         sheet = (part / "index.html").read_text()
         sheet = sheet.replace('href="screenshots/', 'href="../screenshots/').replace('src="screenshots/', 'src="../screenshots/')
         (out / display.key / "index.html").write_text(sheet)
-        languages = sorted(path.name for path in (part / "screenshots").iterdir())
+        languages = sorted(path.name for path in visible_files(part / "screenshots"))
         if set(languages) - set(LOCALES):
             raise ValueError(f"{display.key} has unexpected language folders: {languages}")
         pattern = output_pattern(display)
         shots_by_locale = {}
         for locale in (locale for locale in LOCALES if locale in languages):
             shots = []
-            for source in sorted((part / "screenshots" / locale).iterdir()):
+            for source in sorted(visible_files(part / "screenshots" / locale)):
                 match = pattern.fullmatch(source.name)
                 if not match:
                     raise ValueError(f"{display.key} has an unexpected file {locale}/{source.name}")
@@ -358,13 +363,13 @@ def check_upload(directory):
     if len(commits) != 1:
         raise ValueError(f"The sets come from different commits: {sorted(commits)}")
     # deliver uploads every image in a language folder, so nothing may sit there that the sets did not validate.
-    languages = sorted(path.name for path in (directory / "screenshots").iterdir())
+    languages = sorted(path.name for path in visible_files(directory / "screenshots"))
     if languages != sorted(LOCALES):
         raise ValueError(f"Expected the language folders {sorted(LOCALES)}, got {languages}")
     for locale in LOCALES:
         expected = {output_name(number, slug, display.prefix)
                     for display, _metadata, shots_by_locale in sets for number, slug, _size in shots_by_locale[locale]}
-        unexpected = sorted(path.name for path in (directory / "screenshots" / locale).iterdir()
+        unexpected = sorted(path.name for path in visible_files(directory / "screenshots" / locale)
                             if path.name not in expected)
         if unexpected:
             raise ValueError(f"{locale} holds files outside the checked sets: {unexpected}")

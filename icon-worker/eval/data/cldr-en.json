@@ -15968,7 +15968,7 @@
       },
       "🚃": {
         "default": [
-          "workspace/life/car",
+          "car",
           "electric",
           "railway",
           "train",
@@ -16070,7 +16070,7 @@
       },
       "🚞": {
         "default": [
-          "workspace/life/car",
+          "car",
           "mountain",
           "railway",
           "trip"
@@ -16082,7 +16082,7 @@
       "🚋": {
         "default": [
           "bus",
-          "workspace/life/car",
+          "car",
           "tram",
           "trolley",
           "trolleybus"
@@ -16157,7 +16157,7 @@
       "🚓": {
         "default": [
           "5–0",
-          "workspace/life/car",
+          "car",
           "cops",
           "patrol",
           "police"
@@ -16168,7 +16168,7 @@
       },
       "🚔": {
         "default": [
-          "workspace/life/car",
+          "car",
           "oncoming",
           "police"
         ],
@@ -16180,7 +16180,7 @@
         "default": [
           "cab",
           "cabbie",
-          "workspace/life/car",
+          "car",
           "drive",
           "taxi",
           "vehicle",
@@ -16208,7 +16208,7 @@
       "🚗": {
         "default": [
           "automobile",
-          "workspace/life/car",
+          "car",
           "driving",
           "vehicle"
         ],
@@ -16219,7 +16219,7 @@
       "🚘": {
         "default": [
           "automobile",
-          "workspace/life/car",
+          "car",
           "cars",
           "drove",
           "oncoming",
@@ -16231,7 +16231,7 @@
       },
       "🚙": {
         "default": [
-          "workspace/life/car",
+          "car",
           "drive",
           "recreational",
           "sport",
@@ -16246,7 +16246,7 @@
       "🛻": {
         "default": [
           "automobile",
-          "workspace/life/car",
+          "car",
           "flatbed",
           "pick-up",
           "pickup",
@@ -16259,7 +16259,7 @@
       },
       "🚚": {
         "default": [
-          "workspace/life/car",
+          "car",
           "delivery",
           "drive",
           "truck",
@@ -16272,7 +16272,7 @@
       "🚛": {
         "default": [
           "articulated",
-          "workspace/life/car",
+          "car",
           "drive",
           "lorry",
           "move",
@@ -16295,7 +16295,7 @@
       },
       "🏎": {
         "default": [
-          "workspace/life/car",
+          "car",
           "racing",
           "zoom"
         ],
@@ -16456,7 +16456,7 @@
       },
       "🛞": {
         "default": [
-          "workspace/life/car",
+          "car",
           "circle",
           "tire",
           "turn",
@@ -16472,7 +16472,7 @@
           "alarm",
           "alert",
           "beacon",
-          "workspace/life/car",
+          "car",
           "emergency",
           "light",
           "police",
@@ -16762,7 +16762,7 @@
         "default": [
           "aerial",
           "cable",
-          "workspace/life/car",
+          "car",
           "gondola",
           "ropeway",
           "tramway"

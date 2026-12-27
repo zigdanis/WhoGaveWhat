@@ -45,7 +45,7 @@ Every available saved run is committed under this date; nothing in `eval` is ign
 - `2026-10-28-worker-matched.json` / `.md`: saved old Worker answers aligned to current 969 names/labels.
 - `2026-10-28-ceiling.json` / `.md`: current catalog's theoretical coverage, no network calls.
 - `2026-10-28-legacy-cost-sample.json`: 30-name direct legacy replay for tokens and provider latency.
-- `pilot-jev-1.13.0.json`, `pilot-jev-1.14.0.json`: 100-name model pilot with both stage distributions. `2026-10-28-model-pilot-100.json` is its compact comparison.
+- `pilot-jev-1.13.0.json`, `pilot-jev-1.14.0.json`: 100-name model pilot with both stage distributions.
 - `2026-10-28-price-probe.json`: real shared-picker RUB/USD probes. Stage-one price distributions produced RUB 5,000 and USD 200 for “гитара”.
 - `diagnostic-initial-misses-22.json`: exploratory replays of the 22 initial smoke misses with both stage answers.
 - `pilot-early-summary.json`: recorded aggregates of the two earlier 100-name pilots (73% / 77%); raw files are unavailable, as noted above.

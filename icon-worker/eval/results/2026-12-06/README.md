@@ -13,6 +13,11 @@ network hop. Raw answers: [`jev-two-stage.json`](jev-two-stage.json).
 - The scores measure the primary `emoji`. A later change that leaves the wrapped gift 🎁 out of the ranked
   `alternatives` touches neither that pick nor the catalog or picker version, so these scores still hold.
 
+Two gift names in this run were damaged by a path search-and-replace: Jev received `workspace/life/car phone mount` and
+`workspace/life/car` instead of `car phone mount` and `car`, and 16 catalog entries offered the keyword
+`workspace/life/car` instead of `car`. The two names were corrected in the JSON afterwards so that `--compare` can match
+them; the answers are as received.
+
 | slice | n | accept | top-1 | null→🎁 |
 |---|---:|---:|---:|---:|
 | all | 969 | 74.6% | 64.2% | 13.1% |
