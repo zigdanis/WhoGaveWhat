@@ -47,9 +47,10 @@ struct AddGiftStartTests {
         #expect(start.draft.createdAt == createdAt)
     }
 
-    @Test func anAmountTooLargeForIntOpensAtTheLargestOneABackupHolds() {
-        let start = AddGiftStart.editing(gift(emojiPickedByUser: true, value: Double(Int.max)))
-        #expect(start.draft.value == Int(DataBackup.maximumValue))
+    @Test(arguments: [9_100_000_000_000_000_000, Double(Int.max)])
+    func aHugeStoredAmountOpensAndIsSavedUnchanged(value: Double) throws {
+        let start = AddGiftStart.editing(gift(emojiPickedByUser: true, value: value))
+        #expect(Double(try #require(start.draft.value)) == value)
     }
 
     @Test func aPickedEmojiStaysTheDraftsOwn() {
