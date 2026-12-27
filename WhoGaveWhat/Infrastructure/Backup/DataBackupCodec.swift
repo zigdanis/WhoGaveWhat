@@ -234,7 +234,8 @@ enum DataBackupCodec {
             paidByYou = gift.paidByYou
             occasion = gift.occasion
             date = gift.date
-            value = gift.value
+            // A larger stored amount, possible in earlier versions, would make the whole backup unreadable.
+            value = min(gift.value, DataBackup.maximumValue)
             currency = gift.currency.code
             createdAt = gift.createdAt
             emojiPickedByUser = gift.emojiPickedByUser
