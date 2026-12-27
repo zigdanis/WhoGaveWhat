@@ -13,21 +13,7 @@ struct DataBackup: Equatable, Sendable {
         let photo: Data?
     }
 
-    struct Gift: Equatable, Sendable {
-        let id: String
-        let emoji: String
-        let name: String
-        let giverID: String
-        let recipientID: String
-        let paidByYou: Bool
-        let occasion: String
-        let date: Date
-        let value: Double
-        let currency: SupportedCurrency
-        let createdAt: Date
-        let emojiPickedByUser: Bool
-        let lastSavedAt: Date?
-    }
+    typealias Gift = WhoGaveWhat.Gift
 
     var createdAt: Date
     /// The app version that wrote it, for support questions only; reading never depends on it.
@@ -44,13 +30,6 @@ struct DataBackup: Equatable, Sendable {
     /// The largest amount a restored gift may have: any amount the app can edit (it converts amounts to
     /// `Int`), so every saved gift round-trips, while a damaged file cannot store one that would crash.
     static let maximumValue: Double = 9_000_000_000_000_000_000
-
-    /// The same records and preferences, ignoring when and where they were written: two backups with
-    /// equal content need only one write.
-    func hasSameContent(as other: DataBackup) -> Bool {
-        people == other.people && gifts == other.gifts && defaultCurrency == other.defaultCurrency
-            && selfPersonID == other.selfPersonID
-    }
 }
 
 /// Why a backup could not be read. Nothing is restored from a backup that fails any check.
@@ -102,14 +81,10 @@ enum DataRestoreSource: String, Equatable {
     case file
 }
 
-/// What a restore added. Records already in the journal are kept as they are and counted as skipped.
+/// What a restore added. Records already in the journal are kept as they are.
 struct DataRestoreSummary: Equatable {
     var peopleAdded = 0
     var giftsAdded = 0
-    /// Backup people that matched one already in the journal, by id or by name.
-    var peopleMatched = 0
-    /// Backup gifts already in the journal.
-    var giftsAlreadyHere = 0
     /// Backup gifts between two backup people who are one person here (same name), so they cannot be added.
     var giftsWithoutPlace = 0
     /// Whether the journal was empty, so the backup's preferences were applied too.

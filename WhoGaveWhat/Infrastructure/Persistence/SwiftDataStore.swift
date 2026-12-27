@@ -114,12 +114,7 @@ final class SwiftDataStore {
         for gift in gifts {
             gift.currencyCode = currency.code
         }
-        do {
-            try saveLegacyGiftCurrency(context)
-        } catch {
-            context.rollback()
-            throw error
-        }
+        try context.saveOrRollBack(saveLegacyGiftCurrency)
         return gifts.count
     }
 

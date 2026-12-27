@@ -32,21 +32,7 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
                     id: person.id, name: person.name, colorHex: UInt(bitPattern: Int(person.colorHex)),
                     sortIndex: person.sortIndex, photo: person.imageData)
             },
-            try gifts.map { gift in
-                // Never fall back to the current default currency: that would relabel the amount.
-                let currency: SupportedCurrency? =
-                    if let code = gift.currencyCode {
-                        SupportedCurrency(rawValue: code)
-                    } else {
-                        legacyGiftCurrency
-                    }
-                guard let currency else { throw SwiftDataPersistenceError.missingCurrency(giftID: gift.id) }
-                return DataBackup.Gift(
-                    id: gift.id, emoji: gift.emoji, name: gift.name, giverID: gift.giver.id,
-                    recipientID: gift.recipient.id, paidByYou: gift.paidByYou, occasion: gift.occasion,
-                    date: gift.date, value: gift.value, currency: currency, createdAt: gift.createdAt,
-                    emojiPickedByUser: gift.emojiPickedByUser, lastSavedAt: gift.lastSavedAt)
-            }
+            try gifts.map { try Gift($0, legacyCurrency: legacyGiftCurrency) }
         )
     }
 
@@ -70,7 +56,6 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
         for person in backup.people.sorted(by: { $0.sortIndex < $1.sortIndex }) {
             if let existing = peopleByID[person.id] ?? peopleByName[Self.nameKey(person.name)] {
                 restoredPeople[person.id] = existing
-                summary.peopleMatched += 1
                 continue
             }
             let sortIndex = nextSortIndex
@@ -88,10 +73,7 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
         summary.restoredSelfPersonID = backup.selfPersonID.flatMap { restoredPeople[$0]?.id }
 
         for gift in backup.gifts {
-            guard !storedGiftIDs.contains(gift.id) else {
-                summary.giftsAlreadyHere += 1
-                continue
-            }
+            guard !storedGiftIDs.contains(gift.id) else { continue }
             // Validation guarantees both people; two backup people can match one person here, and a gift
             // from someone to themselves cannot be stored.
             guard let giver = restoredPeople[gift.giverID], let recipient = restoredPeople[gift.recipientID],
@@ -110,12 +92,7 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
         }
 
         guard summary.addedAnything else { return summary }
-        do {
-            try save(context)
-        } catch {
-            context.rollback()
-            throw error
-        }
+        try context.saveOrRollBack(save)
         return summary
     }
 

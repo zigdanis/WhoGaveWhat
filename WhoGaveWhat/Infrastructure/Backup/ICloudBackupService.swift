@@ -86,9 +86,9 @@ final class ICloudBackupService {
 
     /// The iCloud backup as the app's iCloud container holds it. The folder sits outside the container's
     /// `Documents`, so iCloud Drive and Files never list it.
-    static func iCloud(settings: BackupSettings? = nil, analytics: AnalyticsGateway) -> ICloudBackupService {
+    static func iCloud(analytics: AnalyticsGateway) -> ICloudBackupService {
         ICloudBackupService(
-            settings: settings ?? BackupSettings(deviceID: UIDevice.current.identifierForVendor?.uuidString),
+            settings: BackupSettings(deviceID: UIDevice.current.identifierForVendor?.uuidString),
             analytics: analytics,
             observesAccountChanges: true,
             locateStore: {
@@ -98,7 +98,7 @@ final class ICloudBackupService {
                         return nil
                     }
                     return BackupFolderStore(
-                        root: container.appending(path: "Backups", directoryHint: .isDirectory),
+                        root: container.appending(path: BackupFolderStore.iCloudFolderName, directoryHint: .isDirectory),
                         usesFileCoordination: true)
                 }.value
             },
@@ -446,7 +446,7 @@ enum ICloudBackupDiscovery {
                 let folders = (query.results as? [NSMetadataItem] ?? []).compactMap { item -> String? in
                     guard let url = item.value(forAttribute: NSMetadataItemURLKey) as? URL else { return nil }
                     let folder = url.deletingLastPathComponent()
-                    guard folder.deletingLastPathComponent().lastPathComponent == "Backups" else { return nil }
+                    guard folder.deletingLastPathComponent().lastPathComponent == BackupFolderStore.iCloudFolderName else { return nil }
                     return folder.lastPathComponent
                 }
                 query.stop()

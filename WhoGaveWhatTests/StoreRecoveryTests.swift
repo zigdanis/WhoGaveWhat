@@ -45,7 +45,6 @@ private final class ScriptedPeopleGateway: PeopleGateway {
     func createPerson(id: String, name: String, colorHex: UInt, sortIndex: Int) throws {
         people.append(Person(id: id, name: name, colorHex: colorHex))
     }
-    func renamePerson(id: String, name: String) throws {}
     func updatePerson(id: String, name: String, imageData: Data?) throws {}
     func deletePerson(id: String) throws { people.removeAll { $0.id == id } }
 }

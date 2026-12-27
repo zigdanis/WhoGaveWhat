@@ -14,7 +14,6 @@ protocol PeopleGateway: AnyObject {
         colorHex: UInt,
         sortIndex: Int
     ) throws
-    func renamePerson(id: String, name: String) throws
     func updatePerson(id: String, name: String, imageData: Data?) throws
     func deletePerson(id: String) throws
 }
