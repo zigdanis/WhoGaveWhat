@@ -92,7 +92,7 @@ struct BackupFolderStore: Sendable {
     func candidates(thisWriterID: String, knownFolders: Set<String> = []) -> [BackupCandidate] {
         let listed = (try? FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))) ?? []
         let folders = knownFolders.union(listed).filter(Self.isSafeFolderName)
-        return folders.flatMap { folder -> [BackupCandidate] in
+        let found = folders.flatMap { folder -> [BackupCandidate] in
             guard let json = try? readNewestJSON(folder: folder),
                 let summary = try? DataBackupCodec.decodeSummary(json)
             else { return [] }
@@ -108,7 +108,7 @@ struct BackupFolderStore: Sendable {
             }
             return found
         }
-        .sorted { $0.summary.createdAt > $1.summary.createdAt }
+        return BackupCandidateList(found).all
     }
 
     /// The backup in `folder`, with its photos. The previous copy stands in when the current one cannot be read.
@@ -244,18 +244,6 @@ struct BackupFolderStore: Sendable {
         if let coordinationError { throw coordinationError }
         try result.get()
     }
-}
-
-/// One install's backup, as the restore list shows it.
-struct BackupCandidate: Identifiable, Equatable, Sendable {
-    let folderName: String
-    let summary: DataBackupSummary
-    /// Written by this install of the app.
-    let isThisDevice: Bool
-    /// The copy before the latest one, listed when the latest is empty or cannot be restored whole.
-    var isPreviousCopy = false
-
-    var id: String { isPreviousCopy ? folderName + "/previous" : folderName }
 }
 
 enum BackupUploadState: Equatable, Sendable {
