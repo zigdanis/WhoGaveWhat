@@ -48,11 +48,13 @@ final class AppData {
         hasLoadedSnapshot && !isLoadFailing && gifts.isEmpty && people.isEmpty
     }
 
-    func addOccasion(_ occasion: String) {
+    /// The name to use for the gift, see `OccasionCatalog.add`.
+    func addOccasion(_ occasion: String) -> String? {
         // Mutating the observed catalog in place would notify observers even when the add is refused.
         var catalog = occasionCatalog
-        catalog.add(occasion)
+        let listedName = catalog.add(occasion)
         if catalog != occasionCatalog { occasionCatalog = catalog }
+        return listedName
     }
 
     var peopleSnapshot: PeopleSnapshot {

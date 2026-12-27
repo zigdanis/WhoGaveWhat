@@ -59,7 +59,6 @@ final class RecordingHapticsGateway: HapticsGateway {
 @MainActor
 final class TestIntelligenceGateway: GiftIntelligenceGateway {
     var isAvailable = false
-    func prewarm() {}
     func suggestGift(named name: String, currency: SupportedCurrency) async -> GiftIntelligenceResult? { nil }
 }
 

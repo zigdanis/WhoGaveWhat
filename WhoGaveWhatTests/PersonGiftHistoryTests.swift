@@ -52,4 +52,10 @@ struct PersonGiftHistoryTests {
         #expect(message.contains("7"))
         #expect(PersonDeletionText.actionLabel(giftsCount: 7).contains("7"))
     }
+
+    @Test func deletionTextWithoutGiftsMentionsNoCount() {
+        #expect(PersonDeletionText.message(name: "Igor", giftsCount: 0).contains("Igor"))
+        #expect(!PersonDeletionText.message(name: "Igor", giftsCount: 0).contains("0"))
+        #expect(!PersonDeletionText.actionLabel(giftsCount: 0).contains("0"))
+    }
 }

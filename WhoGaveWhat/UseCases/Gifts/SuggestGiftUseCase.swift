@@ -8,10 +8,6 @@ struct SuggestGiftUseCase {
         intelligenceGateway.isAvailable
     }
 
-    func prewarmIntelligence() {
-        intelligenceGateway.prewarm()
-    }
-
     func instantSuggestion(for name: String) -> GiftSuggestion {
         keywordSuggestion(for: name) ?? GiftSuggestion(keywords: [], emoji: "🎁")
     }
@@ -39,8 +35,9 @@ struct SuggestGiftUseCase {
         GiftSuggestion(
             keywords: ["necklace", "ring", "jewel", "bracelet", "earring", "кольц", "ожерель", "колье", "брасле", "серьг", "серёж", "украшен", "цепочк"],
             emoji: "💍"),
-        GiftSuggestion(keywords: ["phone", "iphone", "телефон", "айфон", "смартфон"], emoji: "📱"),
+        // Before the phones: "headphone" contains "phone".
         GiftSuggestion(keywords: ["headphone", "earbud", "airpod", "наушник"], emoji: "🎧"),
+        GiftSuggestion(keywords: ["phone", "iphone", "телефон", "айфон", "смартфон"], emoji: "📱"),
         GiftSuggestion(keywords: ["money", "cash", "envelope", "деньг", "купюр", "конверт", "налич"], emoji: "💸"),
         GiftSuggestion(keywords: ["card", "voucher", "ticket", "билет", "сертификат", "ваучер"], emoji: "🎟️"),
         GiftSuggestion(keywords: ["cake", "торт"], emoji: "🎂"),

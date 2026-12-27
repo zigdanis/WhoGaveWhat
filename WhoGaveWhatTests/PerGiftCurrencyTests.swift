@@ -324,8 +324,6 @@ private final class PerCurrencyIntelligenceGateway: GiftIntelligenceGateway {
 
     init(prices: [SupportedCurrency: Int]) { self.prices = prices }
 
-    func prewarm() {}
-
     func suggestGift(named name: String, currency: SupportedCurrency) async -> GiftIntelligenceResult? {
         currencies.append(currency)
         await withCheckedContinuation { waiting[currency] = $0 }

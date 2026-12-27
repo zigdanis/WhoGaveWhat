@@ -40,6 +40,7 @@ struct PersonDetailView: View {
                     .padding(.top, 6)
                     .accessibilityElement(children: .ignore)
                     .accessibilityAddTraits(.isImage)
+                    .accessibilityLabel(Text(verbatim: name))
                     .accessibilityIdentifier("person-detail.hero")
 
                 Card {

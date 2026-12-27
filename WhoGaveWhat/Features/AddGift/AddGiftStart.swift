@@ -19,7 +19,8 @@ struct AddGiftStart: Equatable {
         let draft = AddGiftDraft(
             name: gift.name,
             emoji: gift.emojiPickedByUser ? gift.emoji : nil,
-            value: Int(gift.value),
+            // Earlier versions stored `Int.max` as 2^63, which does not fit `Int`; `Int.max` saves as 2^63 again.
+            value: Int(exactly: gift.value.rounded(.towardZero)) ?? .max,
             valueTouched: true,
             currency: gift.currency,
             fromID: gift.giverID,

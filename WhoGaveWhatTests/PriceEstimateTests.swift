@@ -138,6 +138,12 @@ struct PriceEstimateStateTests {
         #expect(state.effectiveValue == 1_200)
     }
 
+    @Test func anAmountTooLongForTheEditorAndBackupsIsCutTo15Digits() throws {
+        let (state, _) = try makeState(ScriptedIntelligenceGateway())
+        state.valueText = "9223372036854775807"
+        #expect(state.valueText == "922337203685477")
+    }
+
     @Test func clearingTheFieldKeepsTheUsersEmptyValue() async throws {
         let gateway = ScriptedIntelligenceGateway()
         gateway.results["гитара"] = guitar()

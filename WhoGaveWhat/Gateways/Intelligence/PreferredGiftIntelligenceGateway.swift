@@ -14,9 +14,6 @@ final class PreferredGiftIntelligenceGateway: GiftIntelligenceGateway {
 
     var isAvailable: Bool { cloud.isAvailable || onDevice.isAvailable }
 
-    /// Only the cloud route is warmed: it is the one every request tries first.
-    func prewarm() { cloud.prewarm() }
-
     func suggestGift(named name: String, currency: SupportedCurrency) async -> GiftIntelligenceResult? {
         var cloudResult: GiftIntelligenceResult?
         if cloud.isAvailable, var result = await cloud.suggestGift(named: name, currency: currency) {
@@ -44,7 +41,6 @@ final class PreferredGiftIntelligenceGateway: GiftIntelligenceGateway {
 @MainActor
 final class StubCloudGiftIconGateway: GiftIntelligenceGateway {
     var isAvailable: Bool { true }
-    func prewarm() {}
 
     func suggestGift(named name: String, currency: SupportedCurrency) async -> GiftIntelligenceResult? {
         let guess: (emoji: String, rub: Int, usd: Int, alternatives: [String])? =

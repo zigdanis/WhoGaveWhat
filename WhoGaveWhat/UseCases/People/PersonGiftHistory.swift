@@ -39,15 +39,14 @@ struct PersonGiftHistory {
 enum PersonDeletionText {
     /// Names the person and how many gifts go with them.
     static func message(name: String, giftsCount: Int) -> String {
-        let fmt = NSLocalizedString(
-            "This permanently deletes %1$@ and all %2$lld of their gifts. This cannot be undone.",
-            comment: "")
-        return String(format: fmt, name, giftsCount)
+        giftsCount == 0
+            ? String(localized: "This permanently deletes \(name). This cannot be undone.")
+            : String(localized: "This permanently deletes \(name) and all \(giftsCount) of their gifts. This cannot be undone.")
     }
 
     /// The confirm button's title, with the number of gifts deleted along with the person.
     static func actionLabel(giftsCount: Int) -> String {
-        let fmt = NSLocalizedString("Delete person and %lld gifts", comment: "")
-        return String(format: fmt, giftsCount)
+        giftsCount == 0
+            ? String(localized: "Delete person") : String(localized: "Delete person and \(giftsCount) gifts")
     }
 }

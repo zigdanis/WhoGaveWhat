@@ -13,6 +13,10 @@ struct SuggestionTests {
         #expect(suggest("new iPhone 15 Pro").emoji == "📱")
     }
 
+    @Test func headphonesAreNotAPhone() {
+        #expect(suggest("Headphones").emoji == "🎧")
+    }
+
     @Test func matchesRussianKeywords() {
         #expect(suggest("Букет роз").emoji == "💐")
         #expect(suggest("Шоколадка").emoji == "🍫")

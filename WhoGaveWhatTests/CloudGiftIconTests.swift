@@ -383,14 +383,11 @@ struct PreferredGiftIntelligenceTests {
         let gateway = PreferredGiftIntelligenceGateway(cloud: cloud, onDevice: onDevice)
 
         #expect(gateway.isAvailable)
-        gateway.prewarm()
         let result = await gateway.suggestGift(named: "guitar", currency: .rub)
 
         #expect(result == GiftIntelligenceResult(emoji: "🎸", value: nil, provider: .cloud))
         #expect(cloud.currencies == [.rub])
-        #expect(cloud.prewarmCount == 1)
         #expect(onDevice.requests.isEmpty)
-        #expect(onDevice.prewarmCount == 0)
     }
 
     @Test func availableOnDeviceModelAnswersWhenTheCloudHasNothing() async {

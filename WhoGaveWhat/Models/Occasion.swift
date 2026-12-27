@@ -37,14 +37,15 @@ struct OccasionCatalog: Equatable {
     }
 
     /// Puts the trimmed name first, unless it is blank or the list already has it in any letter case.
-    mutating func add(_ name: String) {
+    /// Returns the name as listed, so "birthday" selects the existing "Birthday"; nil for a blank name.
+    mutating func add(_ name: String) -> String? {
         let name = name.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
-        if !occasions.contains(where: {
-            $0.name.caseInsensitiveCompare(name) == .orderedSame
-        }) {
-            occasions.insert(Occasion(name: name), at: 0)
+        guard !name.isEmpty else { return nil }
+        if let listed = occasions.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            return listed.name
         }
+        occasions.insert(Occasion(name: name), at: 0)
+        return name
     }
 
     /// Built-in occasions keep their English key in snake_case; anything else is `custom`, so analytics

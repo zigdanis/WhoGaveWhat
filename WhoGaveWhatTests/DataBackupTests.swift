@@ -30,11 +30,12 @@ private enum BackupSamples {
     }
 
     static func gift(
-        _ id: String, from giver: String, to recipient: String, currency: SupportedCurrency = .rub
+        _ id: String, from giver: String, to recipient: String, currency: SupportedCurrency = .rub,
+        value: Double = 1_500
     ) -> DataBackup.Gift {
         DataBackup.Gift(
             id: id, emoji: "🎁", name: "Gift \(id)", giverID: giver, recipientID: recipient, paidByYou: true,
-            occasion: "Birthday", date: Date(timeIntervalSince1970: 1_780_000_000), value: 1_500, currency: currency,
+            occasion: "Birthday", date: Date(timeIntervalSince1970: 1_780_000_000), value: value, currency: currency,
             createdAt: Date(timeIntervalSince1970: 1_780_000_123), emojiPickedByUser: true,
             lastSavedAt: Date(timeIntervalSince1970: 1_780_000_456))
     }
@@ -158,6 +159,12 @@ struct DataBackupCodecTests {
         #expect(throws: DataBackupError.inconsistent("value_out_of_range")) {
             try BackupSamples.backup(gifts: [gift]).validated()
         }
+    }
+
+    @Test func aStoredAmountTooLargeForABackupIsWrittenAsTheLargestOne() throws {
+        let gift = BackupSamples.gift("g-1", from: "p-maria", to: "p-anna", value: Double(Int.max))
+        let encoded = try DataBackupCodec.encode(BackupSamples.backup(gifts: [gift]), photos: .inline)
+        #expect(try DataBackupCodec.decode(encoded.json).gifts.map(\.value) == [DataBackup.maximumValue])
     }
 
     @Test func refusesAPhotoReferenceItCouldNotHaveWritten() throws {

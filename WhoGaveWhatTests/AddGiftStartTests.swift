@@ -11,10 +11,10 @@ struct AddGiftStartTests {
     private let createdAt = Date(timeIntervalSince1970: 1_700_000_000)
     private let date = Date(timeIntervalSince1970: 1_700_500_000)
 
-    private func gift(emojiPickedByUser: Bool) -> Gift {
+    private func gift(emojiPickedByUser: Bool, value: Double = 12.9) -> Gift {
         Gift(
             id: "scarf", emoji: "🧣", name: "Scarf", giverID: "maria", recipientID: "anton",
-            paidByYou: true, occasion: "Birthday", date: date, value: 12.9, currency: .rub,
+            paidByYou: true, occasion: "Birthday", date: date, value: value, currency: .rub,
             createdAt: createdAt, emojiPickedByUser: emojiPickedByUser)
     }
 
@@ -45,6 +45,12 @@ struct AddGiftStartTests {
         #expect(start.draft.occasion == "Birthday")
         #expect(start.draft.date == date)
         #expect(start.draft.createdAt == createdAt)
+    }
+
+    @Test(arguments: [9_100_000_000_000_000_000, Double(Int.max)])
+    func aHugeStoredAmountOpensAndIsSavedUnchanged(value: Double) throws {
+        let start = AddGiftStart.editing(gift(emojiPickedByUser: true, value: value))
+        #expect(Double(try #require(start.draft.value)) == value)
     }
 
     @Test func aPickedEmojiStaysTheDraftsOwn() {
