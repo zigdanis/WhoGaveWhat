@@ -60,12 +60,6 @@
     "%lld received · %lld given" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld received · %lld given"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -80,12 +74,6 @@
     "A person with this name already exists." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A person with this name already exists."
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -97,12 +85,6 @@
     "About" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "About"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -114,12 +96,6 @@
     "Add" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -131,12 +107,6 @@
     "Add a gift" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add a gift"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -148,12 +118,6 @@
     "Add occasion" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add occasion"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -165,12 +129,6 @@
     "Add person" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add person"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -182,12 +140,6 @@
     "Add someone else" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add someone else"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -199,12 +151,6 @@
     "Add two people to compare them" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add two people to compare them"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -216,12 +162,6 @@
     "Add yourself" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add yourself"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -233,12 +173,6 @@
     "Alisa" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alisa"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -250,12 +184,6 @@
     "All" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -267,12 +195,6 @@
     "Anniversary" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anniversary"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -284,12 +206,6 @@
     "Anton" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anton"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -301,12 +217,6 @@
     "Approx. value" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Approx. value"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -318,12 +228,6 @@
     "Aunt Maria" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aunt Maria"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -335,12 +239,6 @@
     "Auto-picked icon" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auto-picked icon"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -382,12 +280,6 @@
     "Balance" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Balance"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -399,12 +291,6 @@
     "Balance with each person" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Balance with each person"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -416,12 +302,6 @@
     "Balances for" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Balances for"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -433,12 +313,6 @@
     "Birthday" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Birthday"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -450,12 +324,6 @@
     "Book set" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Book set"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -467,12 +335,6 @@
     "Bottle of wine" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bottle of wine"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -484,12 +346,6 @@
     "Bouquet of roses" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bouquet of roses"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -501,12 +357,6 @@
     "Box of chocolates" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Box of chocolates"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -518,12 +368,6 @@
     "Can't open your gifts" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Can't open your gifts"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -535,12 +379,6 @@
     "Cancel" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancel"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -552,12 +390,6 @@
     "Change photo" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Change photo"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -579,12 +411,6 @@
     "Choose" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -596,12 +422,6 @@
     "Choose photo" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose photo"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -613,12 +433,6 @@
     "Compare two people" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compare two people"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -630,12 +444,6 @@
     "Concert tickets" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Concert tickets"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -647,12 +455,6 @@
     "Could not delete the gift" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Could not delete the gift"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -664,12 +466,6 @@
     "Could not delete this person" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Could not delete this person"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -681,12 +477,6 @@
     "Could not load that photo." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Could not load that photo."
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -698,12 +488,6 @@
     "Could not save person changes." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Could not save person changes."
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -715,12 +499,6 @@
     "Could not save the gift" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Could not save the gift"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -732,12 +510,6 @@
     "Couldn't add this person. Try again." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't add this person. Try again."
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -769,12 +541,6 @@
     "Couldn't load your gifts" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't load your gifts"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -836,12 +602,6 @@
     "Currency" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Currency"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -853,12 +613,6 @@
     "Date" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Date"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -870,12 +624,6 @@
     "Default currency" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Default currency"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -887,12 +635,6 @@
     "Delete" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -904,12 +646,6 @@
     "Delete %@?" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete %@?"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -931,12 +667,6 @@
     "Delete gift" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete gift"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -945,13 +675,36 @@
         }
       }
     },
+    "Delete person" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить человека"
+          }
+        }
+      }
+    },
     "Delete person and %lld gifts" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete person and %lld gifts"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Delete person and %lld gift"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Delete person and %lld gifts"
+                }
+              }
+            }
           }
         },
         "ru" : {
@@ -975,12 +728,6 @@
     "Delete this gift?" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete this gift?"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -992,12 +739,6 @@
     "Details" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Details"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1009,12 +750,6 @@
     "Dmitri" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dmitri"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1036,12 +771,6 @@
     "Edit" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1053,12 +782,6 @@
     "Edit gift" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit gift"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1070,12 +793,6 @@
     "Edit person" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit person"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1087,12 +804,6 @@
     "Estimated %@" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estimated %@"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1104,12 +815,6 @@
     "Even" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Even"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1121,12 +826,6 @@
     "Even 🤝" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Even 🤝"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1148,12 +847,6 @@
     "Everything you entered is still here. Tap Save to try again." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Everything you entered is still here. Tap Save to try again."
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1175,12 +868,6 @@
     "From" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "From"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1192,12 +879,6 @@
     "Gift" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gift"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1209,12 +890,6 @@
     "Gift name" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gift name"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1243,12 +918,6 @@
     "Gifts in %@" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gifts in %@"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1288,12 +957,6 @@
     "Given" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Given"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1305,12 +968,6 @@
     "Graduation" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Graduation"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1322,12 +979,6 @@
     "Grandpa Pavel" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grandpa Pavel"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1338,17 +989,19 @@
     },
     "Hidden" : {
       "comment" : "A label describing the state of a view.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыто"
+          }
+        }
+      }
     },
     "Home" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Home"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1360,12 +1013,6 @@
     "Housewarming" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Housewarming"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1377,12 +1024,6 @@
     "Icon" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icon"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1394,12 +1035,6 @@
     "Igor" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Igor"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1421,12 +1056,6 @@
     "Insights" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Insights"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1438,12 +1067,6 @@
     "Just because" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Just because"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1477,12 +1100,6 @@
     "Lego set" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lego set"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1494,12 +1111,6 @@
     "Lena" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lena"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1511,12 +1122,6 @@
     "License information is unavailable." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "License information is unavailable."
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1538,12 +1143,6 @@
     "Marina" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Marina"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1555,12 +1154,6 @@
     "Mark yourself in People to see your balance" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mark yourself in People to see your balance"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1572,12 +1165,6 @@
     "Matryoshka doll" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Matryoshka doll"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1589,12 +1176,6 @@
     "Name" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Name"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1606,12 +1187,6 @@
     "Net for %@" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Net for %@"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1623,12 +1198,6 @@
     "New Year" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New Year"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1650,12 +1219,6 @@
     "No gifts given yet." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No gifts given yet."
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1667,12 +1230,6 @@
     "No gifts in %@" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No gifts in %@"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1684,12 +1241,6 @@
     "No gifts of yours in %@" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No gifts of yours in %@"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1701,12 +1252,6 @@
     "No gifts received yet." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No gifts received yet."
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1718,12 +1263,6 @@
     "No gifts with %@ in %@" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No gifts with %@ in %@"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1735,12 +1274,6 @@
     "No gifts yet" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No gifts yet"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1762,12 +1295,6 @@
     "Not selected" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not selected"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1799,12 +1326,6 @@
     "Nothing was deleted. Try again." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing was deleted. Try again."
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1816,12 +1337,6 @@
     "OK" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OK"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1833,12 +1348,6 @@
     "Occasion" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Occasion"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1850,12 +1359,6 @@
     "Olga" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Olga"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1867,12 +1370,6 @@
     "Opening your gifts…" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opening your gifts…"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1884,12 +1381,6 @@
     "People" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "People"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1901,12 +1392,6 @@
     "Person A" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Person A"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1918,12 +1403,6 @@
     "Person B" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Person B"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1935,12 +1414,6 @@
     "Photo" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photo"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1952,12 +1425,6 @@
     "Photo and name" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photo and name"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1969,12 +1436,6 @@
     "Pick a date" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pick a date"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1986,12 +1447,6 @@
     "Potted plant" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Potted plant"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2003,12 +1458,6 @@
     "Preferences" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preferences"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2020,12 +1469,6 @@
     "Privacy Policy" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Privacy Policy"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2037,12 +1480,6 @@
     "Received" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Received"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2054,12 +1491,6 @@
     "Received %@ · Given %@" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Received %@ · Given %@"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2071,12 +1502,6 @@
     "Remove photo" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove photo"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2138,12 +1563,6 @@
     "Save" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2172,12 +1591,6 @@
     "Selected" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Selected"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2189,12 +1602,6 @@
     "Settings" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Settings"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2205,17 +1612,19 @@
     },
     "Shown" : {
       "comment" : "A label describing a gift's details are currently being shown.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показано"
+          }
+        }
+      }
     },
     "Shows another icon" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shows another icon"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2227,12 +1636,6 @@
     "Shows options to change or remove the photo." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shows options to change or remove the photo."
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2244,12 +1647,6 @@
     "Silver necklace" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Silver necklace"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2261,12 +1658,6 @@
     "Sofia" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sofia"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2278,12 +1669,6 @@
     "Suggested" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Suggested"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2295,12 +1680,6 @@
     "Swap From and To" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Swap From and To"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2312,12 +1691,6 @@
     "Swap people" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Swap people"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2329,12 +1702,6 @@
     "Teddy bear" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Teddy bear"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2346,12 +1713,6 @@
     "They are still saved on this device. Try again in a moment." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "They are still saved on this device. Try again in a moment."
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2363,12 +1724,6 @@
     "Third-party licenses" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Third-party licenses"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2410,12 +1765,6 @@
     "This is me" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This is me"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2424,13 +1773,35 @@
         }
       }
     },
-    "This permanently deletes %1$@ and all %2$lld of their gifts. This cannot be undone." : {
+    "This permanently deletes %@ and all %lld of their gifts. This cannot be undone." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This permanently deletes %1$@ and all %2$lld of their gifts. This cannot be undone."
+            "value" : "This permanently deletes %1$@ and %2$#@gifts@. This cannot be undone."
+          },
+          "substitutions" : {
+            "gifts" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "their %arg gift"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "all %arg of their gifts"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ru" : {
@@ -2441,15 +1812,20 @@
         }
       }
     },
+    "This permanently deletes %@. This cannot be undone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это безвозвратно удалит %@. Это действие нельзя отменить."
+          }
+        }
+      }
+    },
     "To" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "To"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2461,12 +1837,6 @@
     "Today" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Today"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2478,12 +1848,6 @@
     "Try again" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Try again"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2505,12 +1869,6 @@
     "Use photo" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use photo"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2522,12 +1880,6 @@
     "Wedding" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wedding"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2539,12 +1891,6 @@
     "Who gave how much" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Who gave how much"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2556,12 +1902,6 @@
     "Who gave what" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Who gave what"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2573,12 +1913,6 @@
     "Wristwatch" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wristwatch"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2590,12 +1924,6 @@
     "Year" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Year"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2607,12 +1935,6 @@
     "Yesterday" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yesterday"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2624,12 +1946,6 @@
     "You" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You"
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2672,12 +1988,6 @@
     "Your gifts and people are still saved on this device, and nothing was deleted. Try again in a moment. If this keeps happening, restart the device." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your gifts and people are still saved on this device, and nothing was deleted. Try again in a moment. If this keeps happening, restart the device."
-          }
-        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",

@@ -9,10 +9,7 @@ final class ScriptedIntelligenceGateway: GiftIntelligenceGateway {
     var results: [String: GiftIntelligenceResult] = [:]
     private(set) var requests: [String] = []
     private(set) var currencies: [SupportedCurrency] = []
-    private(set) var prewarmCount = 0
     private var pending: [CheckedContinuation<Void, Never>] = []
-
-    func prewarm() { prewarmCount += 1 }
 
     func suggestGift(named name: String, currency: SupportedCurrency) async -> GiftIntelligenceResult? {
         requests.append(name)
@@ -132,18 +129,6 @@ struct GiftEmojiInferenceTests {
         await task?.value
         #expect(gateway.requests.isEmpty)
         #expect(state.aiLoading == false)
-    }
-
-    @Test func prewarmsOnlyAnAvailableModel() throws {
-        let gateway = ScriptedIntelligenceGateway()
-        gateway.isAvailable = false
-        let state = try makeState(gateway)
-        state.prewarm()
-        #expect(gateway.prewarmCount == 0)
-
-        gateway.isAvailable = true
-        state.prewarm()
-        #expect(gateway.prewarmCount == 1)
     }
 
     @Test func editingKeepsStoredEmojiUntilRenamed() async throws {

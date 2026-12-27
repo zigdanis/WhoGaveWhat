@@ -137,7 +137,6 @@ struct AddGiftSheet: View {
             .onChange(of: state.picker) { _, _ in focus = nil }
             // Open the keyboard on the gift title the moment the sheet settles.
             .onAppear {
-                state.prewarm()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { focus = .name }
             }
         }
@@ -715,7 +714,7 @@ private struct AddGiftPickerSheet: View {
             VStack(spacing: 16) {
                 // Manual-entry first — add a new option from the top of the sheet.
                 addRow(placeholder: "Add occasion", accessibilityPrefix: "add-gift.occasion") { occasion in
-                    composition.data.addOccasion(occasion)
+                    guard let occasion = composition.data.addOccasion(occasion) else { return }
                     composition.analytics.track(.occasionAdded)
                     state.selectOccasion(occasion)
                 }

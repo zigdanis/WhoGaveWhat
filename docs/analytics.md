@@ -87,10 +87,10 @@ Debug and Release, exposed through `Info.plist`:
 Set them in `WhoGaveWhat.xcodeproj/project.pbxproj` (or Xcode → target → Build Settings → User-Defined)
 and commit; the TestFlight lane builds from the committed project.
 
-The packages are pinned to "up to next major" ranges. The first build on a Mac writes
-`WhoGaveWhat.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`; commit it (it is
-ignored by the `Package.resolved` rule in `.gitignore`, so add it with `git add -f`) so release builds
-resolve the same versions.
+The packages are pinned to "up to next major" ranges, and the committed
+`WhoGaveWhat.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` holds the exact versions
+that tests and release builds use. To update them, choose File → Packages → Update to Latest Package
+Versions in Xcode and commit the changed file.
 
 ## Crash symbols
 

@@ -63,7 +63,6 @@ final class CloudGiftIconGateway: GiftIntelligenceGateway {
     }
 
     var isAvailable: Bool { true }
-    func prewarm() {}
 
     static func normalizedName(_ name: String) -> String {
         String(name.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(80))

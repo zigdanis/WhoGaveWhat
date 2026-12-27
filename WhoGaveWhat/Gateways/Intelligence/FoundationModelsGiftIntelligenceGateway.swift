@@ -30,7 +30,8 @@ final class FoundationModelsGiftIntelligenceGateway: GiftIntelligenceGateway {
         return false
     }
 
-    func prewarm() {
+    /// Loads the session for the next request.
+    private func prewarm() {
         if #available(iOS 26.0, *) {
             guard isAvailable, warmSession == nil else { return }
             let session = Self.makeSession()

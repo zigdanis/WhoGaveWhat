@@ -19,7 +19,8 @@ struct AddGiftStart: Equatable {
         let draft = AddGiftDraft(
             name: gift.name,
             emoji: gift.emojiPickedByUser ? gift.emoji : nil,
-            value: Int(gift.value),
+            // Earlier versions could store amounts too large for `Int`.
+            value: Int(min(gift.value, DataBackup.maximumValue)),
             valueTouched: true,
             currency: gift.currency,
             fromID: gift.giverID,

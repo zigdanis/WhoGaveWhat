@@ -43,29 +43,29 @@ struct OccasionCatalogTests {
 
     @Test func anAddedOccasionIsTrimmedAndGoesFirst() {
         var catalog = OccasionCatalog()
-        catalog.add("  Name day ")
+        #expect(catalog.add("  Name day ") == "Name day")
         #expect(names(catalog) == ["Name day"] + builtInNames)
     }
 
     @Test func addingAKnownOccasionInAnyLetterCaseChangesNothing() {
         var catalog = OccasionCatalog(gifts: [gift("g1", occasion: "Name day")])
         let before = catalog
-        catalog.add("birthday")
-        catalog.add(" NAME DAY")
+        #expect(catalog.add("birthday") == "Birthday")
+        #expect(catalog.add(" NAME DAY") == "Name day")
         #expect(catalog == before)
     }
 
     @Test func aBlankOccasionIsNotAdded() {
         var catalog = OccasionCatalog()
-        catalog.add("   ")
-        catalog.add("")
+        #expect(catalog.add("   ") == nil)
+        #expect(catalog.add("") == nil)
         #expect(catalog == OccasionCatalog())
     }
 
     @MainActor
     @Test func anAddedOccasionIsOfferedUntilTheNextLoad() {
         let data = AppData()
-        data.addOccasion("Name day")
+        #expect(data.addOccasion("Name day") == "Name day")
         #expect(data.occasions.map(\.name) == ["Name day"] + builtInNames)
 
         data.replaceSnapshot(gifts: [gift("g1", occasion: "Promotion")], people: PeopleSnapshot(people: []))

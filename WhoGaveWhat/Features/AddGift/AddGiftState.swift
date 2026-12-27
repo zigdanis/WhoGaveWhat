@@ -75,12 +75,6 @@ final class AddGiftState {
         analytics.track(.giftPeopleSwapped)
     }
 
-    /// Loads the selected model while the sheet opens so the first inference is fast.
-    func prewarm() {
-        guard suggestGift.isIntelligenceAvailable else { return }
-        suggestGift.prewarmIntelligence()
-    }
-
     var input: SaveGiftInput {
         SaveGiftInput(
             editingGiftID: editingGiftID,
@@ -130,7 +124,8 @@ final class AddGiftState {
             return draft.value.map(String.init) ?? ""
         }
         set {
-            let digits = newValue.filter(\.isNumber)
+            // 15 digits always fit `Int`, a `Double` without rounding, and `DataBackup.maximumValue`.
+            let digits = newValue.filter(\.isNumber).prefix(15)
             // The first edit in this sheet says whether the user overrode an estimate or a stored value.
             if !hasEditedPrice {
                 hasEditedPrice = true
