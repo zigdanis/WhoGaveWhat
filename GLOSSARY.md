@@ -9,7 +9,7 @@ The `.whogavewhat` file the user exports from Settings or picks to restore from:
 _Avoid_: Export file
 
 **Earlier copy**:
-The backup an install wrote before its latest one, kept in the same iCloud folder. It gets its own row in the restore list only when the latest copy is empty or cannot be restored whole, and Home never offers it.
+The backup an install wrote before its latest one, kept in the same iCloud folder. It gets its own row in the restore list only when the latest copy is empty or cannot be restored whole, and Home never offers that row. When the latest copy cannot be read at all, it stands in for it.
 _Avoid_: Previous backup, old backup
 
 **Inference name**:
