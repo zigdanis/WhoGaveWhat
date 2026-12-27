@@ -134,7 +134,7 @@ scripts/posthog-cli.sh api call --json execute-sql \
 ```
 
 Sentry: the [`sentry` CLI](https://cli.sentry.dev) (`curl https://cli.sentry.dev/install -fsS | bash`,
-or `npm install -g sentry`) with the `sentry-cli` skill in `.agents/skills` and `.claude/skills`.
+or `npm install -g sentry`) with the `sentry-cli` skill in `.agents/skills`.
 Authenticate once per machine with `sentry auth` (browser device flow) or
 `sentry auth --token TOKEN`, where the token is a User Auth Token (Sentry → User settings → User
 Auth Tokens) with `org:read`, `project:read`, `event:read` and `team:read`; the organization token

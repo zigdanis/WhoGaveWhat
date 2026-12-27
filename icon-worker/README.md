@@ -217,7 +217,7 @@ of public Unicode/CLDR metadata.
 
 ### Benchmark comparison
 
-The [2026-12-06 run](eval/results/2026-12-06/README.md) measured the current 1,690-emoji catalog
+The [2026-12-06 run](eval/results/2026-12-06/README.md) measured the 1,690-emoji catalog
 (`cldr-342bef72ac46`, picker `jev-two-stage-v3`, `jev-1.14.0`) directly on all **969 names**: **74.6% accept /
 64.2% top-1**, versus 73.3% / 62.5% with the 899-emoji catalog on 2026-10-28. Direct latency p50/p90 was 552/597 ms,
 mean input 29,562 tokens, estimated cost **$1.24 per 1,000 uncached gifts**, with 0 failures. It scores the primary
@@ -259,7 +259,8 @@ criteria descriptions, preserving every choice key and the gift-name state. Gold
 only after the reply. It records stage-one reachability, stage-two choices, confidence rejections,
 provider failures, tokens, cost and latency. Output directories must be new dated run folders;
 results are checkpointed and partial artifacts are uploaded on failure. Download the
-`icon-prompt-study` artifact and commit it under `eval/results/<date>/` after each run.
+`icon-prompt-study` artifact and commit it under `eval/results/<date>/` after each run, without
+`config.json` and `results.jsonl` when `study.json` is there: a complete study repeats both.
 
 The study includes the app's price question by default (`--currency RUB`); `USD` and `none` are also
 available and the choice is saved in the configuration. Regular `bench.ts` keeps its historical
@@ -268,4 +269,4 @@ icon-only default and accepts `--currency RUB|USD` when measuring the current ap
 The regular benchmark counts failed provider requests separately from intentional `null`
 answers. `--compare` re-scores the last saved answer per name against the current case names and
 labels, and rejects incomplete runs, so old 1,000-row runs can be compared with the current 969.
-Historical raw files and their original reports stay unchanged.
+Historical answers and their original reports stay unchanged; only exact duplicates are dropped.

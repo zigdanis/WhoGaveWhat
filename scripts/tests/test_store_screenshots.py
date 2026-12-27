@@ -251,6 +251,17 @@ class CombineTests(unittest.TestCase):
                 self.assertIn(text, page)
             self.assertLess(page.index('6.3-inch'), page.index('13-inch iPad'))
 
+    def test_finder_files_do_not_break_combining_or_the_upload_check(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parts, out = Path(temporary) / 'parts', Path(temporary) / 'out'
+            self.write_parts(parts)
+            for folder in ('screenshots', 'screenshots/ru'):
+                (parts / 'store-screenshots-ipad-13' / folder / '.DS_Store').write_bytes(b'')
+            shots.combine_sets(parts, out)
+            for folder in ('screenshots', 'screenshots/ru'):
+                (out / folder / '.DS_Store').write_bytes(b'')
+            self.assertEqual(len(shots.DISPLAYS), len(shots.check_upload(out)))
+
     def test_a_missing_set_or_wrong_size_fails(self):
         with tempfile.TemporaryDirectory() as temporary:
             parts = Path(temporary) / 'parts'

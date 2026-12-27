@@ -15,6 +15,11 @@ network hop. Raw answers: [`jev-two-stage.json`](jev-two-stage.json).
   validation rejections and 0 attempts with unknown usage; estimated **$1.26 per 1,000 uncached gifts** at $0.042 per
   million input tokens.
 
+Two gift names in this run were damaged by a path search-and-replace: Jev received `workspace/life/car phone mount` and
+`workspace/life/car` instead of `car phone mount` and `car`, and 16 catalog entries offered the keyword
+`workspace/life/car` instead of `car`. The two names were corrected in the JSON afterwards so that `--compare` can match
+them; the answers are as received.
+
 | slice | n | accept | top-1 | null→🎁 |
 |---|---:|---:|---:|---:|
 | all | 969 | 74.7% | 63.9% | 12.9% |

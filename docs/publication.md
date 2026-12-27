@@ -29,7 +29,7 @@ each routine feature or fix passes its review, bot, CI, screenshot review (or
 functional checks for non-UI changes), merge, and master-CI gates, unless the user explicitly limits the work to no deployment.
 Pushes, pull requests and forks do not run that release job.
 Release helpers require an explicit `--repo` and validate the canonical target
-and environment policy before dispatching or importing credentials.
+and environment policy before dispatching.
 
 Release secrets stay in the protected environment. `MATCH_GIT_URL` and `APPLE_TEAM_ID`
 come from the environment.

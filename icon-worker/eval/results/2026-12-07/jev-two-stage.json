@@ -6580,7 +6580,7 @@
    "top1": true
   },
   {
-   "name": "workspace/life/car phone mount",
+   "name": "car phone mount",
    "accept": [
     "📱",
     "🚗"
@@ -17324,7 +17324,7 @@
    "top1": true
   },
   {
-   "name": "workspace/life/car",
+   "name": "car",
    "accept": [
     "🚗"
    ],
