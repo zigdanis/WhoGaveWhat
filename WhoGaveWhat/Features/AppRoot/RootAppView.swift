@@ -49,7 +49,7 @@ struct RootAppView: View {
             AddGiftSheet(route: route, composition: composition)
         }
         .task(id: composition.reviewPrompt.isRequestPending) {
-            await composition.presentPendingReviewRequest { requestReview() }
+            await composition.presentPendingReviewRequest(present: { requestReview() })
         }
     }
 

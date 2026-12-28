@@ -254,9 +254,9 @@ struct ReviewPromptCompositionTests {
         let (composition, preferences) = try makePendingComposition(analytics: analytics)
 
         var presentations = 0
-        await composition.presentPendingReviewRequest(after: .zero) {
+        await composition.presentPendingReviewRequest(pause: {}) {
             presentations += 1
-            // Recording first would restart the root view's task before the sheet was asked for.
+            // The request is recorded only after it was made.
             #expect(composition.reviewPrompt.isRequestPending)
             #expect(preferences.reviewPromptState.requestCount == 0)
         }
@@ -272,22 +272,23 @@ struct ReviewPromptCompositionTests {
     @Test func nothingPendingReturnsWithoutPresenting() async throws {
         let (composition, preferences) = try makeComposition()
         composition.sceneBecameActive()
-        // Returns at once: with nothing pending there is no pause to sit through.
-        await composition.presentPendingReviewRequest(after: .seconds(3600)) { Issue.record("Nothing was pending") }
+        await composition.presentPendingReviewRequest(
+            pause: { Issue.record("Nothing to wait for") }, present: { Issue.record("Nothing was pending") })
         #expect(preferences.reviewPromptState.requestCount == 0)
     }
 
     @Test(arguments: ["another tab", "gift sheet", "inactive scene"])
-    func movingOnSkipsTheMomentAndALaterGiftTriesAgain(_ reason: String) async throws {
+    func movingOnDuringThePauseSkipsTheMomentAndALaterGiftTriesAgain(_ reason: String) async throws {
         let analytics = RecordingAnalyticsGateway()
         let (composition, preferences) = try makePendingComposition(analytics: analytics)
-        switch reason {
-        case "another tab": composition.router.tab = .people
-        case "gift sheet": composition.router.giftSheet = .create
-        default: composition.sceneBecameInactive()
-        }
-
-        await composition.presentPendingReviewRequest(after: .zero) { Issue.record("The user has moved on") }
+        await composition.presentPendingReviewRequest(
+            pause: {
+                switch reason {
+                case "another tab": composition.router.tab = .people
+                case "gift sheet": composition.router.giftSheet = .create
+                default: composition.sceneBecameInactive()
+                }
+            }, present: { Issue.record("The user has moved on") })
         #expect(!composition.reviewPrompt.isRequestPending)
         #expect(preferences.reviewPromptState.requestCount == 0)
         #expect(!analytics.eventNames.contains("review_prompt_requested"))
@@ -296,25 +297,24 @@ struct ReviewPromptCompositionTests {
         #expect(composition.reviewPrompt.isRequestPending)
     }
 
-    @Test func aCancelledWaitLeavesTheRequestPending() async throws {
+    @Test func cancellingDuringThePauseLeavesTheRequestPending() async throws {
         let (composition, preferences) = try makePendingComposition()
-        let wait = Task {
-            await composition.presentPendingReviewRequest(after: .seconds(3600)) { Issue.record("Cancelled") }
-        }
-        wait.cancel()
-        await wait.value
+        await Task {
+            await composition.presentPendingReviewRequest(
+                pause: { withUnsafeCurrentTask { $0?.cancel() } }, present: { Issue.record("The wait was cancelled") })
+        }.value
         #expect(composition.reviewPrompt.isRequestPending)
         #expect(preferences.reviewPromptState.requestCount == 0)
     }
 
-    @Test func twoWaitingWindowsPresentOnce() async throws {
+    @Test func anotherWindowTakingTheMomentDuringThePausePresentsOnce() async throws {
         let (composition, preferences) = try makePendingComposition()
-        var presentations = 0
-        let windows = (0..<2).map { _ in
-            Task { await composition.presentPendingReviewRequest(after: .milliseconds(50)) { presentations += 1 } }
-        }
-        for window in windows { await window.value }
-        #expect(presentations == 1)
+        var otherWindowPresentations = 0
+        await composition.presentPendingReviewRequest(
+            pause: {
+                await composition.presentPendingReviewRequest(pause: {}, present: { otherWindowPresentations += 1 })
+            }, present: { Issue.record("The other window has asked already") })
+        #expect(otherWindowPresentations == 1)
         #expect(preferences.reviewPromptState.requestCount == 1)
     }
 
