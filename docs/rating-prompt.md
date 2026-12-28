@@ -26,6 +26,8 @@ is skipped and a later new gift can try again.
 
 The rules live in `ReviewPromptPolicy` (`WhoGaveWhat/Models/ReviewPrompt.swift`); their state is stored
 in `UserDefaults` under `reviewPrompt`. `ReviewPromptUseCase` owns the session and the waiting request.
+`AppComposition.presentPendingReviewRequest` owns the pause and whether the moment still stands; the root
+view only passes it the system request (`requestReview`).
 
 ## What iOS does with it
 

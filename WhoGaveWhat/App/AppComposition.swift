@@ -333,8 +333,25 @@ final class AppComposition {
         iCloudBackup?.flushPendingBackup()
     }
 
-    /// The root view handed the pending moment to the system rating request.
-    func reviewRequestPresented() {
+    /// Asks for an App Store rating a moment after a new gift lands on Home, unless the user has
+    /// moved on in the meantime: left Home, opened the gift sheet again or left the app. `present` asks
+    /// the system for its sheet; it runs at most once per pending request, however many windows wait for it.
+    /// Cancelling the wait leaves the request pending.
+    func presentPendingReviewRequest(
+        pause: @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(2)) },
+        present: () -> Void
+    ) async {
+        guard reviewPrompt.isRequestPending else { return }
+        // Lets the gift sheet finish closing and the saved gift show up before the system sheet.
+        await pause()
+        // Another window of the app may have taken this moment already.
+        guard !Task.isCancelled, reviewPrompt.isRequestPending else { return }
+        // Only Home is checked: the other tabs' sheets (Add person, Rename, Insights pickers) live there.
+        guard isSceneActive, router.tab == .home, router.giftSheet == nil else {
+            reviewPrompt.requestSkipped()
+            return
+        }
+        present()
         guard
             let event = reviewPrompt.requestPresented(
                 giftsCount: data.gifts.count, peopleCount: data.people.count)

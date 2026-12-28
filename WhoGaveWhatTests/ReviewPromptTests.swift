@@ -238,19 +238,84 @@ struct ReviewPromptCompositionTests {
         makeGiftInput(name: "Book set", fromID: "maria", toID: "anton")
     }
 
-    @Test func aNewGiftOnTheThirdDayMakesTheRequestPending() throws {
-        let analytics = RecordingAnalyticsGateway()
+    /// A composition on screen at Home with a request waiting to be shown.
+    private func makePendingComposition(
+        analytics: AnalyticsGateway = NoopAnalyticsGateway()
+    ) throws -> (AppComposition, TestPreferencesGateway) {
         let (composition, preferences) = try makeComposition(analytics: analytics)
-        #expect(composition.saveGift(newGift) == .saved)
-        #expect(composition.reviewPrompt.isRequestPending)
+        composition.sceneBecameActive()
+        try #require(composition.saveGift(newGift) == .saved)
+        try #require(composition.reviewPrompt.isRequestPending)
+        return (composition, preferences)
+    }
 
-        composition.reviewRequestPresented()
+    @Test func aNewGiftOnTheThirdDayIsPresentedOnHomeOnce() async throws {
+        let analytics = RecordingAnalyticsGateway()
+        let (composition, preferences) = try makePendingComposition(analytics: analytics)
+
+        var presentations = 0
+        await composition.presentPendingReviewRequest(pause: {}) {
+            presentations += 1
+            // The request is recorded only after it was made.
+            #expect(composition.reviewPrompt.isRequestPending)
+            #expect(preferences.reviewPromptState.requestCount == 0)
+        }
+        #expect(presentations == 1)
         #expect(!composition.reviewPrompt.isRequestPending)
         #expect(analytics.eventNames.last == "review_prompt_requested")
         #expect(preferences.reviewPromptState.requestCount == 1)
 
         #expect(composition.saveGift(newGift) == .saved)
         #expect(!composition.reviewPrompt.isRequestPending)
+    }
+
+    @Test func nothingPendingReturnsWithoutPresenting() async throws {
+        let (composition, preferences) = try makeComposition()
+        composition.sceneBecameActive()
+        await composition.presentPendingReviewRequest(
+            pause: { Issue.record("Nothing to wait for") }, present: { Issue.record("Nothing was pending") })
+        #expect(preferences.reviewPromptState.requestCount == 0)
+    }
+
+    @Test(arguments: ["another tab", "gift sheet", "inactive scene"])
+    func movingOnDuringThePauseSkipsTheMomentAndALaterGiftTriesAgain(_ reason: String) async throws {
+        let analytics = RecordingAnalyticsGateway()
+        let (composition, preferences) = try makePendingComposition(analytics: analytics)
+        await composition.presentPendingReviewRequest(
+            pause: {
+                switch reason {
+                case "another tab": composition.router.tab = .people
+                case "gift sheet": composition.router.giftSheet = .create
+                default: composition.sceneBecameInactive()
+                }
+            }, present: { Issue.record("The user has moved on") })
+        #expect(!composition.reviewPrompt.isRequestPending)
+        #expect(preferences.reviewPromptState.requestCount == 0)
+        #expect(!analytics.eventNames.contains("review_prompt_requested"))
+
+        #expect(composition.saveGift(newGift) == .saved)
+        #expect(composition.reviewPrompt.isRequestPending)
+    }
+
+    @Test func cancellingDuringThePauseLeavesTheRequestPending() async throws {
+        let (composition, preferences) = try makePendingComposition()
+        await Task {
+            await composition.presentPendingReviewRequest(
+                pause: { withUnsafeCurrentTask { $0?.cancel() } }, present: { Issue.record("The wait was cancelled") })
+        }.value
+        #expect(composition.reviewPrompt.isRequestPending)
+        #expect(preferences.reviewPromptState.requestCount == 0)
+    }
+
+    @Test func anotherWindowTakingTheMomentDuringThePausePresentsOnce() async throws {
+        let (composition, preferences) = try makePendingComposition()
+        var otherWindowPresentations = 0
+        await composition.presentPendingReviewRequest(
+            pause: {
+                await composition.presentPendingReviewRequest(pause: {}, present: { otherWindowPresentations += 1 })
+            }, present: { Issue.record("The other window has asked already") })
+        #expect(otherWindowPresentations == 1)
+        #expect(preferences.reviewPromptState.requestCount == 1)
     }
 
     @Test func editsDoNotAsk() throws {

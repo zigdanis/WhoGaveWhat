@@ -7,8 +7,8 @@ import Observation
 @MainActor
 @Observable
 final class ReviewPromptUseCase {
-    /// Set when a new gift makes this the moment to ask for an App Store rating; the root view
-    /// asks once the gift sheet has closed, then reports back.
+    /// Set when a new gift makes this the moment to ask for an App Store rating;
+    /// `AppComposition.presentPendingReviewRequest` asks once the gift sheet has closed.
     private(set) var isRequestPending = false
     private let preferences: PreferencesGateway
     private let policy: ReviewPromptPolicy
