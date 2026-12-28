@@ -238,19 +238,84 @@ struct ReviewPromptCompositionTests {
         makeGiftInput(name: "Book set", fromID: "maria", toID: "anton")
     }
 
-    @Test func aNewGiftOnTheThirdDayMakesTheRequestPending() throws {
-        let analytics = RecordingAnalyticsGateway()
+    /// A composition on screen at Home with a request waiting to be shown.
+    private func makePendingComposition(
+        analytics: AnalyticsGateway = NoopAnalyticsGateway()
+    ) throws -> (AppComposition, TestPreferencesGateway) {
         let (composition, preferences) = try makeComposition(analytics: analytics)
-        #expect(composition.saveGift(newGift) == .saved)
-        #expect(composition.reviewPrompt.isRequestPending)
+        composition.sceneBecameActive()
+        try #require(composition.saveGift(newGift) == .saved)
+        try #require(composition.reviewPrompt.isRequestPending)
+        return (composition, preferences)
+    }
 
-        composition.reviewRequestPresented()
+    @Test func aNewGiftOnTheThirdDayIsPresentedOnHomeOnce() async throws {
+        let analytics = RecordingAnalyticsGateway()
+        let (composition, preferences) = try makePendingComposition(analytics: analytics)
+
+        var presentations = 0
+        await composition.presentPendingReviewRequest(after: .zero) {
+            presentations += 1
+            // Recording first would restart the root view's task before the sheet was asked for.
+            #expect(composition.reviewPrompt.isRequestPending)
+            #expect(preferences.reviewPromptState.requestCount == 0)
+        }
+        #expect(presentations == 1)
         #expect(!composition.reviewPrompt.isRequestPending)
         #expect(analytics.eventNames.last == "review_prompt_requested")
         #expect(preferences.reviewPromptState.requestCount == 1)
 
         #expect(composition.saveGift(newGift) == .saved)
         #expect(!composition.reviewPrompt.isRequestPending)
+    }
+
+    @Test func nothingPendingReturnsWithoutPresenting() async throws {
+        let (composition, preferences) = try makeComposition()
+        composition.sceneBecameActive()
+        // Returns at once: with nothing pending there is no pause to sit through.
+        await composition.presentPendingReviewRequest(after: .seconds(3600)) { Issue.record("Nothing was pending") }
+        #expect(preferences.reviewPromptState.requestCount == 0)
+    }
+
+    @Test(arguments: ["another tab", "gift sheet", "inactive scene"])
+    func movingOnSkipsTheMomentAndALaterGiftTriesAgain(_ reason: String) async throws {
+        let analytics = RecordingAnalyticsGateway()
+        let (composition, preferences) = try makePendingComposition(analytics: analytics)
+        switch reason {
+        case "another tab": composition.router.tab = .people
+        case "gift sheet": composition.router.giftSheet = .create
+        default: composition.sceneBecameInactive()
+        }
+
+        await composition.presentPendingReviewRequest(after: .zero) { Issue.record("The user has moved on") }
+        #expect(!composition.reviewPrompt.isRequestPending)
+        #expect(preferences.reviewPromptState.requestCount == 0)
+        #expect(!analytics.eventNames.contains("review_prompt_requested"))
+
+        #expect(composition.saveGift(newGift) == .saved)
+        #expect(composition.reviewPrompt.isRequestPending)
+    }
+
+    @Test func aCancelledWaitLeavesTheRequestPending() async throws {
+        let (composition, preferences) = try makePendingComposition()
+        let wait = Task {
+            await composition.presentPendingReviewRequest(after: .seconds(3600)) { Issue.record("Cancelled") }
+        }
+        wait.cancel()
+        await wait.value
+        #expect(composition.reviewPrompt.isRequestPending)
+        #expect(preferences.reviewPromptState.requestCount == 0)
+    }
+
+    @Test func twoWaitingWindowsPresentOnce() async throws {
+        let (composition, preferences) = try makePendingComposition()
+        var presentations = 0
+        let windows = (0..<2).map { _ in
+            Task { await composition.presentPendingReviewRequest(after: .milliseconds(50)) { presentations += 1 } }
+        }
+        for window in windows { await window.value }
+        #expect(presentations == 1)
+        #expect(preferences.reviewPromptState.requestCount == 1)
     }
 
     @Test func editsDoNotAsk() throws {
