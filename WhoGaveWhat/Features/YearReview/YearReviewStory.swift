@@ -49,7 +49,7 @@ struct YearReviewStory: View {
         }
         .overlay {
             if !isOpen {
-                YearReviewGiftBox(onOpen: unwrap)
+                YearReviewGiftBox(isClosing: isClosing, onOpen: unwrap)
                     .transition(.scale(scale: 2.4).combined(with: .opacity))
             }
         }
@@ -101,7 +101,8 @@ struct YearReviewStory: View {
     /// Runs the page's show, or with Reduce Motion marks the new page with one soft tap. A new cue cancels the rest.
     private func greetPage() async {
         running = nil
-        guard isOpen, stoppedPage != page else { return }
+        if stoppedPage != page { stoppedPage = nil }
+        guard isOpen, stoppedPage == nil else { return }
         // Turning off the setting that skipped the box must not bring it back.
         isUnwrapped = true
         guard !reduceMotion else {
@@ -523,6 +524,7 @@ private struct CountUpText: View, Animatable {
 
 /// The closed gift the story starts with. It shakes harder and harder, then opens by itself; a tap opens it sooner.
 private struct YearReviewGiftBox: View {
+    let isClosing: Bool
     let onOpen: () -> Void
     @State private var tilt = 0.0
     @State private var swelling = 1.0
@@ -541,7 +543,8 @@ private struct YearReviewGiftBox: View {
         // The close button above stays reachable.
         .padding(.top, 70)
         .accessibilityIdentifier("year-review.gift-box")
-        .task {
+        .task(id: isClosing) {
+            guard !isClosing else { return }
             do {
                 try await Task.sleep(for: .seconds(0.45))
                 for shake in 1...7 {
