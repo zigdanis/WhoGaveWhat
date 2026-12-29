@@ -32,8 +32,8 @@ final class BackupSchedule {
         }
     }
 
-    /// Drops the write waiting for its pause and says whether one had been scheduled. A write already
-    /// running goes on.
+    /// Drops the write waiting for its pause and says whether one was scheduled since the last cancel, even
+    /// if it has already run. A write already running goes on.
     @discardableResult
     func cancelPending() -> Bool {
         guard let pending else { return false }
@@ -43,7 +43,8 @@ final class BackupSchedule {
     }
 
     /// Writes now. A call while a write runs waits for it and one more pass, so the backup always ends up
-    /// with the journal as it was when the last call came in.
+    /// with the journal as it was when the last call came in. A call that comes in just as the writing
+    /// stops may return first; the call that started the writing then makes that pass.
     func writeNow() async {
         if let running {
             needsAnotherPass = true
