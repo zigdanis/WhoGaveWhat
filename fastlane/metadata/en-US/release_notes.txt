@@ -1,6 +1,6 @@
-• Your year in gifts. In December and January, a small pink gift at the top of Home opens a short story about your year: how many gifts there were, who gave and who received the most, the person you shared the most gifts with and the busiest month. With fireworks, confetti and a picture to share that has no names or amounts.
+• Your year in gifts. In December and January, once you have at least three gifts for the year, a small pink gift at the top of Home opens a short story about your year: how many gifts there were, who gave and who received the most, the person you shared the most gifts with and the busiest month. With fireworks, confetti and a picture to share that has no names or amounts.
 • Tap a gift's icon to see the next suggestion. The icon you stop on is kept.
 • Icons now come from about 1,700 emoji, and a gift that combines several things gets an icon of two or three: a pizza T-shirt shows a pizza and a T-shirt.
 • Typing an occasion you already have no longer creates a duplicate.
 • Very large amounts no longer get in the way of editing gifts or restoring a backup.
-• VoiceOver describes people's photos and the selected gift filter.
+• VoiceOver reads the name for a person's photo and says which gift filter is selected.

@@ -75,7 +75,7 @@ struct YearReviewStory: View {
         .task(id: Arrival(page: isOpen ? page : nil, reduceMotion: reduceMotion), greetPage)
         .onChange(of: scenePhase) { _, phase in
             // After a stay in the background the rockets would all go off at once.
-            if phase == .background, isOpen { stoppedPage = page }
+            if phase == .background { stoppedPage = page }
         }
         .accessibilityAction(.escape, close)
         .sheet(item: $sharedImage) { file in
