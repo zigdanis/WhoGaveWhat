@@ -277,7 +277,7 @@ struct ReviewPromptCompositionTests {
         #expect(preferences.reviewPromptState.requestCount == 0)
     }
 
-    @Test(arguments: ["another tab", "gift sheet", "inactive scene"])
+    @Test(arguments: ["another tab", "gift sheet", "year review", "inactive scene"])
     func movingOnDuringThePauseSkipsTheMomentAndALaterGiftTriesAgain(_ reason: String) async throws {
         let analytics = RecordingAnalyticsGateway()
         let (composition, preferences) = try makePendingComposition(analytics: analytics)
@@ -286,6 +286,11 @@ struct ReviewPromptCompositionTests {
                 switch reason {
                 case "another tab": composition.router.tab = .people
                 case "gift sheet": composition.router.giftSheet = .create
+                case "year review":
+                    let review = BuildYearReviewUseCase().execute(
+                        year: 2026, gifts: composition.data.gifts, people: composition.data.people, selfPersonID: nil)
+                    #expect(review != nil, "The sample year has a review")
+                    if let review { composition.router.presentYearReview(review, isCurrentYear: false) }
                 default: composition.sceneBecameInactive()
                 }
             }, present: { Issue.record("The user has moved on") })

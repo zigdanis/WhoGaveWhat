@@ -43,6 +43,8 @@ enum GiftSheetRoute: Identifiable, Equatable {
 final class AppRouter {
     var tab: AppTab = .home
     var giftSheet: GiftSheetRoute?
+    /// The year review story on screen, built from the journal as it was when it opened.
+    private(set) var yearReview: YearReview?
     private let analytics: AnalyticsGateway
 
     init(
@@ -74,6 +76,16 @@ final class AppRouter {
     func presentEditGift(id: String) {
         giftSheet = .edit(giftID: id)
         analytics.track(.giftSheetOpened(mode: .edit, source: .giftDetail))
+    }
+
+    func presentYearReview(_ review: YearReview, isCurrentYear: Bool) {
+        guard yearReview == nil else { return }
+        yearReview = review
+        analytics.track(.yearReviewOpened(isCurrentYear: isCurrentYear, giftsCount: review.giftCount))
+    }
+
+    func dismissYearReview() {
+        yearReview = nil
     }
 
     /// Closes the gift sheet; a swipe-down or Cancel counts as `cancelled`.

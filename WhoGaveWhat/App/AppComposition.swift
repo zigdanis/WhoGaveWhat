@@ -30,6 +30,11 @@ final class AppComposition {
     let buildTimeline = BuildGiftTimelineUseCase()
     private let personRoster: PersonRoster
     let buildInsights = BuildInsightsUseCase()
+    let buildYearReview = BuildYearReviewUseCase()
+    /// The current day for Home's offer of a year review. It moves on when the app comes back or a day
+    /// begins, so an app left open since November still offers the review in December. It starts at midnight
+    /// in the calendar Insights counts years with.
+    private(set) var today = Calendar.current.startOfDay(for: Date())
     let rankPickerOptions = RankPickerOptionsUseCase()
 
     convenience init(
@@ -318,8 +323,14 @@ final class AppComposition {
 
     func sceneBecameActive() {
         isSceneActive = true
+        refreshToday()
         reviewPrompt.appBecameActive()
         lookForBackupToRestore()
+    }
+
+    func refreshToday(now: Date = Date()) {
+        let day = buildInsights.calendar.startOfDay(for: now)
+        if day != today { today = day }
     }
 
     /// Control Center, a notification or the app switcher covers the app.
@@ -334,7 +345,7 @@ final class AppComposition {
     }
 
     /// Asks for an App Store rating a moment after a new gift lands on Home, unless the user has
-    /// moved on in the meantime: left Home, opened the gift sheet again or left the app. `present` asks
+    /// moved on in the meantime: left Home, opened the gift sheet again or a year review, or left the app. `present` asks
     /// the system for its sheet; it runs at most once per pending request, however many windows wait for it.
     /// Cancelling the wait leaves the request pending.
     func presentPendingReviewRequest(
@@ -347,7 +358,7 @@ final class AppComposition {
         // Another window of the app may have taken this moment already.
         guard !Task.isCancelled, reviewPrompt.isRequestPending else { return }
         // Only Home is checked: the other tabs' sheets (Add person, Rename, Insights pickers) live there.
-        guard isSceneActive, router.tab == .home, router.giftSheet == nil else {
+        guard isSceneActive, router.tab == .home, router.giftSheet == nil, router.yearReview == nil else {
             reviewPrompt.requestSkipped()
             return
         }

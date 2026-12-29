@@ -30,6 +30,9 @@ extension Color {
     /// Bright brand green for glows in both modes; the deep light-mode brand reads as a shadow.
     static let brandGlow = Color(hex: 0x3DD39A)
 
+    /// The bright pink of the year review's gift button, the same in both modes.
+    static let giftAccent = Color(hex: 0xF0246E)
+
     // MARK: Gift directions
     static let received = brand
     static let receivedTint = Color(light: 0xE6F2EC, dark: 0x3DD39A, darkAlpha: 0.18)

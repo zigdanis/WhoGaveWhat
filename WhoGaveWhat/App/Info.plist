@@ -32,5 +32,7 @@
     <array>
         <string>com.apple.corespotlightitem</string>
     </array>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Saves the picture of your year in gifts to your photos.</string>
 </dict>
 </plist>

@@ -7,4 +7,6 @@ enum HapticFeedback: Equatable, Sendable {
     case error
     case selection
     case softImpact
+    /// A firework going off in the year review.
+    case burst
 }

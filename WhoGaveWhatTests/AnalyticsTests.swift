@@ -32,6 +32,8 @@ struct AnalyticsEventCatalogTests {
         .viewpointChanged(isSet: true),
         .insightsPersonPicked(slot: "subject"),
         .insightsYearChanged(isCurrentYear: false),
+        .yearReviewOpened(isCurrentYear: true, giftsCount: 12),
+        .yearReviewShared,
         .currencyChanged(currency: "USD"),
         .privacyPolicyOpened,
         .licensesOpened,

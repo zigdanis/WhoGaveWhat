@@ -57,6 +57,162 @@
         }
       }
     },
+    "%lld gifts between you two" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld gift between you two"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld gifts between you two"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld подарка между вами"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld подарков между вами"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld подарок между вами"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld подарка между вами"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld people" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld person"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld people"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld человека"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld человек"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld человек"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld человека"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld people gave or received them" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld person gave or received them"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld people gave or received them"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld человека дарили или получали их"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld человек дарили или получали их"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld человек дарил или получал их"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld человека дарили или получали их"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld received · %lld given" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -365,6 +521,16 @@
         }
       }
     },
+    "Busiest month" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Самый щедрый месяц"
+          }
+        }
+      }
+    },
     "Can't open your gifts" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -426,6 +592,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Выбрать фото"
+          }
+        }
+      }
+    },
+    "Close" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрыть"
           }
         }
       }
@@ -514,6 +690,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не удалось добавить человека. Попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "Couldn't create the picture" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось создать картинку"
           }
         }
       }
@@ -876,6 +1062,16 @@
         }
       }
     },
+    "Top recipient of the year" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Главный получатель года"
+          }
+        }
+      }
+    },
     "Gift" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1206,6 +1402,16 @@
         }
       }
     },
+    "Next" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дальше"
+          }
+        }
+      }
+    },
     "No backups in iCloud yet." : {
       "localizations" : {
         "ru" : {
@@ -1378,6 +1584,22 @@
         }
       }
     },
+    "Page %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page %1$lld of %2$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Страница %1$lld из %2$lld"
+          }
+        }
+      }
+    },
     "People" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1499,6 +1721,16 @@
         }
       }
     },
+    "Received and given" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получено и подарено"
+          }
+        }
+      }
+    },
     "Remove photo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1610,6 +1842,16 @@
         }
       }
     },
+    "Share" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поделиться"
+          }
+        }
+      }
+    },
     "Shown" : {
       "comment" : "A label describing a gift's details are currently being shown.",
       "isCommentAutoGenerated" : true,
@@ -1706,6 +1948,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Плюшевый мишка"
+          }
+        }
+      }
+    },
+    "The picture has no names or amounts." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На картинке нет имён и сумм."
           }
         }
       }
@@ -1845,6 +2097,16 @@
         }
       }
     },
+    "Top giver of the year" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Главный даритель года"
+          }
+        }
+      }
+    },
     "Try again" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1954,6 +2216,16 @@
         }
       }
     },
+    "Your %@ in gifts" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Итоги %@ года"
+          }
+        }
+      }
+    },
     "Your backup from %@." : {
       "comment" : "Home's restore offer: the backup's date.",
       "localizations" : {
@@ -1981,6 +2253,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Данные по-прежнему сохранены на этом устройстве. Попробуйте ещё раз чуть позже."
+          }
+        }
+      }
+    },
+    "Your gift person of the year" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш человек года по подаркам"
           }
         }
       }

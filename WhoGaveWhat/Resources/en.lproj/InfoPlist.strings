@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "Who Gave";
 "CFBundleName" = "Who Gave";
+"NSPhotoLibraryAddUsageDescription" = "Saves the picture of your year in gifts to your photos.";

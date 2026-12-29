@@ -37,6 +37,8 @@ outside the cases listed under "When nothing is sent". The full list lives in
 | `viewpoint_changed` | `is_set` | "This is me" is switched |
 | `insights_person_picked` | `slot` subject/compareA/compareB | An Insights picker choice |
 | `insights_year_changed` | `is_current_year` | The Insights year menu |
+| `year_review_opened` | `is_current_year`, `gifts_count` (gifts in the reviewed year) | The year review opens from the gift button on Home |
+| `year_review_shared` | – | Share is tapped on the review's last page; whether the picture was sent is not known |
 | `currency_changed` | `currency` | Settings → Default currency (applies to new gifts only) |
 | `privacy_policy_opened`, `licenses_opened` | – | Settings → About |
 | `data_exported` | `people_count`, `gifts_count` | Settings → Export all data wrote the file for the share sheet |
@@ -60,7 +62,7 @@ the icon it was saved with), `delete_gift`, `create_person`, `update_person`, `d
 `load_person_photo`, `cloud_icon_request`, `cloud_icon_decode`, `on_device_inference`, `spotlight_index`,
 `read_backup` (the journal could not be read for a backup or export), `write_backup` (the iCloud backup
 could not be written; once per launch), `restore_backup` (extra `source`: the store refused a restore,
-nothing was added) and `export_data`.
+nothing was added), `export_data` and `share_year_review` (the picture could not be made).
 A duplicate person name, being offline and cancellation are ordinary and are not reported. A change
 refused because the records could not be reloaded first is reported once, as that load failure.
 

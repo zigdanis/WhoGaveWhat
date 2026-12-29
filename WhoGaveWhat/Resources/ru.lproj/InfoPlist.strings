@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "Кто Чё";
 "CFBundleName" = "Кто Чё";
+"NSPhotoLibraryAddUsageDescription" = "Чтобы сохранить картинку с итогами года в ваши фото.";
