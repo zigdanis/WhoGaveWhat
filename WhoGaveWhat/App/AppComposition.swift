@@ -30,6 +30,9 @@ final class AppComposition {
     let buildTimeline = BuildGiftTimelineUseCase()
     private let personRoster: PersonRoster
     let buildInsights = BuildInsightsUseCase()
+    let buildYearReview = BuildYearReviewUseCase()
+    /// Years whose review "Not now" hid from Home.
+    private(set) var dismissedYearReviews: Set<Int>
     let rankPickerOptions = RankPickerOptionsUseCase()
 
     convenience init(
@@ -135,6 +138,7 @@ final class AppComposition {
         self.journalArchive = journalArchive
         self.iCloudBackup = iCloudBackup
         defaultCurrency = preferences.defaultCurrency
+        dismissedYearReviews = preferences.dismissedYearReviews
         router = AppRouter(launchEnvironment: launchEnvironment, analytics: analytics)
         reviewPrompt = Self.makeReviewPrompt(
             preferences: preferences, launchEnvironment: launchEnvironment, launchArguments: launchArguments)
@@ -334,7 +338,7 @@ final class AppComposition {
     }
 
     /// Asks for an App Store rating a moment after a new gift lands on Home, unless the user has
-    /// moved on in the meantime: left Home, opened the gift sheet again or left the app. `present` asks
+    /// moved on in the meantime: left Home, opened the gift sheet again or a year review, or left the app. `present` asks
     /// the system for its sheet; it runs at most once per pending request, however many windows wait for it.
     /// Cancelling the wait leaves the request pending.
     func presentPendingReviewRequest(
@@ -347,7 +351,7 @@ final class AppComposition {
         // Another window of the app may have taken this moment already.
         guard !Task.isCancelled, reviewPrompt.isRequestPending else { return }
         // Only Home is checked: the other tabs' sheets (Add person, Rename, Insights pickers) live there.
-        guard isSceneActive, router.tab == .home, router.giftSheet == nil else {
+        guard isSceneActive, router.tab == .home, router.giftSheet == nil, router.yearReview == nil else {
             reviewPrompt.requestSkipped()
             return
         }
@@ -566,6 +570,13 @@ final class AppComposition {
         if let selfPersonID {
             setSelfPerson(selfPersonID)
         }
+    }
+
+    /// Hides Home's card for that year for good; Insights keeps offering the review.
+    func dismissHomeYearReview(year: Int) {
+        guard dismissedYearReviews.insert(year).inserted else { return }
+        preferences.setDismissedYearReviews(dismissedYearReviews)
+        analytics.track(.yearReviewDismissed)
     }
 
     /// Changes only the currency new gifts start in; saved gifts keep their amounts and currencies.

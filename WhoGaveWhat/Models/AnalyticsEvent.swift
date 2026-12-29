@@ -45,6 +45,12 @@ enum GiftDeletionSource: String, Equatable {
     case giftDetail = "gift_detail"
 }
 
+/// Where the year review was opened.
+enum YearReviewSource: String, Equatable {
+    case home
+    case insights
+}
+
 enum PersonCreationSource: String, Equatable {
     case peopleTab = "people_tab"
     case giftPicker = "gift_picker"
@@ -156,6 +162,12 @@ enum AnalyticsEvent: Equatable {
     case viewpointChanged(isSet: Bool)
     case insightsPersonPicked(slot: String)
     case insightsYearChanged(isCurrentYear: Bool)
+    /// `giftsCount` is the reviewed year's gifts.
+    case yearReviewOpened(source: YearReviewSource, isCurrentYear: Bool, giftsCount: Int)
+    /// Share was tapped on the review's last page; whether the picture was sent is not known.
+    case yearReviewShared
+    /// "Not now" hid the review's card on Home.
+    case yearReviewDismissed
     case currencyChanged(currency: String)
     case privacyPolicyOpened
     case licensesOpened
@@ -192,6 +204,9 @@ enum AnalyticsEvent: Equatable {
         case .viewpointChanged: "viewpoint_changed"
         case .insightsPersonPicked: "insights_person_picked"
         case .insightsYearChanged: "insights_year_changed"
+        case .yearReviewOpened: "year_review_opened"
+        case .yearReviewShared: "year_review_shared"
+        case .yearReviewDismissed: "year_review_dismissed"
         case .currencyChanged: "currency_changed"
         case .privacyPolicyOpened: "privacy_policy_opened"
         case .licensesOpened: "licenses_opened"
@@ -211,7 +226,7 @@ enum AnalyticsEvent: Equatable {
         case .giftSheetClosed(let mode, let outcome):
             ["mode": .string(mode.rawValue), "outcome": .string(outcome.rawValue)]
         case .giftDetailViewed, .openedFromSpotlight, .occasionAdded, .giftPeopleSwapped, .privacyPolicyOpened,
-            .licensesOpened:
+            .licensesOpened, .yearReviewShared, .yearReviewDismissed:
             [:]
         case .personDetailViewed(let isSelf, let giftsCount):
             ["is_self": .bool(isSelf), "gifts_count": .int(giftsCount)]
@@ -258,6 +273,11 @@ enum AnalyticsEvent: Equatable {
             ["slot": .string(slot)]
         case .insightsYearChanged(let isCurrentYear):
             ["is_current_year": .bool(isCurrentYear)]
+        case .yearReviewOpened(let source, let isCurrentYear, let giftsCount):
+            [
+                "source": .string(source.rawValue), "is_current_year": .bool(isCurrentYear),
+                "gifts_count": .int(giftsCount)
+            ]
         case .currencyChanged(let currency):
             ["currency": .string(currency)]
         case .dataExported(let peopleCount, let giftsCount):

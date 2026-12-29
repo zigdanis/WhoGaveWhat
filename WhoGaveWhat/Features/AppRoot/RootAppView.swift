@@ -48,6 +48,9 @@ struct RootAppView: View {
         .sheet(item: giftSheetBinding) { route in
             AddGiftSheet(route: route, composition: composition)
         }
+        .fullScreenCover(item: yearReviewBinding) { review in
+            YearReviewStory(review: review) { composition.router.dismissYearReview() }
+        }
         .task(id: composition.reviewPrompt.isRequestPending) {
             await composition.presentPendingReviewRequest(present: { requestReview() })
         }
@@ -81,6 +84,12 @@ struct RootAppView: View {
             get: { composition.router.giftSheet },
             // Only a dismissal arrives here; presenting goes through the router's tracked methods.
             set: { if $0 == nil { composition.router.dismissGiftSheet() } })
+    }
+
+    private var yearReviewBinding: Binding<YearReview?> {
+        Binding(
+            get: { composition.router.yearReview },
+            set: { if $0 == nil { composition.router.dismissYearReview() } })
     }
 }
 

@@ -32,6 +32,10 @@ final class TestPreferencesGateway: PreferencesGateway {
     func setReviewPromptState(_ state: ReviewPromptState) {
         reviewPromptState = state
     }
+    var dismissedYearReviews: Set<Int> = []
+    func setDismissedYearReviews(_ years: Set<Int>) {
+        dismissedYearReviews = years
+    }
 }
 
 /// Remembers every analytics call for assertions.

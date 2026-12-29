@@ -9,4 +9,5 @@ extension String {
 
 enum LocalizedCount {
     static func gifts(_ count: Int) -> String { String(localized: "\(count) gifts") }
+    static func people(_ count: Int) -> String { String(localized: "\(count) people") }
 }

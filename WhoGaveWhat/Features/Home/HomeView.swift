@@ -5,7 +5,8 @@ import SwiftUI
 /// first gift it shows `HomeWelcome` instead, and `LoadFailedCard` when the gifts could not be loaded.
 /// An empty journal with a backup in iCloud also offers to restore it (`RestoreOfferCard`).
 /// Shows the full timeline across all years, grouped by month; past years carry
-/// their year in month headers and dates. The year summary lives in Insights.
+/// their year in month headers and dates. The year summary lives in Insights; around New Year a card
+/// (`YearReviewCard`) also offers to look back at the year.
 struct HomeView: View {
     let composition: AppComposition
     @State private var restoreNotice: String?
@@ -24,6 +25,12 @@ struct HomeView: View {
                     onPartialRestore: { restoreNotice = $0 }
                 )
                 .welcomeListSection(bottomPadding: 0)
+            }
+            if let yearReview {
+                YearReviewCard(
+                    review: yearReview,
+                    onOpen: { composition.openYearReview(yearReview, from: .home) },
+                    onDismiss: { withAnimation { composition.dismissHomeYearReview(year: yearReview.year) } })
             }
             if composition.data.showsGiftsWelcome {
                 HomeWelcome(router: composition.router)
@@ -50,6 +57,7 @@ struct HomeView: View {
         // The first saved gift and the last deleted one swap the welcome, timeline and button smoothly.
         .animation(.default, value: composition.data.gifts.isEmpty)
         .animation(.default, value: composition.data.isLoadFailing)
+        .animation(.default, value: yearReview?.year)
         .animation(.default, value: composition.iCloudBackup?.restoreOffer?.id)
         .alert(
             "Backup restored",
@@ -75,6 +83,8 @@ struct HomeView: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
+
+    private var yearReview: YearReview? { composition.homeYearReview() }
 
     private var timeline: [GiftTimelineSection] {
         composition.buildTimeline.execute(gifts: composition.data.gifts)
