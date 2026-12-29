@@ -186,6 +186,17 @@ struct YearReviewShareTests {
         #expect(builtIn.topOccasion == String(localized: "Birthday"))
     }
 
+    @Test func thePictureKeepsOnlyEmojiIcons() throws {
+        let icons = ["Alice", "李", "🧦⚽️", "🍷"]
+        let gifts = icons.enumerated().map {
+            gift("\($0)", from: alice, to: me, on: day(2026, 5, 9 - $0), icon: $1)
+        }
+        let review = try #require(
+            BuildYearReviewUseCase().execute(
+                year: 2026, gifts: gifts, people: everyone, selfPersonID: nil, now: day(2026, 12, 1)))
+        #expect(YearReviewShareContent(review: review).icons == ["🧦⚽️", "🍷"])
+    }
+
     @Test func monthStandsAsAHeadline() throws {
         let month = try #require(try review(occasion: "").busiestMonth)
         #expect(month.title(locale: Locale(identifier: "ru_RU")) == "Май")
@@ -227,6 +238,17 @@ struct YearReviewCompositionTests {
         #expect(composition.homeYearReview(now: day(2027, 1, 15))?.year == 2026)
         #expect(composition.homeYearReview(now: day(2027, 2, 1)) == nil)
         #expect(composition.yearReview(for: 2026, now: day(2027, 2, 1)) != nil)
+    }
+
+    @Test func anAppLeftOpenOffersTheReviewOnceDecemberBegins() throws {
+        let composition = try makeComposition()
+        composition.refreshToday(now: day(2026, 11, 30))
+        #expect(composition.homeYearReview() == nil)
+        composition.refreshToday(now: day(2026, 12, 1))
+        #expect(composition.homeYearReview()?.year == 2026)
+        #expect(composition.yearReview(for: 2026) != nil)
+        composition.refreshToday(now: day(2027, 2, 1))
+        #expect(composition.homeYearReview() == nil)
     }
 
     @Test func notNowHidesThatYearOnHomeForGoodAndLeavesInsights() throws {

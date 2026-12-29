@@ -64,6 +64,7 @@ struct BuildYearReviewUseCase {
 
     private var calendar: Calendar { insights.calendar }
 
+    /// Months and years are those of the device calendar, like the years on Insights.
     /// The year Home looks back at: this one in December, the previous one in January, otherwise none.
     func seasonYear(now: Date) -> Int? {
         let year = calendar.component(.year, from: now)

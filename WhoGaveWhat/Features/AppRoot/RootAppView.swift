@@ -51,6 +51,9 @@ struct RootAppView: View {
         .fullScreenCover(item: yearReviewBinding) { review in
             YearReviewStory(review: review) { composition.router.dismissYearReview() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            composition.refreshToday()
+        }
         .task(id: composition.reviewPrompt.isRequestPending) {
             await composition.presentPendingReviewRequest(present: { requestReview() })
         }

@@ -123,8 +123,6 @@ private struct YearReviewPageView: View {
     let review: YearReview
     let page: YearReviewPage
     let isCurrent: Bool
-    /// The art settles into place each time its page comes forward.
-    @State private var hasSettled = false
     @ScaledMetric(relativeTo: .largeTitle) private var headlineSize: CGFloat = 52
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -140,11 +138,6 @@ private struct YearReviewPageView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.hidden)
-        }
-        .onChange(of: isCurrent, initial: true) { _, current in
-            withAnimation(reduceMotion || !current ? nil : .spring(duration: 0.6, bounce: 0.35).delay(0.1)) {
-                hasSettled = current
-            }
         }
     }
 
@@ -217,7 +210,7 @@ private struct YearReviewPageView: View {
 
     // MARK: Parts
 
-    private var settling: SettlingArt { SettlingArt(hasSettled: hasSettled || reduceMotion) }
+    private var settling: SettlingArt { SettlingArt(isCurrent: isCurrent, reduceMotion: reduceMotion) }
 
     private func caption(_ text: Text) -> some View {
         text
@@ -234,7 +227,7 @@ private struct YearReviewPageView: View {
             Text(verbatim: headline)
                 .font(.system(size: headlineSize, weight: .bold, design: .rounded))
                 .multilineTextAlignment(.center)
-                .lineLimit(3)
+                .lineLimit(8)
                 .minimumScaleFactor(0.4)
             detail
                 .font(Font.app(18, .regular))
@@ -300,12 +293,20 @@ private struct YearReviewPageView: View {
     }
 }
 
-/// Grows the page's art from slightly smaller. It stays visible throughout, so a page being dragged in
-/// never looks empty.
+/// Grows the page's art from slightly smaller each time its page comes forward. The page left behind
+/// shrinks its art only once it is off screen. The size follows `isCurrent` itself, so it cannot stay small.
 private struct SettlingArt: ViewModifier {
-    let hasSettled: Bool
+    let isCurrent: Bool
+    let reduceMotion: Bool
 
     func body(content: Content) -> some View {
-        content.scaleEffect(hasSettled ? 1 : 0.8)
+        content
+            .scaleEffect(isCurrent || reduceMotion ? 1 : 0.8)
+            .animation(animation, value: isCurrent)
+    }
+
+    private var animation: Animation? {
+        if reduceMotion { return nil }
+        return isCurrent ? .spring(duration: 0.6, bounce: 0.35).delay(0.1) : .linear(duration: 0.01).delay(0.6)
     }
 }

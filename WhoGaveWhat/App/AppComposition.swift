@@ -33,6 +33,9 @@ final class AppComposition {
     let buildYearReview = BuildYearReviewUseCase()
     /// Years whose review "Not now" hid from Home.
     private(set) var dismissedYearReviews: Set<Int>
+    /// The current day for screens that offer a year review. It moves on when the app comes back or a day
+    /// begins, so an app left open since November still offers the review in December.
+    private(set) var today = AppDate.today
     let rankPickerOptions = RankPickerOptionsUseCase()
 
     convenience init(
@@ -322,8 +325,14 @@ final class AppComposition {
 
     func sceneBecameActive() {
         isSceneActive = true
+        refreshToday()
         reviewPrompt.appBecameActive()
         lookForBackupToRestore()
+    }
+
+    func refreshToday(now: Date = Date()) {
+        let day = Calendar.autoupdatingCurrent.startOfDay(for: now)
+        if day != today { today = day }
     }
 
     /// Control Center, a notification or the app switcher covers the app.

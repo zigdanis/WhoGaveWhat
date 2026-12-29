@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Everything the shared picture shows. It leaves the user's hands, so it carries no names, no amounts and
-/// no occasion the user typed.
+/// no occasion the user typed. An imported backup can hold any text as an icon, so only emoji are kept.
 struct YearReviewShareContent: Equatable {
     let year: Int
     let giftCount: Int
@@ -18,7 +18,7 @@ struct YearReviewShareContent: Equatable {
         directions = review.directions.flatMap { $0.receivedCount + $0.givenCount > 0 ? $0 : nil }
         busiestMonth = review.busiestMonth?.title(locale: locale)
         topOccasion = review.topOccasion.flatMap { $0.isBuiltIn ? $0.title : nil }
-        icons = review.icons
+        icons = review.icons.filter { GiftEmoji.validated($0) != nil || GiftEmoji.validatedComposite($0) != nil }
     }
 }
 
