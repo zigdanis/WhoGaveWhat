@@ -46,7 +46,7 @@ enum YearReviewPage: Hashable {
         case .share: .fireworks(rockets: 7)
         case .topGivers, .topRecipients: .confetti
         case .closestPerson: .icons(["❤️", "💖", "💝"])
-        case .busiestMonth: .icons(review.busiestMonth?.icons ?? [])
+        case .busiestMonth: review.busiestMonth.flatMap { $0.icons.isEmpty ? nil : .icons($0.icons) }
         case .directions: nil
         }
     }

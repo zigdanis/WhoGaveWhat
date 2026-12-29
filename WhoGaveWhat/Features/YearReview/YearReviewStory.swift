@@ -8,7 +8,7 @@ struct YearReviewStory: View {
     private let pages: [YearReviewPage]
     @State private var page = YearReviewPage.overview
     @State private var isUnwrapped = false
-    /// The page whose celebration Share or Close ended; turning the page allows the next one.
+    /// The page whose celebration Share, Close or the background ended; turning the page allows the next one.
     @State private var stoppedPage: YearReviewPage?
     @State private var isClosing = false
     @State private var sharedImage: ExportedFile?
@@ -16,6 +16,7 @@ struct YearReviewStory: View {
     @Environment(\.analytics) private var analytics
     @Environment(\.compactVerticalSpace) private var isCompact
     @Environment(\.haptics) private var haptics
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
 
@@ -61,15 +62,21 @@ struct YearReviewStory: View {
             if let celebration, celebration.isBehindContent {
                 YearReviewCelebrationView(celebration: celebration)
                     .id(page)
+                    .transition(.identity)
             }
         }
         .overlay {
             if let celebration, !celebration.isBehindContent {
                 YearReviewCelebrationView(celebration: celebration)
                     .id(page)
+                    .transition(.identity)
             }
         }
         .task(id: Arrival(page: isOpen ? page : nil, reduceMotion: reduceMotion), greetPage)
+        .onChange(of: scenePhase) { _, phase in
+            // After a stay in the background the rockets would all go off at once.
+            if phase == .background, isOpen { stoppedPage = page }
+        }
         .accessibilityAction(.escape, close)
         .sheet(item: $sharedImage) { file in
             ActivityShareSheet(url: file.url)
@@ -93,7 +100,7 @@ struct YearReviewStory: View {
 
     /// The celebration of the page on screen, unless it was stopped.
     private var celebration: YearReviewCelebration? {
-        guard isOpen, !reduceMotion, stoppedPage != page else { return nil }
+        guard isOpen, !isClosing, !reduceMotion, stoppedPage != page else { return nil }
         return page.celebration(for: review)
     }
 
