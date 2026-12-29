@@ -1,7 +1,8 @@
 import Foundation
+import SwiftUI
 import Testing
 import UIKit
-
+import Vortex
 @testable import WhoGaveWhat
 
 private let calendar = Calendar.current
@@ -146,6 +147,15 @@ struct BuildYearReviewTests {
         #expect(YearReviewPage.pages(for: review) == [.overview, .share])
     }
 
+    @Test func oneReceivedGiftGetsNoReceivedAndGivenPage() throws {
+        let gifts = [
+            gift("1", from: alice, to: me, on: day(2026, 1, 1)),
+            gift("2", from: alice, to: bob, on: day(2026, 2, 1)),
+            gift("3", from: alice, to: bob, on: day(2026, 3, 1))
+        ]
+        #expect(!YearReviewPage.pages(for: try #require(review(gifts, viewpoint: me))).contains(.directions))
+    }
+
     @Test func aFullYearHasEveryPageInOrder() throws {
         let gifts = (1...3).map { gift("\($0)", from: alice, to: me, on: day(2026, 5, $0), occasion: "Birthday") }
         #expect(
@@ -158,16 +168,24 @@ struct BuildYearReviewTests {
     }
 }
 
-struct YearReviewShowTests {
-    @Test func everyBangIsFeltOnItsOwn() throws {
-        for show in [YearReviewShow.opening, .winner, .exchange, .hearts, .month, .finale] {
-            // Closer bangs would blur into one buzz.
-            for (earlier, later) in zip(show.bursts, show.bursts.dropFirst()) {
-                #expect(later.time - earlier.time >= 0.15)
-            }
-            let last = try #require(show.bursts.last)
-            #expect(show.length >= last.time + YearReviewShow.sparkLife)
+@MainActor
+struct YearReviewCelebrationTests {
+    @Test func everyRocketHasItsOwnBang() throws {
+        for rockets in [1, 4, 7] {
+            let fireworks = YearReviewCelebration.fireworks(rockets: rockets)
+            let system = fireworks.makeSystem(in: EnvironmentValues())
+            #expect(fireworks.bangs.count == rockets)
+            #expect(system.emissionLimit == rockets)
+            // A rocket bangs when it dies, and they leave one by one.
+            #expect(fireworks.bangs.first == 1 / system.birthRate + system.lifespan)
+            #expect(fireworks.length > (try #require(fireworks.bangs.last)))
         }
+    }
+
+    @Test func iconConfettiFliesOnlyTheGivenIcons() {
+        let system = YearReviewCelebration.icons(["🧦", "🍷"]).makeSystem(in: EnvironmentValues())
+        #expect(system.tags == ["🧦", "🍷"])
+        #expect(system.birthRate == 0)
     }
 }
 

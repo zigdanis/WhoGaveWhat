@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		4A0000000000000000002001 /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = 4A0000000000000000002000 /* PostHog */; };
 		4A0000000000000000002003 /* Sentry in Frameworks */ = {isa = PBXBuildFile; productRef = 4A0000000000000000002002 /* Sentry */; };
+		4A0000000000000000002005 /* Vortex in Frameworks */ = {isa = PBXBuildFile; productRef = 4A0000000000000000002004 /* Vortex */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -51,6 +52,7 @@
 			files = (
 				4A0000000000000000002001 /* PostHog in Frameworks */,
 				4A0000000000000000002003 /* Sentry in Frameworks */,
+				4A0000000000000000002005 /* Vortex in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -113,6 +115,7 @@
 			packageProductDependencies = (
 				4A0000000000000000002000 /* PostHog */,
 				4A0000000000000000002002 /* Sentry */,
+				4A0000000000000000002004 /* Vortex */,
 			);
 			productName = WhoGaveWhat;
 			productReference = 1A0000000000000000000500 /* WhoGaveWhat.app */;
@@ -196,6 +199,7 @@
 			packageReferences = (
 				4A0000000000000000001000 /* XCRemoteSwiftPackageReference "posthog-ios" */,
 				4A0000000000000000001001 /* XCRemoteSwiftPackageReference "sentry-cocoa" */,
+				4A0000000000000000001002 /* XCRemoteSwiftPackageReference "Vortex" */,
 			);
 			productRefGroup = 1A0000000000000000000300 /* Products */;
 			projectDirPath = "";
@@ -510,6 +514,14 @@
 				minimumVersion = 9.31.0;
 			};
 		};
+		4A0000000000000000001002 /* XCRemoteSwiftPackageReference "Vortex" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/twostraws/Vortex";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.0.6;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -522,6 +534,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 4A0000000000000000001001 /* XCRemoteSwiftPackageReference "sentry-cocoa" */;
 			productName = Sentry;
+		};
+		4A0000000000000000002004 /* Vortex */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4A0000000000000000001002 /* XCRemoteSwiftPackageReference "Vortex" */;
+			productName = Vortex;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

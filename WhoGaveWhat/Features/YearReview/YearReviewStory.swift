@@ -1,15 +1,14 @@
 import SwiftUI
 
 /// The year review: a gift box opens onto one highlight per page, moved by swiping or Next and never on its
-/// own, ending with a picture to share. Fireworks greet every page, each bang with a haptic. It shows the review it was opened with.
+/// own, ending with a picture to share. It shows the review it was opened with.
 struct YearReviewStory: View {
     let review: YearReview
     let onClose: () -> Void
     private let pages: [YearReviewPage]
     @State private var page = YearReviewPage.overview
     @State private var isUnwrapped = false
-    @State private var running: RunningShow?
-    /// The page whose show Share or Close ended; turning the page allows the next show.
+    /// The page whose celebration Share or Close ended; turning the page allows the next one.
     @State private var stoppedPage: YearReviewPage?
     @State private var isClosing = false
     @State private var sharedImage: ExportedFile?
@@ -59,15 +58,18 @@ struct YearReviewStory: View {
             LinearGradient(colors: [page.backdrop.top, page.backdrop.bottom], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
                 .animation(.easeInOut(duration: 0.5), value: page)
-        }
-        .overlay {
-            if let running {
-                YearReviewFireworks(show: running.show, start: running.start, rain: running.rain)
+            if let celebration, celebration.isBehindContent {
+                YearReviewCelebrationView(celebration: celebration)
+                    .id(page)
             }
         }
-        .task(id: ShowCue(page: isOpen ? page : nil, isStopped: stoppedPage == page, reduceMotion: reduceMotion)) {
-            await greetPage()
+        .overlay {
+            if let celebration, !celebration.isBehindContent {
+                YearReviewCelebrationView(celebration: celebration)
+                    .id(page)
+            }
         }
+        .task(id: Arrival(page: isOpen ? page : nil, reduceMotion: reduceMotion), greetPage)
         .accessibilityAction(.escape, close)
         .sheet(item: $sharedImage) { file in
             ActivityShareSheet(url: file.url)
@@ -89,50 +91,24 @@ struct YearReviewStory: View {
         withAnimation(.easeOut(duration: 0.35)) { isUnwrapped = true }
     }
 
-    private var rain: [String] {
-        switch page.show.rain {
-        case .none: []
-        case .yearGifts: review.icons
-        case .monthGifts: review.busiestMonth?.icons ?? []
-        case .hearts: ["❤️", "💖", "💝"]
-        }
+    /// The celebration of the page on screen, unless it was stopped.
+    private var celebration: YearReviewCelebration? {
+        guard isOpen, !reduceMotion, stoppedPage != page else { return nil }
+        return page.celebration(for: review)
     }
 
-    /// Runs the page's show, or with Reduce Motion marks the new page with one soft tap. A new cue cancels the rest.
-    private func greetPage() async {
-        running = nil
-        if stoppedPage != page { stoppedPage = nil }
-        guard isOpen, stoppedPage == nil else { return }
+    /// Marks a page that has no celebration, or comes forward with Reduce Motion, with one soft tap.
+    @Sendable private func greetPage() async {
+        guard isOpen, !isClosing else { return }
         // Turning off the setting that skipped the box must not bring it back.
         isUnwrapped = true
-        guard !reduceMotion else {
-            haptics.play(.softImpact)
-            return
-        }
-        let current = RunningShow(show: page.show, rain: rain, start: Date())
-        running = current
-        do {
-            for burst in current.show.bursts {
-                try await Task.sleep(for: .seconds(max(0, burst.time - current.age)))
-                // After a stay in the background the bang is long over.
-                if current.age - burst.time < 0.1 { haptics.play(.burst) }
-            }
-            try await Task.sleep(for: .seconds(max(0, current.show.length - current.age)))
-            running = nil
-        } catch {
-            // The page was turned, the show stopped or the story closed.
-        }
-    }
-
-    /// Ends the page's fireworks and their haptics, for Share and Close.
-    private func stopShow() {
-        running = nil
-        stoppedPage = page
+        if stoppedPage != page { stoppedPage = nil }
+        if celebration == nil, stoppedPage == nil { haptics.play(.softImpact) }
     }
 
     private func close() {
         isClosing = true
-        stopShow()
+        stoppedPage = page
         onClose()
     }
 
@@ -200,7 +176,7 @@ struct YearReviewStory: View {
     }
 
     private func share() {
-        stopShow()
+        stoppedPage = page
         analytics.track(.yearReviewShared)
         do {
             sharedImage = ExportedFile(url: try YearReviewShareImage.write(YearReviewShareContent(review: review)))
@@ -211,19 +187,9 @@ struct YearReviewStory: View {
     }
 }
 
-/// A show on screen, kept with its own start and rain so a page turn never draws one page's show on another's clock.
-private struct RunningShow {
-    let show: YearReviewShow
-    let rain: [String]
-    let start: Date
-
-    var age: TimeInterval { Date().timeIntervalSince(start) }
-}
-
-/// What starts, restarts or ends a show.
-private struct ShowCue: Equatable {
+/// A page coming forward.
+private struct Arrival: Equatable {
     let page: YearReviewPage?
-    let isStopped: Bool
     let reduceMotion: Bool
 }
 
@@ -256,7 +222,7 @@ private struct YearReviewPageView: View {
         switch page {
         case .overview:
             VStack(spacing: 28) {
-                iconGrid(review.icons, size: 32)
+                iconGrid(review.icons, size: 46)
                 texts(caption: Text("Your \(String(review.year)) in gifts")) {
                     countUp(review.giftCount, text: LocalizedCount.gifts)
                 } detail: {
@@ -268,7 +234,9 @@ private struct YearReviewPageView: View {
                 VStack(spacing: 24) {
                     caption(Text("Received and given"))
                     directionTile(.received, count: directions.receivedCount)
+                        .modifier(appear(1))
                     directionTile(.given, count: directions.givenCount)
+                        .modifier(appear(3))
                 }
             }
         case .topGivers:
@@ -289,7 +257,7 @@ private struct YearReviewPageView: View {
         case .busiestMonth:
             if let month = review.busiestMonth {
                 VStack(spacing: 28) {
-                    iconGrid(Array(month.icons.prefix(8)), size: 32)
+                    iconGrid(Array(month.icons.prefix(8)), size: 46)
                     texts(caption: Text("Busiest month")) {
                         Text(verbatim: month.title())
                     } detail: {
@@ -310,7 +278,9 @@ private struct YearReviewPageView: View {
 
     // MARK: Parts
 
-    private var settling: SettlingArt { SettlingArt(isCurrent: isCurrent, reduceMotion: reduceMotion) }
+    private func appear(_ order: Int = 0) -> Appear {
+        Appear(isCurrent: isCurrent, reduceMotion: reduceMotion, order: order)
+    }
 
     private func caption(_ text: Text) -> some View {
         text
@@ -356,7 +326,7 @@ private struct YearReviewPageView: View {
                     .overlay(alignment: .top) {
                         Text(verbatim: "👑")
                             .font(.system(size: 54))
-                            .modifier(PopIn(isCurrent: isCurrent, reduceMotion: reduceMotion, order: 5))
+                            .modifier(appear(5))
                             .offset(y: -42)
                             .accessibilityHidden(true)
                     }
@@ -366,11 +336,20 @@ private struct YearReviewPageView: View {
                 } detail: {
                     countUp(winner.giftCount, text: LocalizedCount.gifts)
                 }
-                VStack(spacing: 10) {
-                    ForEach(Array(leaders.dropFirst().enumerated()), id: \.element.id) { index, leader in
-                        runnerUp(leader, place: index + 2)
-                            .modifier(PopIn(isCurrent: isCurrent, reduceMotion: reduceMotion, order: 8 + 2 * index))
+                if leaders.count > 1 {
+                    VStack(spacing: 0) {
+                        ForEach(Array(leaders.dropFirst().enumerated()), id: \.element.id) { index, leader in
+                            if index > 0 {
+                                Rectangle().fill(Color.onFill.opacity(0.2)).frame(height: 1).padding(.horizontal, 16)
+                            }
+                            runnerUp(leader, place: index + 2)
+                        }
                     }
+                    .background(
+                        Color.onFill.opacity(0.14),
+                        in: RoundedRectangle(cornerRadius: DesignMetrics.radiusXLarge, style: .continuous)
+                    )
+                    .modifier(appear(6))
                 }
             }
         }
@@ -395,32 +374,27 @@ private struct YearReviewPageView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(
-            Color.onFill.opacity(0.16),
-            in: RoundedRectangle(cornerRadius: DesignMetrics.radiusLarge, style: .continuous)
-        )
+        .padding(.vertical, 12)
         .accessibilityElement(children: .combine)
     }
 
     private func portrait(_ person: Person) -> some View {
         AvatarView(person: person, size: .hero)
             .overlay(Circle().strokeBorder(Color.onFill, lineWidth: 4))
-            .modifier(settling)
+            .modifier(appear())
             .accessibilityHidden(true)
     }
 
-    /// Gift icons, four to a row, that drop in one after another.
+    /// Gift icons, four to a row, that fade in one after another.
     private func iconGrid(_ icons: [String], size: CGFloat) -> some View {
         let rows = stride(from: 0, to: icons.count, by: 4).map { Array($0..<min($0 + 4, icons.count)) }
         return VStack(spacing: 12) {
             ForEach(rows, id: \.self) { row in
                 HStack(spacing: size * 0.35) {
                     ForEach(row, id: \.self) { index in
-                        GiftSquare(
-                            emoji: icons[index], tint: Color.onFill.opacity(0.16), size: size * 1.8, fontSize: size
-                        )
-                        .modifier(PopIn(isCurrent: isCurrent, reduceMotion: reduceMotion, order: index))
+                        GiftIconText(icon: icons[index], size: size)
+                            .frame(width: size * 1.4, height: size * 1.4)
+                            .modifier(appear(index))
                     }
                 }
             }
@@ -445,7 +419,6 @@ private struct YearReviewPageView: View {
             Color.onFill.opacity(0.16),
             in: RoundedRectangle(cornerRadius: DesignMetrics.radiusXLarge, style: .continuous)
         )
-        .modifier(settling)
         .accessibilityElement(children: .combine)
     }
 
@@ -458,48 +431,31 @@ private struct YearReviewPageView: View {
             .clipShape(RoundedRectangle(cornerRadius: DesignMetrics.radiusXLarge, style: .continuous))
             .scaleEffect(scale)
             .frame(width: size.width * scale, height: size.height * scale)
-            .modifier(settling)
+            .modifier(appear())
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("year-review.share-card")
     }
 }
 
-/// Grows the page's art from slightly smaller each time its page comes forward. The page left behind
-/// shrinks its art only once it is off screen. The size follows `isCurrent` itself, so it cannot stay small.
-private struct SettlingArt: ViewModifier {
-    let isCurrent: Bool
-    let reduceMotion: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .scaleEffect(isCurrent || reduceMotion ? 1 : 0.8)
-            .animation(animation, value: isCurrent)
-    }
-
-    private var animation: Animation? {
-        if reduceMotion { return nil }
-        return isCurrent ? .spring(duration: 0.6, bounce: 0.35).delay(0.1) : .linear(duration: 0.01).delay(0.6)
-    }
-}
-
-/// Pops one piece in after the pieces before it, turning upright as it lands.
-private struct PopIn: ViewModifier {
+/// Fades a piece in while it rises into place, after the pieces before it. The page left behind hides its pieces
+/// only once it is off screen. The state follows `isCurrent` itself, so a piece cannot stay hidden.
+private struct Appear: ViewModifier {
     let isCurrent: Bool
     let reduceMotion: Bool
     let order: Int
 
     func body(content: Content) -> some View {
-        let hasLanded = isCurrent || reduceMotion
+        let isShown = isCurrent || reduceMotion
         content
-            .scaleEffect(hasLanded ? 1 : 0.2)
-            .rotationEffect(.degrees(hasLanded ? 0 : -40))
+            .opacity(isShown ? 1 : 0)
+            .offset(y: isShown ? 0 : 18)
             .animation(animation, value: isCurrent)
     }
 
     private var animation: Animation? {
         if reduceMotion { return nil }
         return isCurrent
-            ? .spring(duration: 0.55, bounce: 0.5).delay(0.15 + 0.06 * Double(order))
+            ? .smooth(duration: 0.5).delay(0.1 + 0.05 * Double(order))
             : .linear(duration: 0.01).delay(0.6)
     }
 }

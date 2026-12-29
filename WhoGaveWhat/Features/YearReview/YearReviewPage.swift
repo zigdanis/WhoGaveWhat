@@ -14,8 +14,10 @@ enum YearReviewPage: Hashable {
         var pages = [YearReviewPage.overview]
         if !review.topGivers.isEmpty { pages.append(.topGivers) }
         if !review.topRecipients.isEmpty { pages.append(.topRecipients) }
-        // A viewpoint outside every gift of the year would only read as two zeros.
-        if let directions = review.directions, directions.receivedCount + directions.givenCount > 0 {
+        // Like every highlight, it takes more than one gift.
+        if let directions = review.directions,
+            directions.receivedCount + directions.givenCount >= BuildYearReviewUseCase.minimumHighlightGifts
+        {
             pages.append(.directions)
         }
         if review.closestPerson != nil { pages.append(.closestPerson) }
@@ -27,7 +29,8 @@ enum YearReviewPage: Hashable {
     /// for white text.
     var backdrop: (top: Color, bottom: Color) {
         switch self {
-        case .overview, .share: (Color.brandFill, Color.brandDeep)
+        // A night sky, which fireworks need to glow.
+        case .overview, .share: (Color(hex: 0x070B22), Color(hex: 0x1E2A5E))
         case .topGivers: (Color(hex: 0x7A3FB0), Color(hex: 0x3D1A63))
         case .topRecipients: (Color(hex: 0xB8235A), Color(hex: 0x5E0F2D))
         case .directions: (Color(hex: 0x1D5FA8), Color(hex: 0x0E2F5C))
@@ -36,15 +39,15 @@ enum YearReviewPage: Hashable {
         }
     }
 
-    /// The fireworks that greet the page.
-    var show: YearReviewShow {
+    /// What greets the page; a page without one gets a soft tap.
+    func celebration(for review: YearReview) -> YearReviewCelebration? {
         switch self {
-        case .overview: .opening
-        case .topGivers, .topRecipients: .winner
-        case .share: .finale
-        case .directions: .exchange
-        case .closestPerson: .hearts
-        case .busiestMonth: .month
+        case .overview: .fireworks(rockets: 4)
+        case .share: .fireworks(rockets: 7)
+        case .topGivers, .topRecipients: .confetti
+        case .closestPerson: .icons(["❤️", "💖", "💝"])
+        case .busiestMonth: .icons(review.busiestMonth?.icons ?? [])
+        case .directions: nil
         }
     }
 }

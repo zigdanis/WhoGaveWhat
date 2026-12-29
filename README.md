@@ -36,9 +36,10 @@ given the draft release that `scripts/publish-store-screenshots.sh` created, tho
 - **Minimum iOS:** 18.4 — built with **Xcode 27.1** against the iOS 27.1 SDK; native **Liquid Glass** on iOS 26 and later, with system materials and bordered buttons on iOS 18. iOS 26-only APIs live behind `WhoGaveWhat/DesignSystem/PlatformCompatibility.swift`.
   The iOS 27.1 SDK lets the app fill both iPhone Duo displays. The iPhone Duo Simulator needs the iOS 27.1 runtime
   (`xcodebuild -downloadPlatform iOS`, or `scripts/install-simulator-runtime.sh 'iOS 27.1'`).
-- **Dependencies:** [PostHog iOS](https://github.com/PostHog/posthog-ios) (product analytics) and
-  [Sentry Cocoa](https://github.com/getsentry/sentry-cocoa) (crash reporting) via **Swift Package Manager**;
-  both stay silent until their keys are set, see [docs/analytics.md](docs/analytics.md).
+- **Dependencies** via **Swift Package Manager**: [PostHog iOS](https://github.com/PostHog/posthog-ios) (product
+  analytics) and [Sentry Cocoa](https://github.com/getsentry/sentry-cocoa) (crash reporting), both silent until their
+  keys are set, see [docs/analytics.md](docs/analytics.md), and [Vortex](https://github.com/twostraws/Vortex)
+  (fireworks and confetti in the year review).
 - **Bundle id:** `pro.ziganshin.WhoGaveWhat`
 
 ## License

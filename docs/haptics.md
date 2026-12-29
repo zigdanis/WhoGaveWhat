@@ -21,8 +21,8 @@ on save, and drops light ticks that follow another haptic within 0.12 s (`Haptic
 | Insights: a different person picked for Balances for, Person A or Person B | selection | `InsightsView` |
 | Insights: swap button | selection | `InsightsView` |
 | Year review: the gift box shakes before it opens | selection, one per shake | `YearReviewGiftBox` |
-| Year review: a firework goes off | heavy impact | `YearReviewStory` |
-| Year review: with Reduce Motion, a page comes forward | soft impact (0.5) | `YearReviewStory` |
+| Year review: a firework or a confetti burst goes off | heavy impact | `YearReviewCelebrationView` |
+| Year review: a page without fireworks or confetti comes forward, or any page with Reduce Motion | soft impact (0.5) | `YearReviewStory` |
 | Gift form: the button that swaps From and To | selection | `GiftSwapButton` |
 
 ## Silent by design
@@ -35,7 +35,7 @@ navigation, sheet present and dismiss, `onAppear`, `onChange` and reloads.
 
 ## Rules
 
-- One haptic per deliberate action. The year review is the one exception: it is a show, and its haptics follow what is on screen. Reduce Motion replaces the shaking and the fireworks with one soft tap per page.
+- One haptic per deliberate action. The year review is the one exception: it is a show, and its haptics follow what is on screen. Reduce Motion replaces the shaking, the fireworks and the confetti with one soft tap per page.
 - Never on programmatic changes, initial values or keystrokes.
 - Never stack on a haptic iOS already plays.
 - Warning and error only alongside a visible message.
