@@ -1,6 +1,6 @@
 import Foundation
 
-/// Keeps quick repeats from turning into buzzing. Notifications always play; light ticks are
+/// Keeps quick repeats from turning into buzzing. Notifications and fireworks always play; light ticks are
 /// dropped, never queued, when another haptic played within `minimumInterval`.
 struct HapticThrottle {
     var minimumInterval: TimeInterval = 0.12
@@ -8,9 +8,9 @@ struct HapticThrottle {
 
     mutating func shouldPlay(_ feedback: HapticFeedback, at now: TimeInterval) -> Bool {
         switch feedback {
-        case .success, .warning, .error:
+        case .success, .warning, .error, .burst:
             break
-        case .selection, .softImpact, .burst:
+        case .selection, .softImpact:
             if let lastPlayed, now - lastPlayed < minimumInterval { return false }
         }
         lastPlayed = now

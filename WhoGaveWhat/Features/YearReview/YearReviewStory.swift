@@ -8,7 +8,10 @@ struct YearReviewStory: View {
     private let pages: [YearReviewPage]
     @State private var page = YearReviewPage.overview
     @State private var isUnwrapped = false
-    @State private var showStart: Date?
+    @State private var running: RunningShow?
+    /// The page whose show Share or Close ended; turning the page allows the next show.
+    @State private var stoppedPage: YearReviewPage?
+    @State private var isClosing = false
     @State private var sharedImage: ExportedFile?
     @State private var sharingFailed = false
     @Environment(\.analytics) private var analytics
@@ -58,12 +61,14 @@ struct YearReviewStory: View {
                 .animation(.easeInOut(duration: 0.5), value: page)
         }
         .overlay {
-            if let showStart {
-                YearReviewFireworks(show: page.show, start: showStart, rain: rain)
+            if let running {
+                YearReviewFireworks(show: running.show, start: running.start, rain: running.rain)
             }
         }
-        .task(id: isOpen ? page : nil) { await greetPage() }
-        .accessibilityAction(.escape, onClose)
+        .task(id: ShowCue(page: isOpen ? page : nil, isStopped: stoppedPage == page, reduceMotion: reduceMotion)) {
+            await greetPage()
+        }
+        .accessibilityAction(.escape, close)
         .sheet(item: $sharedImage) { file in
             ActivityShareSheet(url: file.url)
                 .presentationDetents([.medium, .large])
@@ -80,6 +85,7 @@ struct YearReviewStory: View {
     private var isOpen: Bool { isUnwrapped || reduceMotion || isVoiceOverOn }
 
     private func unwrap() {
+        guard !isClosing else { return }
         withAnimation(.easeOut(duration: 0.35)) { isUnwrapped = true }
     }
 
@@ -92,27 +98,41 @@ struct YearReviewStory: View {
         }
     }
 
-    /// Runs the page's show, or with Reduce Motion marks the new page with one soft tap. Turning the page cancels the rest.
+    /// Runs the page's show, or with Reduce Motion marks the new page with one soft tap. A new cue cancels the rest.
     private func greetPage() async {
-        showStart = nil
-        guard isOpen else { return }
+        running = nil
+        guard isOpen, stoppedPage != page else { return }
+        // Turning off the setting that skipped the box must not bring it back.
+        isUnwrapped = true
         guard !reduceMotion else {
             haptics.play(.softImpact)
             return
         }
-        let show = page.show
-        let start = Date()
-        showStart = start
+        let current = RunningShow(show: page.show, rain: rain, start: Date())
+        running = current
         do {
-            for burst in show.bursts {
-                try await Task.sleep(for: .seconds(max(0, burst.time - Date().timeIntervalSince(start))))
-                haptics.play(.burst)
+            for burst in current.show.bursts {
+                try await Task.sleep(for: .seconds(max(0, burst.time - current.age)))
+                // After a stay in the background the bang is long over.
+                if current.age - burst.time < 0.1 { haptics.play(.burst) }
             }
-            try await Task.sleep(for: .seconds(max(0, show.length - Date().timeIntervalSince(start))))
-            showStart = nil
+            try await Task.sleep(for: .seconds(max(0, current.show.length - current.age)))
+            running = nil
         } catch {
-            // The page was turned or the story closed; the next page starts its own show.
+            // The page was turned, the show stopped or the story closed.
         }
+    }
+
+    /// Ends the page's fireworks and their haptics, for Share and Close.
+    private func stopShow() {
+        running = nil
+        stoppedPage = page
+    }
+
+    private func close() {
+        isClosing = true
+        stopShow()
+        onClose()
     }
 
     private var index: Int { pages.firstIndex(of: page) ?? 0 }
@@ -137,7 +157,7 @@ struct YearReviewStory: View {
     }
 
     private var closeButton: some View {
-        Button(action: onClose) {
+        Button(action: close) {
             Image(systemName: "xmark")
                 .font(.system(size: 15, weight: .bold))
                 .frame(width: 44, height: 44)
@@ -179,6 +199,7 @@ struct YearReviewStory: View {
     }
 
     private func share() {
+        stopShow()
         analytics.track(.yearReviewShared)
         do {
             sharedImage = ExportedFile(url: try YearReviewShareImage.write(YearReviewShareContent(review: review)))
@@ -189,11 +210,28 @@ struct YearReviewStory: View {
     }
 }
 
+/// A show on screen, kept with its own start and rain so a page turn never draws one page's show on another's clock.
+private struct RunningShow {
+    let show: YearReviewShow
+    let rain: [String]
+    let start: Date
+
+    var age: TimeInterval { Date().timeIntervalSince(start) }
+}
+
+/// What starts, restarts or ends a show.
+private struct ShowCue: Equatable {
+    let page: YearReviewPage?
+    let isStopped: Bool
+    let reduceMotion: Bool
+}
+
 /// One page: centred while it fits, scrolling when large text or a short window needs more room.
 private struct YearReviewPageView: View {
     let review: YearReview
     let page: YearReviewPage
     let isCurrent: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .largeTitle) private var headlineSize: CGFloat = 52
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -343,11 +381,17 @@ private struct YearReviewPageView: View {
                 .font(Font.app(17, .bold, rounded: true))
             AvatarView(person: leader.person, size: .compact)
                 .accessibilityHidden(true)
-            Text(verbatim: leader.person.name)
-                .font(Font.app(17, .semibold))
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: LocalizedCount.gifts(leader.giftCount))
-                .font(Font.app(15, .regular))
+            // Accessibility text sizes need the row's full width for the name.
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                Text(verbatim: leader.person.name)
+                    .font(Font.app(17, .semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: LocalizedCount.gifts(leader.giftCount))
+                    .font(Font.app(15, .regular))
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)

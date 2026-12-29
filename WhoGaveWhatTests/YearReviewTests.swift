@@ -161,10 +161,10 @@ struct BuildYearReviewTests {
 struct YearReviewShowTests {
     @Test func everyBangIsFeltOnItsOwn() throws {
         for show in [YearReviewShow.opening, .winner, .exchange, .hearts, .month, .finale] {
-            var throttle = HapticThrottle()
-            let played = show.bursts.map { throttle.shouldPlay(.burst, at: $0.time) }
-            #expect(played.allSatisfy { $0 })
-            #expect(show.bursts.map(\.time) == show.bursts.map(\.time).sorted())
+            // Closer bangs would blur into one buzz.
+            for (earlier, later) in zip(show.bursts, show.bursts.dropFirst()) {
+                #expect(later.time - earlier.time >= 0.15)
+            }
             let last = try #require(show.bursts.last)
             #expect(show.length >= last.time + YearReviewShow.sparkLife)
         }

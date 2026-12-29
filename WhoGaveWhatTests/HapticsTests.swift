@@ -87,6 +87,10 @@ struct HapticThrottleTests {
         #expect(played == [true, true, true, true])
     }
 
+    @Test func aFireworkIsFeltRightAfterATick() {
+        #expect(results([(.selection, 0), (.burst, 0.05)]) == [true, true])
+    }
+
     @Test func lightTicksAreDroppedShortlyAfterAnyPlayedHaptic() {
         let played = results([
             (.selection, 0),
