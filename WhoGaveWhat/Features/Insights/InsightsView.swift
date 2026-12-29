@@ -54,7 +54,7 @@ struct InsightsView: View {
                     loadFailure
                     HStack(alignment: .top, spacing: InsightsLayout.columnSpacing) {
                         VStack(alignment: .leading, spacing: 24) {
-                            summarySection
+                            summaryCard
                             compareSection
                         }
                         .frame(maxWidth: .infinity)
@@ -67,7 +67,7 @@ struct InsightsView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     ScreenHeading(title: "Insights", topSpacing: ScreenHeading.scrollViewTopSpacing, bottomSpacing: 0)
                     loadFailure
-                    summarySection
+                    summaryCard
                     balancesSection
                     compareSection
                 }
@@ -97,16 +97,6 @@ struct InsightsView: View {
             LoadFailedCard { composition.reloadData() }
                 .padding(.horizontal, WelcomeMetrics.horizontalInset - InsightsLayout.horizontalPadding)
                 .padding(.top, 8)
-        }
-    }
-
-    /// The year's totals and, once the year has one, the way into its review.
-    private var summarySection: some View {
-        VStack(spacing: 12) {
-            summaryCard
-            if let review = composition.yearReview(for: year) {
-                YearReviewRow(review: review) { composition.openYearReview(review, from: .insights) }
-            }
         }
     }
 

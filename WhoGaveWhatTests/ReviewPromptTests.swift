@@ -288,10 +288,9 @@ struct ReviewPromptCompositionTests {
                 case "gift sheet": composition.router.giftSheet = .create
                 case "year review":
                     let review = BuildYearReviewUseCase().execute(
-                        year: 2026, gifts: composition.data.gifts, people: composition.data.people, selfPersonID: nil,
-                        now: Date(timeIntervalSince1970: 1_800_000_000))
+                        year: 2026, gifts: composition.data.gifts, people: composition.data.people, selfPersonID: nil)
                     #expect(review != nil, "The sample year has a review")
-                    if let review { composition.router.presentYearReview(review, from: .home, isCurrentYear: false) }
+                    if let review { composition.router.presentYearReview(review, isCurrentYear: false) }
                 default: composition.sceneBecameInactive()
                 }
             }, present: { Issue.record("The user has moved on") })

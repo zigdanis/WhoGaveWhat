@@ -11,7 +11,6 @@ final class UserDefaultsPreferencesGateway: PreferencesGateway {
     private let installIDKey = "cloudIconInstallID"
     private let recentInsightsPicksKeyPrefix = "insightsRecentPicks."
     private let reviewPromptKey = "reviewPrompt"
-    private let dismissedYearReviewsKey = "dismissedYearReviews"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -80,13 +79,5 @@ final class UserDefaultsPreferencesGateway: PreferencesGateway {
     func setReviewPromptState(_ state: ReviewPromptState) {
         guard let data = try? JSONEncoder().encode(state) else { return }
         defaults.set(data, forKey: reviewPromptKey)
-    }
-
-    var dismissedYearReviews: Set<Int> {
-        Set(defaults.array(forKey: dismissedYearReviewsKey) as? [Int] ?? [])
-    }
-
-    func setDismissedYearReviews(_ years: Set<Int>) {
-        defaults.set(years.sorted(), forKey: dismissedYearReviewsKey)
     }
 }

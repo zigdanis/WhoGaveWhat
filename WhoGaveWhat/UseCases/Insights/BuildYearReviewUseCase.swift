@@ -75,9 +75,8 @@ struct BuildYearReviewUseCase {
         }
     }
 
-    /// The review of `year`, or nil while it has too few gifts or has not reached its December.
-    func execute(year: Int, gifts: [Gift], people: [Person], selfPersonID: String?, now: Date) -> YearReview? {
-        guard hasReached(year, now: now) else { return nil }
+    /// The review of `year`, or nil while it has too few gifts.
+    func execute(year: Int, gifts: [Gift], people: [Person], selfPersonID: String?) -> YearReview? {
         let yearGifts = insights.gifts(gifts, in: year)
         guard yearGifts.count >= Self.minimumGifts else { return nil }
         let viewpoint = selfPersonID.flatMap { id in people.first { $0.id == id } }
@@ -90,11 +89,6 @@ struct BuildYearReviewUseCase {
             busiestMonth: busiestMonth(yearGifts),
             topOccasion: topOccasion(yearGifts),
             icons: icons(yearGifts))
-    }
-
-    private func hasReached(_ year: Int, now: Date) -> Bool {
-        let current = calendar.component(.year, from: now)
-        return year < current || (year == current && calendar.component(.month, from: now) == 12)
     }
 
     private func directions(gifts: [Gift], viewpointID: String, year: Int) -> YearReview.Directions {

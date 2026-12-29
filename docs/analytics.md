@@ -37,9 +37,8 @@ outside the cases listed under "When nothing is sent". The full list lives in
 | `viewpoint_changed` | `is_set` | "This is me" is switched |
 | `insights_person_picked` | `slot` subject/compareA/compareB | An Insights picker choice |
 | `insights_year_changed` | `is_current_year` | The Insights year menu |
-| `year_review_opened` | `source` home/insights, `is_current_year`, `gifts_count` (gifts in the reviewed year) | The year review opens from Home's seasonal card or the row on Insights |
+| `year_review_opened` | `is_current_year`, `gifts_count` (gifts in the reviewed year) | The year review opens from the gift button on Home |
 | `year_review_shared` | – | Share is tapped on the review's last page; whether the picture was sent is not known |
-| `year_review_dismissed` | – | Not now on Home's year review card, which hides it for that year |
 | `currency_changed` | `currency` | Settings → Default currency (applies to new gifts only) |
 | `privacy_policy_opened`, `licenses_opened` | – | Settings → About |
 | `data_exported` | `people_count`, `gifts_count` | Settings → Export all data wrote the file for the share sheet |

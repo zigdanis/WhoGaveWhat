@@ -9,7 +9,7 @@ on save, and drops light ticks that follow another haptic within 0.12 s (`Haptic
 
 | Moment | Feedback | Played in |
 |--------|----------|-----------|
-| Tap Add a gift or Add person (floating button, or the iPad toolbar button), a button of the welcome card on Home, People or Insights, Try again after a failed load, Not now on the iCloud restore offer, or Open or Not now on Home's year review card | soft impact (0.5) | `FloatingActionButton`, `ToolbarAddButton`, `WelcomeCard`, `RetryButton`, `RestoreOfferCard`, `YearReviewCard` |
+| Tap Add a gift or Add person (floating button, or the iPad toolbar button), a button of the welcome card on Home, People or Insights, Try again after a failed load, Not now on the iCloud restore offer, or the year review's gift button on Home | soft impact (0.5) | `FloatingActionButton`, `ToolbarAddButton`, `WelcomeCard`, `RetryButton`, `RestoreOfferCard`, `YearReviewButton` |
 | A gift is saved, create or edit | success | `AppComposition.saveGift` |
 | A new person is created (an existing name returns that person and plays nothing) | success | `AppComposition.createPerson` |
 | A person is edited and saved | success | `AppComposition.updatePerson` |

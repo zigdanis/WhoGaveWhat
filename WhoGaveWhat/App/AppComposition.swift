@@ -31,9 +31,7 @@ final class AppComposition {
     private let personRoster: PersonRoster
     let buildInsights = BuildInsightsUseCase()
     let buildYearReview = BuildYearReviewUseCase()
-    /// Years whose review "Not now" hid from Home.
-    private(set) var dismissedYearReviews: Set<Int>
-    /// The current day for screens that offer a year review. It moves on when the app comes back or a day
+    /// The current day for Home's offer of a year review. It moves on when the app comes back or a day
     /// begins, so an app left open since November still offers the review in December. It starts at midnight
     /// in the calendar Insights counts years with.
     private(set) var today = Calendar.current.startOfDay(for: Date())
@@ -142,7 +140,6 @@ final class AppComposition {
         self.journalArchive = journalArchive
         self.iCloudBackup = iCloudBackup
         defaultCurrency = preferences.defaultCurrency
-        dismissedYearReviews = preferences.dismissedYearReviews
         router = AppRouter(launchEnvironment: launchEnvironment, analytics: analytics)
         reviewPrompt = Self.makeReviewPrompt(
             preferences: preferences, launchEnvironment: launchEnvironment, launchArguments: launchArguments)
@@ -580,13 +577,6 @@ final class AppComposition {
         if let selfPersonID {
             setSelfPerson(selfPersonID)
         }
-    }
-
-    /// Hides Home's card for that year for good; Insights keeps offering the review.
-    func dismissHomeYearReview(year: Int) {
-        guard dismissedYearReviews.insert(year).inserted else { return }
-        preferences.setDismissedYearReviews(dismissedYearReviews)
-        analytics.track(.yearReviewDismissed)
     }
 
     /// Changes only the currency new gifts start in; saved gifts keep their amounts and currencies.

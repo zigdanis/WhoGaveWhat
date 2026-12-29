@@ -24,13 +24,8 @@ private func gift(
 
 struct BuildYearReviewTests {
     private let useCase = BuildYearReviewUseCase()
-    private let december = day(2026, 12, 1)
-
-    private func review(
-        _ gifts: [Gift], year: Int = 2026, viewpoint: Person? = nil, now: Date? = nil
-    ) -> YearReview? {
-        useCase.execute(
-            year: year, gifts: gifts, people: everyone, selfPersonID: viewpoint?.id, now: now ?? december)
+    private func review(_ gifts: [Gift], viewpoint: Person? = nil) -> YearReview? {
+        useCase.execute(year: 2026, gifts: gifts, people: everyone, selfPersonID: viewpoint?.id)
     }
 
     /// One gift in each of `count` months, all different, so nothing repeats.
@@ -43,17 +38,6 @@ struct BuildYearReviewTests {
     @Test func needsThreeGiftsInThatYear() {
         #expect(review(scattered(2) + scattered(3, year: 2025)) == nil)
         #expect(review(scattered(3))?.giftCount == 3)
-    }
-
-    @Test func theCurrentYearOpensOnTheFirstOfDecember() {
-        #expect(review(scattered(3), now: day(2026, 11, 30)) == nil)
-        #expect(review(scattered(3), now: calendar.startOfDay(for: december)) != nil)
-        #expect(review(scattered(3), now: day(2026, 12, 31)) != nil)
-    }
-
-    @Test func pastYearsAreAlwaysOpenAndFutureOnesNever() {
-        #expect(review(scattered(3, year: 2024), year: 2024, now: day(2026, 6, 1)) != nil)
-        #expect(review(scattered(3, year: 2027), year: 2027, now: day(2026, 12, 31)) == nil)
     }
 
     @Test func seasonRunsFromDecemberThroughJanuary() {
@@ -173,7 +157,7 @@ struct YearReviewShareTests {
         let gifts = (1...3).map { gift("Ring \($0)", from: alice, to: me, on: day(2026, 5, $0), occasion: occasion) }
         return try #require(
             BuildYearReviewUseCase().execute(
-                year: 2026, gifts: gifts, people: everyone, selfPersonID: me.id, now: day(2026, 12, 1)))
+                year: 2026, gifts: gifts, people: everyone, selfPersonID: me.id))
     }
 
     @Test func thePictureLeavesOutTypedOccasionsAndNames() throws {
@@ -193,7 +177,7 @@ struct YearReviewShareTests {
         }
         let review = try #require(
             BuildYearReviewUseCase().execute(
-                year: 2026, gifts: gifts, people: everyone, selfPersonID: nil, now: day(2026, 12, 1)))
+                year: 2026, gifts: gifts, people: everyone, selfPersonID: nil))
         #expect(YearReviewShareContent(review: review).icons == ["🧦⚽️", "🍷"])
     }
 
@@ -222,85 +206,55 @@ struct YearReviewCompositionTests {
     private let december = day(2026, 12, 20)
 
     private func makeComposition(
-        preferences: TestPreferencesGateway? = nil,
-        analytics: AnalyticsGateway = NoopAnalyticsGateway(),
-        launchEnvironment: [String: String] = [:]
+        analytics: AnalyticsGateway = NoopAnalyticsGateway()
     ) throws -> AppComposition {
         // The sample journal has twelve gifts in 2026.
         AppComposition(
-            store: try SwiftDataStore(inMemory: true, seed: true), preferences: preferences ?? TestPreferencesGateway(),
-            intelligence: TestIntelligenceGateway(), launchEnvironment: launchEnvironment, analytics: analytics)
+            store: try SwiftDataStore(inMemory: true, seed: true), preferences: TestPreferencesGateway(),
+            intelligence: TestIntelligenceGateway(), launchEnvironment: [:], analytics: analytics)
     }
 
     @Test func homeOffersTheReviewOnlyInSeason() throws {
         let composition = try makeComposition()
-        #expect(composition.homeYearReview(now: december)?.year == 2026)
-        #expect(composition.homeYearReview(now: day(2027, 1, 15))?.year == 2026)
-        #expect(composition.homeYearReview(now: day(2027, 2, 1)) == nil)
-        #expect(composition.yearReview(for: 2026, now: day(2027, 2, 1)) != nil)
+        #expect(composition.seasonalYearReview(now: december)?.year == 2026)
+        #expect(composition.seasonalYearReview(now: day(2027, 1, 15))?.year == 2026)
+        #expect(composition.seasonalYearReview(now: day(2027, 2, 1)) == nil)
     }
 
     @Test func anAppLeftOpenOffersTheReviewOnceDecemberBegins() throws {
         let composition = try makeComposition()
         composition.refreshToday(now: day(2026, 11, 30))
-        #expect(composition.homeYearReview() == nil)
+        #expect(composition.seasonalYearReview() == nil)
         composition.refreshToday(now: day(2026, 12, 1))
-        #expect(composition.homeYearReview()?.year == 2026)
-        #expect(composition.yearReview(for: 2026) != nil)
+        #expect(composition.seasonalYearReview()?.year == 2026)
         composition.refreshToday(now: day(2027, 2, 1))
-        #expect(composition.homeYearReview() == nil)
+        #expect(composition.seasonalYearReview() == nil)
     }
 
-    @Test func notNowHidesThatYearOnHomeForGoodAndLeavesInsights() throws {
-        let preferences = TestPreferencesGateway()
-        let analytics = RecordingAnalyticsGateway()
-        let composition = try makeComposition(preferences: preferences, analytics: analytics)
-        composition.dismissHomeYearReview(year: 2026)
-        composition.dismissHomeYearReview(year: 2026)
-
-        #expect(analytics.events == [.yearReviewDismissed])
-        #expect(composition.homeYearReview(now: december) == nil)
-        #expect(composition.yearReview(for: 2026, now: december) != nil)
-        #expect(try makeComposition(preferences: preferences).homeYearReview(now: december) == nil)
-
-        preferences.setDismissedYearReviews([2025])
-        #expect(try makeComposition(preferences: preferences).homeYearReview(now: december) != nil)
-    }
-
-    @Test func dismissedYearsSurviveInUserDefaults() {
-        let suiteName = "YearReviewTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        #expect(UserDefaultsPreferencesGateway(defaults: defaults).dismissedYearReviews.isEmpty)
-        UserDefaultsPreferencesGateway(defaults: defaults).setDismissedYearReviews([2025, 2026])
-        #expect(UserDefaultsPreferencesGateway(defaults: defaults).dismissedYearReviews == [2025, 2026])
-    }
-
-    @Test func openingIsTrackedOnceKeepsItsSnapshotAndTheHomeCard() throws {
+    @Test func openingIsTrackedOnceAndKeepsItsSnapshot() throws {
         let analytics = RecordingAnalyticsGateway()
         let composition = try makeComposition(analytics: analytics)
-        let review = try #require(composition.homeYearReview(now: december))
+        let review = try #require(composition.seasonalYearReview(now: december))
 
-        composition.openYearReview(review, from: .home, now: december)
-        composition.openYearReview(review, from: .insights, now: december)
-        #expect(analytics.events == [.yearReviewOpened(source: .home, isCurrentYear: true, giftsCount: 12)])
+        composition.openYearReview(review, now: december)
+        composition.openYearReview(review, now: december)
+        #expect(analytics.events == [.yearReviewOpened(isCurrentYear: true, giftsCount: 12)])
 
         composition.deleteGift(id: "g1", source: .home)
         #expect(composition.router.yearReview == review)
 
         composition.router.dismissYearReview()
         #expect(composition.router.yearReview == nil)
-        let updated = try #require(composition.homeYearReview(now: december))
+        let updated = try #require(composition.seasonalYearReview(now: december))
         #expect(updated.giftCount == 11)
 
-        composition.openYearReview(updated, from: .insights, now: day(2027, 1, 5))
-        #expect(analytics.events.last == .yearReviewOpened(source: .insights, isCurrentYear: false, giftsCount: 11))
+        composition.openYearReview(updated, now: day(2027, 1, 5))
+        #expect(analytics.events.last == .yearReviewOpened(isCurrentYear: false, giftsCount: 11))
     }
 
     @Test func nothingIsOfferedWhileLoadingFails() throws {
         let composition = try makeComposition()
         composition.data.noteLoadFailed()
-        #expect(composition.homeYearReview(now: december) == nil)
-        #expect(composition.yearReview(for: 2026, now: december) == nil)
+        #expect(composition.seasonalYearReview(now: december) == nil)
     }
 }

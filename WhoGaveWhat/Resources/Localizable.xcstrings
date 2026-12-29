@@ -1326,16 +1326,6 @@
         }
       }
     },
-    "Look back at the people and occasions behind your gifts." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вспомните, кто и по какому поводу дарил подарки."
-          }
-        }
-      }
-    },
     "Looking for backups…" : {
       "localizations" : {
         "ru" : {
@@ -1579,16 +1569,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ольга"
-          }
-        }
-      }
-    },
-    "Open" : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Открыть"
           }
         }
       }

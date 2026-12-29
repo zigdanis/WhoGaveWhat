@@ -78,11 +78,10 @@ final class AppRouter {
         analytics.track(.giftSheetOpened(mode: .edit, source: .giftDetail))
     }
 
-    func presentYearReview(_ review: YearReview, from source: YearReviewSource, isCurrentYear: Bool) {
+    func presentYearReview(_ review: YearReview, isCurrentYear: Bool) {
         guard yearReview == nil else { return }
         yearReview = review
-        analytics.track(
-            .yearReviewOpened(source: source, isCurrentYear: isCurrentYear, giftsCount: review.giftCount))
+        analytics.track(.yearReviewOpened(isCurrentYear: isCurrentYear, giftsCount: review.giftCount))
     }
 
     func dismissYearReview() {

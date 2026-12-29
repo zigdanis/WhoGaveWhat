@@ -14,9 +14,6 @@ protocol PreferencesGateway: AnyObject {
     /// Days of use, new gifts and past requests that time the App Store rating request.
     var reviewPromptState: ReviewPromptState { get }
     func setReviewPromptState(_ state: ReviewPromptState)
-    /// Years whose review the user hid from Home.
-    var dismissedYearReviews: Set<Int> { get }
-    func setDismissedYearReviews(_ years: Set<Int>)
 }
 
 extension PreferencesGateway {

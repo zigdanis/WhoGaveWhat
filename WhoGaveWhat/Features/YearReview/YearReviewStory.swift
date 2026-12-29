@@ -312,3 +312,19 @@ private struct SettlingArt: ViewModifier {
         return isCurrent ? .spring(duration: 0.6, bounce: 0.35).delay(0.1) : .linear(duration: 0.01).delay(0.6)
     }
 }
+
+/// The year's gift icons in tiles on a centred line. Decorative, so VoiceOver skips it.
+private struct YearReviewIcons: View {
+    let icons: [String]
+    let size: CGFloat
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: size * 0.35) {
+            ForEach(icons, id: \.self) { icon in
+                GiftSquare(emoji: icon, tint: tint, size: size * 1.8, fontSize: size)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
