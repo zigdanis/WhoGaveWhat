@@ -34,8 +34,9 @@ final class AppComposition {
     /// Years whose review "Not now" hid from Home.
     private(set) var dismissedYearReviews: Set<Int>
     /// The current day for screens that offer a year review. It moves on when the app comes back or a day
-    /// begins, so an app left open since November still offers the review in December.
-    private(set) var today = AppDate.today
+    /// begins, so an app left open since November still offers the review in December. It starts at midnight
+    /// in the calendar Insights counts years with.
+    private(set) var today = Calendar.current.startOfDay(for: Date())
     let rankPickerOptions = RankPickerOptionsUseCase()
 
     convenience init(
@@ -331,7 +332,7 @@ final class AppComposition {
     }
 
     func refreshToday(now: Date = Date()) {
-        let day = Calendar.autoupdatingCurrent.startOfDay(for: now)
+        let day = buildInsights.calendar.startOfDay(for: now)
         if day != today { today = day }
     }
 

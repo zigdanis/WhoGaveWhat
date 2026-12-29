@@ -105,6 +105,8 @@ struct YearReviewStory: View {
     private func showNext() {
         guard pages.indices.contains(index + 1) else { return }
         withAnimation(reduceMotion ? nil : .default) { page = pages[index + 1] }
+        // Next keeps its place, so VoiceOver is told to start over from the new page's number.
+        AccessibilityNotification.ScreenChanged().post()
     }
 
     private func share() {
