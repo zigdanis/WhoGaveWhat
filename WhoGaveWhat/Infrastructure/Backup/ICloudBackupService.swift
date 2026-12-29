@@ -41,12 +41,13 @@ final class ICloudBackupService {
     /// The iCloud account's `ubiquityIdentityToken`, nil without one or in tests.
     @ObservationIgnored private let accountIdentity: () -> NSObject?
     @ObservationIgnored private let analytics: AnalyticsGateway
-    @ObservationIgnored private let debounce: Duration
     @ObservationIgnored private var store: BackupFolderStore?
     @ObservationIgnored private var makeBackup: (() -> DataBackup?)?
-    @ObservationIgnored private var pendingBackup: Task<Void, Never>?
-    @ObservationIgnored private var needsAnotherPass = false
-    @ObservationIgnored private var runningBackup: Task<Void, Never>?
+    @ObservationIgnored private let debounce: Duration
+    @ObservationIgnored private lazy var schedule = BackupSchedule(
+        debounce: debounce,
+        write: { [weak self] in await self?.writeBackupOnce() },
+        onFinish: { [weak self] in self?.watchUpload() })
     /// Changes with the iCloud account, so a write that started for the previous account cannot mark the
     /// new one as backed up.
     @ObservationIgnored private var storeGeneration = 0
@@ -119,19 +120,12 @@ final class ICloudBackupService {
     /// A change was saved: back up once the changes stop for a moment.
     func journalChanged() {
         guard isEnabled, availability != .unavailable else { return }
-        pendingBackup?.cancel()
-        pendingBackup = Task { [weak self, debounce] in
-            try? await Task.sleep(for: debounce)
-            guard !Task.isCancelled else { return }
-            await self?.backUpNow()
-        }
+        schedule.writeAfterPause()
     }
 
     /// The app is going to the background: write a waiting backup now instead of after the pause.
     func flushPendingBackup() {
-        guard let pending = pendingBackup else { return }
-        pending.cancel()
-        pendingBackup = nil
+        guard schedule.cancelPending() else { return }
         let application = UIApplication.shared
         var taskID = UIBackgroundTaskIdentifier.invalid
         taskID = application.beginBackgroundTask(withName: "iCloud backup") {
@@ -144,31 +138,9 @@ final class ICloudBackupService {
         }
     }
 
-    /// Writes the backup now. A call while a write runs waits for it and one more pass, so the backup always
-    /// ends up with the journal as it was when the last call came in.
+    /// Writes the backup now; it ends up with the journal as it was when the last call came in.
     func backUpNow() async {
-        if let running = runningBackup {
-            needsAnotherPass = true
-            await running.value
-            return
-        }
-        let passes = Task { [weak self] in
-            guard let self else { return }
-            repeat {
-                self.needsAnotherPass = false
-                await self.writeBackupOnce()
-            } while self.needsAnotherPass
-        }
-        runningBackup = passes
-        await passes.value
-        runningBackup = nil
-        // A call that came in after the last pass decided to stop, but before this point, joined a finished
-        // task; it still needs its pass.
-        if needsAnotherPass {
-            await backUpNow()
-            return
-        }
-        watchUpload()
+        await schedule.writeNow()
     }
 
     private func writeBackupOnce() async {
@@ -220,8 +192,7 @@ final class ICloudBackupService {
         if enabled {
             journalChanged()
         } else {
-            pendingBackup?.cancel()
-            pendingBackup = nil
+            schedule.cancelPending()
         }
     }
 
@@ -335,8 +306,7 @@ final class ICloudBackupService {
         // Nothing reads or writes the previous account's folder while the new one is located; a write
         // already running finishes there and its result is discarded (see `storeGeneration`).
         store = nil
-        pendingBackup?.cancel()
-        pendingBackup = nil
+        schedule.cancelPending()
         record.forget()
         candidateList = BackupCandidateList()
         uploadState = nil
