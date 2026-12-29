@@ -9,9 +9,13 @@ struct YearReview: Identifiable, Equatable {
     let peopleCount: Int
     /// What the viewpoint person received and gave, as on Insights; nil without a viewpoint.
     let directions: Directions?
-    let topPerson: TopPerson?
+    /// Who gave the most gifts to anyone, up to three, most first. Empty unless the first gave at least two.
+    let topGivers: [PersonCount]
+    /// Who received the most gifts from anyone, counted and limited like `topGivers`.
+    let topRecipients: [PersonCount]
+    /// The person the viewpoint person exchanged the most gifts with; nil without a viewpoint.
+    let closestPerson: PersonCount?
     let busiestMonth: BusiestMonth?
-    let topOccasion: TopOccasion?
     /// The year's distinct gift icons, most frequent first. One icon can be a composite.
     let icons: [String]
 
@@ -22,31 +26,19 @@ struct YearReview: Identifiable, Equatable {
         let givenCount: Int
     }
 
-    struct TopPerson: Equatable {
-        enum Role: Equatable {
-            /// The person the viewpoint person exchanged the most gifts with.
-            case sharedMost
-            /// The person who gave the most gifts to anyone; used without a viewpoint.
-            case gaveMost
-        }
-
+    struct PersonCount: Identifiable, Equatable {
         let person: Person
         let giftCount: Int
-        let role: Role
+
+        var id: String { person.id }
     }
 
     struct BusiestMonth: Equatable {
         /// The first day of the month.
         let start: Date
         let giftCount: Int
-    }
-
-    struct TopOccasion: Equatable {
-        /// The stored name: an English key when it is built in, otherwise the user's own text.
-        let name: String
-        let giftCount: Int
-
-        var isBuiltIn: Bool { OccasionCatalog.builtIn.contains { $0.name == name } }
+        /// That month's distinct gift icons, most frequent first.
+        let icons: [String]
     }
 }
 
@@ -55,6 +47,7 @@ struct BuildYearReviewUseCase {
     static let minimumGifts = 3
     static let minimumHighlightGifts = 2
     static let maximumIcons = 12
+    static let maximumLeaders = 3
 
     let insights: BuildInsightsUseCase
 
@@ -85,9 +78,20 @@ struct BuildYearReviewUseCase {
             giftCount: yearGifts.count,
             peopleCount: Set(yearGifts.flatMap { [$0.giverID, $0.recipientID] }).count,
             directions: viewpoint.map { directions(gifts: gifts, viewpointID: $0.id, year: year) },
-            topPerson: topPerson(gifts: gifts, people: people, viewpointID: viewpoint?.id, year: year),
+            topGivers: leaders(yearGifts.map(\.giverID), people: people),
+            topRecipients: leaders(yearGifts.map(\.recipientID), people: people),
+            closestPerson: viewpoint.flatMap { me in
+                leaders(
+                    yearGifts.compactMap { gift in
+                        switch gift.direction(relativeTo: me.id) {
+                        case .received: gift.giverID
+                        case .given: gift.recipientID
+                        case nil: nil
+                        }
+                    }, people: people
+                ).first
+            },
             busiestMonth: busiestMonth(yearGifts),
-            topOccasion: topOccasion(yearGifts),
             icons: icons(yearGifts))
     }
 
@@ -96,25 +100,20 @@ struct BuildYearReviewUseCase {
         return YearReview.Directions(receivedCount: summary.receivedCount, givenCount: summary.givenCount)
     }
 
-    /// The highest count wins; among equals, the first person by name.
-    private func topPerson(
-        gifts: [Gift], people: [Person], viewpointID: String?, year: Int
-    ) -> YearReview.TopPerson? {
-        let role: YearReview.TopPerson.Role
-        let counts: [String: Int]
-        if let viewpointID {
-            role = .sharedMost
-            let balances = insights.balances(gifts: gifts, people: people, relativeTo: viewpointID, year: year)
-            counts = Dictionary(uniqueKeysWithValues: balances.map { ($0.id, $0.receivedCount + $0.givenCount) })
-        } else {
-            role = .gaveMost
-            counts = insights.gifts(gifts, in: year).reduce(into: [:]) { $0[$1.giverID, default: 0] += 1 }
+    /// The people whose IDs come up most, highest count first; among equals, by name.
+    private func leaders(_ personIDs: [String], people: [Person]) -> [YearReview.PersonCount] {
+        let counts = personIDs.reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
+        let ranked = people.compactMap { person in
+            counts[person.id].map { YearReview.PersonCount(person: person, giftCount: $0) }
         }
-        guard let most = counts.values.max(), most >= Self.minimumHighlightGifts else { return nil }
-        // Two people can share a name, so the ID settles what the name does not.
-        let leaders = people.filter { counts[$0.id] == most }.sorted { $0.id < $1.id }
-        guard let person = insights.alphabetical(leaders).first else { return nil }
-        return YearReview.TopPerson(person: person, giftCount: most, role: role)
+        .sorted { lhs, rhs in
+            if lhs.giftCount != rhs.giftCount { return lhs.giftCount > rhs.giftCount }
+            let order = lhs.person.name.localizedStandardCompare(rhs.person.name)
+            // Two people can share a name, so the ID settles what the name does not.
+            return order == .orderedSame ? lhs.id < rhs.id : order == .orderedAscending
+        }
+        guard let first = ranked.first, first.giftCount >= Self.minimumHighlightGifts else { return [] }
+        return Array(ranked.prefix(Self.maximumLeaders))
     }
 
     /// Among months with equally many gifts, the latest.
@@ -126,19 +125,9 @@ struct BuildYearReviewUseCase {
         guard let top = counts.max(by: { ($0.value, $0.key) < ($1.value, $1.key) }),
             top.value >= Self.minimumHighlightGifts
         else { return nil }
-        return YearReview.BusiestMonth(start: top.key, giftCount: top.value)
-    }
-
-    /// "Just because" and no occasion say nothing about the year, so they never win. Among equals the
-    /// built-in occasions come first, in catalog order, then custom ones by name.
-    private func topOccasion(_ yearGifts: [Gift]) -> YearReview.TopOccasion? {
-        let counts = yearGifts.map(\.occasion)
-            .filter { !$0.isEmpty && $0 != OccasionCatalog.fallback }
-            .reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
-        guard let most = counts.values.max(), most >= Self.minimumHighlightGifts else { return nil }
-        let leaders = counts.filter { $0.value == most }.keys
-        let name = OccasionCatalog.builtIn.map(\.name).first { leaders.contains($0) } ?? leaders.min()
-        return name.map { YearReview.TopOccasion(name: $0, giftCount: most) }
+        return YearReview.BusiestMonth(
+            start: top.key, giftCount: top.value,
+            icons: icons(yearGifts.filter { calendar.isDate($0.date, equalTo: top.key, toGranularity: .month) }))
     }
 
     /// Among equally frequent icons, the one on the newest gift comes first.

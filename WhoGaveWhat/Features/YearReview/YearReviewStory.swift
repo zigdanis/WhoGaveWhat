@@ -1,17 +1,21 @@
 import SwiftUI
 
-/// The year review: one highlight per page, moved by swiping or Next and never on its own, ending with a
-/// picture to share. It shows the review it was opened with.
+/// The year review: a gift box opens onto one highlight per page, moved by swiping or Next and never on its
+/// own, ending with a picture to share. Fireworks greet every page, each bang with a haptic. It shows the review it was opened with.
 struct YearReviewStory: View {
     let review: YearReview
     let onClose: () -> Void
     private let pages: [YearReviewPage]
     @State private var page = YearReviewPage.overview
+    @State private var isUnwrapped = false
+    @State private var showStart: Date?
     @State private var sharedImage: ExportedFile?
     @State private var sharingFailed = false
     @Environment(\.analytics) private var analytics
     @Environment(\.compactVerticalSpace) private var isCompact
+    @Environment(\.haptics) private var haptics
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
 
     init(review: YearReview, onClose: @escaping () -> Void) {
         self.review = review
@@ -22,21 +26,43 @@ struct YearReviewStory: View {
     var body: some View {
         VStack(spacing: isCompact ? 8 : 16) {
             topBar
+                .opacity(isOpen ? 1 : 0)
+                .accessibilityHidden(!isOpen)
+                .overlay(alignment: .trailing) { closeButton.padding(.horizontal, 20) }
             TabView(selection: $page) {
                 ForEach(pages, id: \.self) { item in
-                    YearReviewPageView(review: review, page: item, isCurrent: item == page)
+                    YearReviewPageView(review: review, page: item, isCurrent: isOpen && item == page)
                         .tag(item)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .opacity(isOpen ? 1 : 0)
+            .allowsHitTesting(isOpen)
+            .accessibilityHidden(!isOpen)
             mainButton
+                .opacity(isOpen ? 1 : 0)
+                .disabled(!isOpen)
+                .accessibilityHidden(!isOpen)
+        }
+        .overlay {
+            if !isOpen {
+                YearReviewGiftBox(onOpen: unwrap)
+                    .transition(.scale(scale: 2.4).combined(with: .opacity))
+            }
         }
         .padding(.vertical, isCompact ? 8 : 12)
         .foregroundStyle(Color.onFill)
         .background {
-            LinearGradient(colors: [Color.brandFill, Color.brandDeep], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [page.backdrop.top, page.backdrop.bottom], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
+                .animation(.easeInOut(duration: 0.5), value: page)
         }
+        .overlay {
+            if let showStart {
+                YearReviewFireworks(show: page.show, start: showStart, rain: rain)
+            }
+        }
+        .task(id: isOpen ? page : nil) { await greetPage() }
         .accessibilityAction(.escape, onClose)
         .sheet(item: $sharedImage) { file in
             ActivityShareSheet(url: file.url)
@@ -47,6 +73,45 @@ struct YearReviewStory: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Try again in a moment.")
+        }
+    }
+
+    /// The gift box is all motion, so it is skipped with Reduce Motion and for VoiceOver.
+    private var isOpen: Bool { isUnwrapped || reduceMotion || isVoiceOverOn }
+
+    private func unwrap() {
+        withAnimation(.easeOut(duration: 0.35)) { isUnwrapped = true }
+    }
+
+    private var rain: [String] {
+        switch page.show.rain {
+        case .none: []
+        case .yearGifts: review.icons
+        case .monthGifts: review.busiestMonth?.icons ?? []
+        case .hearts: ["❤️", "💖", "💝"]
+        }
+    }
+
+    /// Runs the page's show, or with Reduce Motion marks the new page with one soft tap. Turning the page cancels the rest.
+    private func greetPage() async {
+        showStart = nil
+        guard isOpen else { return }
+        guard !reduceMotion else {
+            haptics.play(.softImpact)
+            return
+        }
+        let show = page.show
+        let start = Date()
+        showStart = start
+        do {
+            for burst in show.bursts {
+                try await Task.sleep(for: .seconds(max(0, burst.time - Date().timeIntervalSince(start))))
+                haptics.play(.burst)
+            }
+            try await Task.sleep(for: .seconds(max(0, show.length - Date().timeIntervalSince(start))))
+            showStart = nil
+        } catch {
+            // The page was turned or the story closed; the next page starts its own show.
         }
     }
 
@@ -66,18 +131,22 @@ struct YearReviewStory: View {
             .accessibilityLabel("Page \(index + 1) of \(pages.count)")
             .accessibilityIdentifier("year-review.page")
             Spacer()
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .bold))
-                    .frame(width: 44, height: 44)
-                    .background(Color.onFill.opacity(0.18), in: Circle())
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close")
-            .accessibilityIdentifier("year-review.close")
         }
+        .frame(minHeight: 44)
         .padding(.horizontal, 20)
+    }
+
+    private var closeButton: some View {
+        Button(action: onClose) {
+            Image(systemName: "xmark")
+                .font(.system(size: 15, weight: .bold))
+                .frame(width: 44, height: 44)
+                .background(Color.onFill.opacity(0.18), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close")
+        .accessibilityIdentifier("year-review.close")
     }
 
     private var mainButton: some View {
@@ -90,7 +159,7 @@ struct YearReviewStory: View {
                 }
             }
             .font(Font.app(17, .semibold))
-            .foregroundStyle(Color.brandDeep)
+            .foregroundStyle(page.backdrop.bottom)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(Color.onFill, in: Capsule())
             .contentShape(Capsule())
@@ -148,11 +217,12 @@ private struct YearReviewPageView: View {
         switch page {
         case .overview:
             VStack(spacing: 28) {
-                iconGrid
-                texts(
-                    caption: Text("Your \(String(review.year)) in gifts"),
-                    headline: LocalizedCount.gifts(review.giftCount),
-                    detail: Text("\(review.peopleCount) people gave or received them"))
+                iconGrid(review.icons, size: 32)
+                texts(caption: Text("Your \(String(review.year)) in gifts")) {
+                    countUp(review.giftCount, text: LocalizedCount.gifts)
+                } detail: {
+                    Text("\(review.peopleCount) people gave or received them")
+                }
             }
         case .directions:
             if let directions = review.directions {
@@ -162,41 +232,30 @@ private struct YearReviewPageView: View {
                     directionTile(.given, count: directions.givenCount)
                 }
             }
-        case .topPerson:
-            if let top = review.topPerson {
+        case .topGivers:
+            leaderboard(Text("Top giver of the year"), leaders: review.topGivers)
+        case .topRecipients:
+            leaderboard(Text("Top recipient of the year"), leaders: review.topRecipients)
+        case .closestPerson:
+            if let closest = review.closestPerson {
                 VStack(spacing: 28) {
-                    AvatarView(person: top.person, size: .hero)
-                        .overlay(Circle().strokeBorder(Color.onFill, lineWidth: 4))
-                        .modifier(settling)
-                        .accessibilityHidden(true)
-                    switch top.role {
-                    case .sharedMost:
-                        texts(
-                            caption: Text("Your gift person of the year"), headline: top.person.name,
-                            detail: Text("\(top.giftCount) gifts between you two"))
-                    case .gaveMost:
-                        texts(
-                            caption: Text("Gave the most gifts"), headline: top.person.name,
-                            detail: Text(verbatim: LocalizedCount.gifts(top.giftCount)))
+                    portrait(closest.person)
+                    texts(caption: Text("Your gift person of the year")) {
+                        Text(verbatim: closest.person.name)
+                    } detail: {
+                        Text("\(closest.giftCount) gifts between you two")
                     }
                 }
             }
         case .busiestMonth:
             if let month = review.busiestMonth {
                 VStack(spacing: 28) {
-                    symbol("calendar")
-                    texts(
-                        caption: Text("Busiest month"), headline: month.title(),
-                        detail: Text(verbatim: LocalizedCount.gifts(month.giftCount)))
-                }
-            }
-        case .topOccasion:
-            if let occasion = review.topOccasion {
-                VStack(spacing: 28) {
-                    symbol("party.popper.fill")
-                    texts(
-                        caption: Text("Top occasion"), headline: occasion.title,
-                        detail: Text(verbatim: LocalizedCount.gifts(occasion.giftCount)))
+                    iconGrid(Array(month.icons.prefix(8)), size: 32)
+                    texts(caption: Text("Busiest month")) {
+                        Text(verbatim: month.title())
+                    } detail: {
+                        countUp(month.giftCount, text: LocalizedCount.gifts)
+                    }
                 }
             }
         case .share:
@@ -223,40 +282,105 @@ private struct YearReviewPageView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func texts(caption: Text, headline: String, detail: Text) -> some View {
+    private func texts(
+        caption: Text, @ViewBuilder headline: () -> some View, @ViewBuilder detail: () -> some View
+    ) -> some View {
         VStack(spacing: 8) {
             self.caption(caption)
-            Text(verbatim: headline)
+            headline()
                 .font(.system(size: headlineSize, weight: .bold, design: .rounded))
                 .multilineTextAlignment(.center)
                 .lineLimit(8)
                 .minimumScaleFactor(0.4)
-            detail
+            detail()
                 .font(Font.app(18, .regular))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private func symbol(_ name: String) -> some View {
-        Image(systemName: name)
-            .font(.system(size: 52, weight: .semibold))
-            .frame(width: AvatarSize.hero.points, height: AvatarSize.hero.points)
-            .background(Color.onFill.opacity(0.16), in: Circle())
+    /// The count climbs from zero each time the page comes forward.
+    private func countUp(_ count: Int, text: @escaping (Int) -> String) -> some View {
+        CountUpText(value: isCurrent || reduceMotion ? Double(count) : 0, count: count, text: text)
+            .animation(
+                reduceMotion
+                    ? nil : isCurrent ? .easeOut(duration: 1.1).delay(0.15) : .linear(duration: 0.01).delay(0.6),
+                value: isCurrent)
+    }
+
+    /// The winner under a crown, then the runners-up.
+    @ViewBuilder
+    private func leaderboard(_ title: Text, leaders: [YearReview.PersonCount]) -> some View {
+        if let winner = leaders.first {
+            VStack(spacing: 28) {
+                portrait(winner.person)
+                    .overlay(alignment: .top) {
+                        Text(verbatim: "👑")
+                            .font(.system(size: 54))
+                            .modifier(PopIn(isCurrent: isCurrent, reduceMotion: reduceMotion, order: 5))
+                            .offset(y: -42)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.top, 36)
+                texts(caption: title) {
+                    Text(verbatim: winner.person.name)
+                } detail: {
+                    countUp(winner.giftCount, text: LocalizedCount.gifts)
+                }
+                VStack(spacing: 10) {
+                    ForEach(Array(leaders.dropFirst().enumerated()), id: \.element.id) { index, leader in
+                        runnerUp(leader, place: index + 2)
+                            .modifier(PopIn(isCurrent: isCurrent, reduceMotion: reduceMotion, order: 8 + 2 * index))
+                    }
+                }
+            }
+        }
+    }
+
+    private func runnerUp(_ leader: YearReview.PersonCount, place: Int) -> some View {
+        HStack(spacing: 12) {
+            Text(verbatim: "\(place)")
+                .font(Font.app(17, .bold, rounded: true))
+            AvatarView(person: leader.person, size: .compact)
+                .accessibilityHidden(true)
+            Text(verbatim: leader.person.name)
+                .font(Font.app(17, .semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(verbatim: LocalizedCount.gifts(leader.giftCount))
+                .font(Font.app(15, .regular))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(
+            Color.onFill.opacity(0.16),
+            in: RoundedRectangle(cornerRadius: DesignMetrics.radiusLarge, style: .continuous)
+        )
+        .accessibilityElement(children: .combine)
+    }
+
+    private func portrait(_ person: Person) -> some View {
+        AvatarView(person: person, size: .hero)
+            .overlay(Circle().strokeBorder(Color.onFill, lineWidth: 4))
             .modifier(settling)
             .accessibilityHidden(true)
     }
 
-    private var iconGrid: some View {
-        let rows = stride(from: 0, to: review.icons.count, by: 4).map {
-            Array(review.icons[$0..<min($0 + 4, review.icons.count)])
-        }
+    /// Gift icons, four to a row, that drop in one after another.
+    private func iconGrid(_ icons: [String], size: CGFloat) -> some View {
+        let rows = stride(from: 0, to: icons.count, by: 4).map { Array($0..<min($0 + 4, icons.count)) }
         return VStack(spacing: 12) {
             ForEach(rows, id: \.self) { row in
-                YearReviewIcons(icons: row, size: 32, tint: Color.onFill.opacity(0.16))
+                HStack(spacing: size * 0.35) {
+                    ForEach(row, id: \.self) { index in
+                        GiftSquare(
+                            emoji: icons[index], tint: Color.onFill.opacity(0.16), size: size * 1.8, fontSize: size
+                        )
+                        .modifier(PopIn(isCurrent: isCurrent, reduceMotion: reduceMotion, order: index))
+                    }
+                }
             }
         }
-        .modifier(settling)
+        .accessibilityHidden(true)
     }
 
     private func directionTile(_ direction: GiftDirection, count: Int) -> some View {
@@ -264,7 +388,7 @@ private struct YearReviewPageView: View {
             if let label = direction.appearance.label {
                 Text(label).font(Font.app(18, .semibold))
             }
-            Text(verbatim: LocalizedCount.gifts(count))
+            countUp(count, text: LocalizedCount.gifts)
                 .font(.system(size: headlineSize * 0.8, weight: .bold, design: .rounded))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
@@ -313,18 +437,82 @@ private struct SettlingArt: ViewModifier {
     }
 }
 
-/// The year's gift icons in tiles on a centred line. Decorative, so VoiceOver skips it.
-private struct YearReviewIcons: View {
-    let icons: [String]
-    let size: CGFloat
-    let tint: Color
+/// Pops one piece in after the pieces before it, turning upright as it lands.
+private struct PopIn: ViewModifier {
+    let isCurrent: Bool
+    let reduceMotion: Bool
+    let order: Int
+
+    func body(content: Content) -> some View {
+        let hasLanded = isCurrent || reduceMotion
+        content
+            .scaleEffect(hasLanded ? 1 : 0.2)
+            .rotationEffect(.degrees(hasLanded ? 0 : -40))
+            .animation(animation, value: isCurrent)
+    }
+
+    private var animation: Animation? {
+        if reduceMotion { return nil }
+        return isCurrent
+            ? .spring(duration: 0.55, bounce: 0.5).delay(0.15 + 0.06 * Double(order))
+            : .linear(duration: 0.01).delay(0.6)
+    }
+}
+
+/// A count on its way to `count`. VoiceOver reads only where it ends.
+private struct CountUpText: View, Animatable {
+    var value: Double
+    let count: Int
+    let text: (Int) -> String
+
+    nonisolated var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
 
     var body: some View {
-        HStack(spacing: size * 0.35) {
-            ForEach(icons, id: \.self) { icon in
-                GiftSquare(emoji: icon, tint: tint, size: size * 1.8, fontSize: size)
+        Text(verbatim: text(Int(value.rounded())))
+            .monospacedDigit()
+            .accessibilityLabel(text(count))
+    }
+}
+
+/// The closed gift the story starts with. It shakes harder and harder, then opens by itself; a tap opens it sooner.
+private struct YearReviewGiftBox: View {
+    let onOpen: () -> Void
+    @State private var tilt = 0.0
+    @State private var swelling = 1.0
+    @Environment(\.haptics) private var haptics
+
+    var body: some View {
+        Button(action: onOpen) {
+            Text(verbatim: "🎁")
+                .font(.system(size: 150))
+                .rotationEffect(.degrees(tilt), anchor: .bottom)
+                .scaleEffect(swelling)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // The close button above stays reachable.
+        .padding(.top, 70)
+        .accessibilityIdentifier("year-review.gift-box")
+        .task {
+            do {
+                try await Task.sleep(for: .seconds(0.45))
+                for shake in 1...7 {
+                    let reach = 4 + 2 * Double(shake)
+                    withAnimation(.easeInOut(duration: 0.14)) {
+                        tilt = shake.isMultiple(of: 2) ? reach : -reach
+                        swelling = 1 + 0.03 * Double(shake)
+                    }
+                    haptics.play(.selection)
+                    try await Task.sleep(for: .seconds(0.15))
+                }
+                onOpen()
+            } catch {
+                // Tapped open or closed first.
             }
         }
-        .accessibilityHidden(true)
     }
 }

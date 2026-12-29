@@ -1,24 +1,51 @@
-import Foundation
+import SwiftUI
 
 /// The story's pages. A highlight the year does not have gets no page.
 enum YearReviewPage: Hashable {
     case overview
     case directions
-    case topPerson
+    case topGivers
+    case topRecipients
+    case closestPerson
     case busiestMonth
-    case topOccasion
     case share
 
     static func pages(for review: YearReview) -> [YearReviewPage] {
         var pages = [YearReviewPage.overview]
+        if !review.topGivers.isEmpty { pages.append(.topGivers) }
+        if !review.topRecipients.isEmpty { pages.append(.topRecipients) }
         // A viewpoint outside every gift of the year would only read as two zeros.
         if let directions = review.directions, directions.receivedCount + directions.givenCount > 0 {
             pages.append(.directions)
         }
-        if review.topPerson != nil { pages.append(.topPerson) }
+        if review.closestPerson != nil { pages.append(.closestPerson) }
         if review.busiestMonth != nil { pages.append(.busiestMonth) }
-        if review.topOccasion != nil { pages.append(.topOccasion) }
         return pages + [.share]
+    }
+
+    /// The page's backdrop from top to bottom, the same in light and dark mode. Every shade is deep enough
+    /// for white text.
+    var backdrop: (top: Color, bottom: Color) {
+        switch self {
+        case .overview, .share: (Color.brandFill, Color.brandDeep)
+        case .topGivers: (Color(hex: 0x7A3FB0), Color(hex: 0x3D1A63))
+        case .topRecipients: (Color(hex: 0xB8235A), Color(hex: 0x5E0F2D))
+        case .directions: (Color(hex: 0x1D5FA8), Color(hex: 0x0E2F5C))
+        case .closestPerson: (Color(hex: 0xA83232), Color(hex: 0x561414))
+        case .busiestMonth: (Color(hex: 0x9C4510), Color(hex: 0x512005))
+        }
+    }
+
+    /// The fireworks that greet the page.
+    var show: YearReviewShow {
+        switch self {
+        case .overview: .opening
+        case .topGivers, .topRecipients: .winner
+        case .share: .finale
+        case .directions: .exchange
+        case .closestPerson: .hearts
+        case .busiestMonth: .month
+        }
     }
 }
 
@@ -27,12 +54,5 @@ extension YearReview.BusiestMonth {
     func title(locale: Locale = .current) -> String {
         let name = start.formatted(Date.FormatStyle.dateTime.month(.wide).locale(locale))
         return name.prefix(1).uppercased(with: locale) + name.dropFirst()
-    }
-}
-
-extension YearReview.TopOccasion {
-    /// The built-in occasion in the app's language, or the user's own text as typed.
-    var title: String {
-        isBuiltIn ? String(localized: String.LocalizationValue(name)) : name
     }
 }

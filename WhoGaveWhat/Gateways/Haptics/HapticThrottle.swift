@@ -10,7 +10,7 @@ struct HapticThrottle {
         switch feedback {
         case .success, .warning, .error:
             break
-        case .selection, .softImpact:
+        case .selection, .softImpact, .burst:
             if let lastPlayed, now - lastPlayed < minimumInterval { return false }
         }
         lastPlayed = now

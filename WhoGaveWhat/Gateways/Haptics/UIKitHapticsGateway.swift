@@ -7,6 +7,7 @@ final class UIKitHapticsGateway: HapticsGateway {
     private var throttle = HapticThrottle()
     private lazy var notification = UINotificationFeedbackGenerator()
     private lazy var selection = UISelectionFeedbackGenerator()
+    private lazy var burst = UIImpactFeedbackGenerator(style: .heavy)
     private lazy var softImpact = UIImpactFeedbackGenerator(style: .soft)
 
     func play(_ feedback: HapticFeedback) {
@@ -17,6 +18,7 @@ final class UIKitHapticsGateway: HapticsGateway {
         case .error: notification.notificationOccurred(.error)
         case .selection: selection.selectionChanged()
         case .softImpact: softImpact.impactOccurred(intensity: 0.5)
+        case .burst: burst.impactOccurred()
         }
     }
 }

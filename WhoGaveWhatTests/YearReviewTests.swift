@@ -75,18 +75,18 @@ struct BuildYearReviewTests {
             gift("4", from: bob, to: alice, on: day(2026, 4, 1)),
             gift("5", from: bob, to: me, on: day(2026, 5, 1))
         ]
-        #expect(review(gifts, viewpoint: me)?.topPerson == .init(person: alice, giftCount: 2, role: .sharedMost))
+        #expect(review(gifts, viewpoint: me)?.closestPerson == .init(person: alice, giftCount: 2))
 
         let withoutViewpoint = try #require(review(gifts))
         #expect(withoutViewpoint.directions == nil)
-        #expect(withoutViewpoint.topPerson == .init(person: bob, giftCount: 3, role: .gaveMost))
+        #expect(withoutViewpoint.closestPerson == nil)
     }
 
     @Test func aViewpointThatNoLongerExistsCountsAsNone() throws {
         let stranger = Person(id: "gone", name: "Gone", colorHex: 0)
         let review = try #require(review(scattered(3), viewpoint: stranger))
         #expect(review.directions == nil)
-        #expect(review.topPerson?.role == .gaveMost)
+        #expect(review.closestPerson == nil)
     }
 
     @Test func tiesAreSettledTheSameWayWhateverTheOrder() throws {
@@ -100,22 +100,28 @@ struct BuildYearReviewTests {
         ]
         for order in [gifts, gifts.reversed()] {
             let review = try #require(review(order, viewpoint: me))
-            #expect(review.topPerson?.person == alice)
+            #expect(review.closestPerson?.person == alice)
+            #expect(review.topGivers.map(\.person) == [alice, bob, me])
+            #expect(review.topRecipients.map(\.person) == [me, alice, bob])
+            #expect(review.busiestMonth?.icons == ["🍷"])
             #expect(review.busiestMonth?.start == calendar.startOfDay(for: day(2026, 8, 1)))
-            #expect(review.topOccasion == .init(name: "Birthday", giftCount: 2))
             #expect(review.icons == ["🍷", "📚", "🎁", "🧦⚽️"])
         }
     }
 
-    @Test func occasionSkipsTheFallbackAndKeepsCustomOnes() {
-        let dates = (1...5).map { day(2026, $0, 1) }
-        func gifts(_ occasions: [String]) -> [Gift] {
-            zip(occasions, dates).map { gift("\($1)", from: alice, to: bob, on: $1, occasion: $0) }
+    @Test func leadersCountEveryGiftWhoeverTheViewpointIs() throws {
+        let gifts = [
+            gift("1", from: alice, to: bob, on: day(2026, 1, 1)),
+            gift("2", from: alice, to: bob, on: day(2026, 2, 1)),
+            gift("3", from: alice, to: me, on: day(2026, 3, 1)),
+            gift("4", from: bob, to: me, on: day(2026, 4, 1)),
+            gift("old", from: bob, to: me, on: day(2025, 4, 1))
+        ]
+        for viewpoint in [nil, me, bob] {
+            let review = try #require(review(gifts, viewpoint: viewpoint))
+            #expect(review.topGivers == [.init(person: alice, giftCount: 3), .init(person: bob, giftCount: 1)])
+            #expect(review.topRecipients == [.init(person: bob, giftCount: 2), .init(person: me, giftCount: 2)])
         }
-        #expect(review(gifts(["Just because", "Just because", "Just because", ""]))?.topOccasion == nil)
-        let custom = review(gifts(["Just because", "Just because", "Just because", "Name day", "Name day"]))?.topOccasion
-        #expect(custom == .init(name: "Name day", giftCount: 2))
-        #expect(custom?.isBuiltIn == false)
     }
 
     @Test func iconsAreLimited() {
@@ -133,9 +139,10 @@ struct BuildYearReviewTests {
             gift("3", from: me, to: alice, on: day(2026, 3, 1))
         ]
         let review = try #require(review(gifts))
-        #expect(review.topPerson == nil)
+        #expect(review.topGivers.isEmpty)
+        #expect(review.topRecipients.isEmpty)
+        #expect(review.closestPerson == nil)
         #expect(review.busiestMonth == nil)
-        #expect(review.topOccasion == nil)
         #expect(YearReviewPage.pages(for: review) == [.overview, .share])
     }
 
@@ -143,11 +150,24 @@ struct BuildYearReviewTests {
         let gifts = (1...3).map { gift("\($0)", from: alice, to: me, on: day(2026, 5, $0), occasion: "Birthday") }
         #expect(
             YearReviewPage.pages(for: try #require(review(gifts, viewpoint: me)))
-                == [.overview, .directions, .topPerson, .busiestMonth, .topOccasion, .share])
+                == [.overview, .topGivers, .topRecipients, .directions, .closestPerson, .busiestMonth, .share])
         // Bob took no part, so two zeros would say nothing.
         #expect(
             YearReviewPage.pages(for: try #require(review(gifts, viewpoint: bob)))
-                == [.overview, .busiestMonth, .topOccasion, .share])
+                == [.overview, .topGivers, .topRecipients, .busiestMonth, .share])
+    }
+}
+
+struct YearReviewShowTests {
+    @Test func everyBangIsFeltOnItsOwn() throws {
+        for show in [YearReviewShow.opening, .winner, .exchange, .hearts, .month, .finale] {
+            var throttle = HapticThrottle()
+            let played = show.bursts.map { throttle.shouldPlay(.burst, at: $0.time) }
+            #expect(played.allSatisfy { $0 })
+            #expect(show.bursts.map(\.time) == show.bursts.map(\.time).sorted())
+            let last = try #require(show.bursts.last)
+            #expect(show.length >= last.time + YearReviewShow.sparkLife)
+        }
     }
 }
 
@@ -160,14 +180,11 @@ struct YearReviewShareTests {
                 year: 2026, gifts: gifts, people: everyone, selfPersonID: me.id))
     }
 
-    @Test func thePictureLeavesOutTypedOccasionsAndNames() throws {
+    @Test func thePictureLeavesOutNamesAmountsAndOccasions() throws {
         let custom = YearReviewShareContent(review: try review(occasion: "Alice's secret party"))
-        #expect(custom.topOccasion == nil)
         #expect(!String(describing: custom).contains("Alice"))
         #expect(!String(describing: custom).contains("777"))
-
-        let builtIn = YearReviewShareContent(review: try review(occasion: "Birthday"))
-        #expect(builtIn.topOccasion == String(localized: "Birthday"))
+        #expect(!String(describing: custom).contains("party"))
     }
 
     @Test func thePictureKeepsOnlyEmojiIcons() throws {
