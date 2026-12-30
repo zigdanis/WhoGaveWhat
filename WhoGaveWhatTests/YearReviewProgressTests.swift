@@ -65,6 +65,11 @@ struct YearReviewProgressTests {
         expectArrival(standard, taps: false)
         #expect(progress.celebration(standard) == nil)
 
+        // A swipe taken back before the other page arrived does not count as a turn.
+        progress.page = .directions
+        progress.page = .overview
+        #expect(progress.celebration(standard) == nil)
+
         progress.page = .share
         expectArrival(standard, taps: false)
         #expect(progress.celebration(standard) == .fireworks(rockets: 7))
