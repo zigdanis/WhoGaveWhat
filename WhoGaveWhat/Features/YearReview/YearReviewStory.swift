@@ -5,12 +5,7 @@ import SwiftUI
 struct YearReviewStory: View {
     let review: YearReview
     let onClose: () -> Void
-    private let pages: [YearReviewPage]
-    @State private var page = YearReviewPage.overview
-    @State private var isUnwrapped = false
-    /// The page whose celebration Share, Close or the background ended; turning the page allows the next one.
-    @State private var stoppedPage: YearReviewPage?
-    @State private var isClosing = false
+    @State private var progress: YearReviewProgress
     @State private var sharedImage: ExportedFile?
     @State private var sharingFailed = false
     @Environment(\.analytics) private var analytics
@@ -23,7 +18,7 @@ struct YearReviewStory: View {
     init(review: YearReview, onClose: @escaping () -> Void) {
         self.review = review
         self.onClose = onClose
-        pages = YearReviewPage.pages(for: review)
+        _progress = State(initialValue: YearReviewProgress(review: review))
     }
 
     var body: some View {
@@ -32,8 +27,8 @@ struct YearReviewStory: View {
                 .opacity(isOpen ? 1 : 0)
                 .accessibilityHidden(!isOpen)
                 .overlay(alignment: .trailing) { closeButton.padding(.horizontal, 20) }
-            TabView(selection: $page) {
-                ForEach(pages, id: \.self) { item in
+            TabView(selection: $progress.page) {
+                ForEach(progress.pages, id: \.self) { item in
                     YearReviewPageView(review: review, page: item, isCurrent: isOpen && item == page)
                         .tag(item)
                 }
@@ -49,7 +44,7 @@ struct YearReviewStory: View {
         }
         .overlay {
             if !isOpen {
-                YearReviewGiftBox(isClosing: isClosing, onOpen: unwrap)
+                YearReviewGiftBox(isClosing: progress.isClosing, onOpen: unwrap)
                     .transition(.scale(scale: 2.4).combined(with: .opacity))
             }
         }
@@ -75,7 +70,7 @@ struct YearReviewStory: View {
         .task(id: Arrival(page: isOpen ? page : nil, reduceMotion: reduceMotion), greetPage)
         .onChange(of: scenePhase) { _, phase in
             // After a stay in the background the rockets would all go off at once.
-            if phase == .background { stoppedPage = page }
+            if phase == .background { progress.stopCelebration() }
         }
         .accessibilityAction(.escape, close)
         .sheet(item: $sharedImage) { file in
@@ -90,41 +85,31 @@ struct YearReviewStory: View {
         }
     }
 
-    /// The gift box is all motion, so it is skipped with Reduce Motion and for VoiceOver.
-    private var isOpen: Bool { isUnwrapped || reduceMotion || isVoiceOverOn }
+    private var settings: YearReviewProgress.Settings {
+        YearReviewProgress.Settings(reduceMotion: reduceMotion, isVoiceOverOn: isVoiceOverOn)
+    }
+
+    private var page: YearReviewPage { progress.page }
+    private var isOpen: Bool { progress.isOpen(settings) }
+    private var celebration: YearReviewCelebration? { progress.celebration(settings) }
 
     private func unwrap() {
-        guard !isClosing else { return }
-        withAnimation(.easeOut(duration: 0.35)) { isUnwrapped = true }
+        withAnimation(.easeOut(duration: 0.35)) { progress.unwrap() }
     }
 
-    /// The celebration of the page on screen, unless it was stopped.
-    private var celebration: YearReviewCelebration? {
-        guard isOpen, !isClosing, !reduceMotion, stoppedPage != page else { return nil }
-        return page.celebration(for: review)
-    }
-
-    /// Marks a page that has no celebration, or comes forward with Reduce Motion, with one soft tap.
     @Sendable private func greetPage() async {
-        guard isOpen, !isClosing else { return }
-        // Turning off the setting that skipped the box must not bring it back.
-        isUnwrapped = true
-        if stoppedPage != page { stoppedPage = nil }
-        if celebration == nil, stoppedPage == nil { haptics.play(.softImpact) }
+        if progress.arrive(settings) { haptics.play(.softImpact) }
     }
 
     private func close() {
-        isClosing = true
-        stoppedPage = page
+        progress.close()
         onClose()
     }
-
-    private var index: Int { pages.firstIndex(of: page) ?? 0 }
 
     private var topBar: some View {
         HStack(spacing: 12) {
             HStack(spacing: 6) {
-                ForEach(pages, id: \.self) { item in
+                ForEach(progress.pages, id: \.self) { item in
                     Capsule()
                         .fill(Color.onFill.opacity(item == page ? 1 : 0.35))
                         .frame(width: item == page ? 22 : 8, height: 8)
@@ -132,7 +117,7 @@ struct YearReviewStory: View {
             }
             .animation(reduceMotion ? nil : .snappy, value: page)
             .accessibilityElement()
-            .accessibilityLabel("Page \(index + 1) of \(pages.count)")
+            .accessibilityLabel("Page \(progress.index + 1) of \(progress.pages.count)")
             .accessibilityIdentifier("year-review.page")
             Spacer()
         }
@@ -176,14 +161,14 @@ struct YearReviewStory: View {
     }
 
     private func showNext() {
-        guard pages.indices.contains(index + 1) else { return }
-        withAnimation(reduceMotion ? nil : .default) { page = pages[index + 1] }
+        let hasMoved = withAnimation(reduceMotion ? nil : .default) { progress.showNext() }
+        guard hasMoved else { return }
         // Next keeps its place, so VoiceOver is told to start over from the new page's number.
         AccessibilityNotification.ScreenChanged().post()
     }
 
     private func share() {
-        stoppedPage = page
+        progress.stopCelebration()
         analytics.track(.yearReviewShared)
         do {
             sharedImage = ExportedFile(url: try YearReviewShareImage.write(YearReviewShareContent(review: review)))
