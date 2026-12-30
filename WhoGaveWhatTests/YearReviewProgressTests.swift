@@ -95,6 +95,9 @@ struct YearReviewProgressTests {
         progress.close()
         #expect(progress.isOpen(standard))
         #expect(progress.celebration(standard) == nil)
+        // A swipe that settles while the story closes sets nothing off either.
+        progress.page = .share
+        #expect(progress.celebration(standard) == nil)
         progress.page = .directions
         expectArrival(standard, taps: false)
     }
