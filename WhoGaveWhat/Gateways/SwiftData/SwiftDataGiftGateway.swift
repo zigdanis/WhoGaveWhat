@@ -21,67 +21,15 @@ final class SwiftDataGiftGateway: GiftGateway {
     }
 
     func save(_ gift: Gift) throws {
-        guard gift.giverID != gift.recipientID else {
-            throw SwiftDataPersistenceError.identicalGiftEndpoints(id: gift.giverID)
-        }
-        guard let giver = try context.person(id: gift.giverID) else {
-            throw SwiftDataPersistenceError.missingPerson(endpoint: .giver, id: gift.giverID)
-        }
-        guard let recipient = try context.person(id: gift.recipientID) else {
-            throw SwiftDataPersistenceError.missingPerson(endpoint: .recipient, id: gift.recipientID)
-        }
-
-        let storedGift: StoredGift
-        if let existing = try fetchGift(id: gift.id) {
-            storedGift = existing
-        } else {
-            storedGift = StoredGift(
-                id: gift.id,
-                emoji: gift.emoji,
-                name: gift.name,
-                giver: giver,
-                recipient: recipient,
-                paidByYou: gift.paidByYou,
-                occasion: gift.occasion,
-                date: gift.date,
-                value: gift.value,
-                createdAt: gift.createdAt,
-                emojiPickedByUser: gift.emojiPickedByUser,
-                lastSavedAt: gift.lastSavedAt,
-                currencyCode: gift.currency.code
-            )
-            context.insert(storedGift)
-        }
-        storedGift.emoji = gift.emoji
-        storedGift.name = gift.name
-        storedGift.giver = giver
-        storedGift.recipient = recipient
-        storedGift.paidByYou = gift.paidByYou
-        storedGift.occasion = gift.occasion
-        storedGift.date = gift.date
-        storedGift.value = gift.value
-        storedGift.currencyCode = gift.currency.code
-        storedGift.createdAt = gift.createdAt
-        storedGift.emojiPickedByUser = gift.emojiPickedByUser
-        storedGift.lastSavedAt = gift.lastSavedAt
+        try context.store(gift)
         try context.saveOrRollBack()
     }
 
     func deleteGift(id: String) throws {
-        if let gift = try fetchGift(id: id) {
+        if let gift = try context.gift(id: id) {
             context.delete(gift)
             try context.saveOrRollBack()
         }
-    }
-
-    private func fetchGift(id: String) throws -> StoredGift? {
-        let requestedID = id
-        var descriptor = FetchDescriptor<StoredGift>(
-            predicate: #Predicate { gift in
-                gift.id == requestedID
-            })
-        descriptor.fetchLimit = 1
-        return try context.fetch(descriptor).first
     }
 }
 
