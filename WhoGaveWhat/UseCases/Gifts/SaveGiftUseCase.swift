@@ -3,8 +3,10 @@ import Foundation
 struct SaveGiftInput: Equatable {
     var editingGiftID: String?
     var name: String
-    var emoji: String?
-    var aiEmoji: String?
+    /// In an edit that keeps the stored icon (`GiftIcon.keepsStored`), the gift may have received a newer one
+    /// while the sheet was open. `AppComposition.saveGift` brings it in with `keepingStoredIcon(of:)` after
+    /// reloading the records; this use case writes the input as given and does not read the store.
+    var icon: GiftIcon
     var value: Int?
     var valueTouched: Bool
     var estimatedValue: Int?
@@ -18,11 +20,6 @@ struct SaveGiftInput: Equatable {
     var occasion: String?
     var date: Date
     var createdAt: Date?
-    /// In an edit: the inferred icon is still the stored one. The gift keeps the icon stored when it is
-    /// saved, which may be newer than `aiEmoji` if a late icon arrived while the sheet was open.
-    /// `AppComposition.saveGift` resolves it into `aiEmoji` with `keepingStoredIcon(of:)` after reloading
-    /// the records; this use case writes the input as given and does not read the store.
-    var keepsStoredEmoji = false
 
     var canSave: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty
@@ -33,15 +30,13 @@ struct SaveGiftInput: Equatable {
 }
 
 extension SaveGiftInput {
-    /// The input with `aiEmoji` set to the icon the edited gift has in `gifts` when it keeps its stored icon:
-    /// the gift had no hand-picked icon and none was picked now. The stored icon may be a **Late icon** that
-    /// arrived after the sheet read the gift. Any other input comes back unchanged.
+    /// The input with the icon the edited gift has in `gifts` when it keeps its stored icon
+    /// (`GiftIcon.keepingStored(from:)`). That may be a **Late icon** that arrived after the sheet read the
+    /// gift. Any other input comes back unchanged.
     func keepingStoredIcon(of gifts: [Gift]) -> SaveGiftInput {
-        guard keepsStoredEmoji, emoji == nil, let id = editingGiftID,
-            let stored = gifts.first(where: { $0.id == id }), !stored.emojiPickedByUser
-        else { return self }
+        guard let id = editingGiftID, let stored = gifts.first(where: { $0.id == id }) else { return self }
         var input = self
-        input.aiEmoji = stored.emoji
+        input.icon = icon.keepingStored(from: stored)
         return input
     }
 
@@ -65,12 +60,11 @@ struct SaveGiftUseCase {
             return nil
         }
 
-        let suggestion = suggestGift.instantSuggestion(for: input.name)
         let savedAt = now()
         let price = input.price
         let gift = Gift(
             id: input.editingGiftID ?? "g\(UUID().uuidString)",
-            emoji: input.emoji ?? input.aiEmoji ?? suggestion.emoji,
+            emoji: input.icon.shown(fallback: suggestGift.instantSuggestion(for: input.name).emoji),
             name: input.name.trimmingCharacters(in: .whitespaces),
             giverID: fromID,
             recipientID: toID,
@@ -80,7 +74,7 @@ struct SaveGiftUseCase {
             value: Double(price.savedValue),
             currency: price.savedCurrency,
             createdAt: input.createdAt ?? savedAt,
-            emojiPickedByUser: input.emoji != nil,
+            emojiPickedByUser: input.icon.isPicked,
             lastSavedAt: savedAt
         )
         try giftGateway.save(gift)

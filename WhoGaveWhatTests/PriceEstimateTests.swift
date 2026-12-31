@@ -114,7 +114,7 @@ struct PriceEstimateStateTests {
         #expect(state.draft.value == 777)
         #expect(state.effectiveValue == 777)
         // The icon is still applied.
-        #expect(state.draft.aiEmoji == "🎸")
+        #expect(state.draft.icon.inferred == "🎸")
     }
 
     @Test func aValueTypedAfterTheAnswerReplacesTheEstimateForGood() async throws {
@@ -205,7 +205,7 @@ struct PriceEstimateStateTests {
         gateway.releaseRequests()
         await state.suggestionTask?.value
         #expect(state.effectiveEmoji == "🎻")
-        #expect(state.draft.aiEmoji == nil)
+        #expect(state.draft.icon.inferred == nil)
         #expect(state.draft.estimatedValue == 10_000)
 
         gateway.holdsRequests = false
@@ -265,7 +265,7 @@ struct PriceEstimateStateTests {
         await state.suggestionTask?.value
 
         #expect(state.draft.estimatedValue == 3_000)
-        #expect(state.draft.aiEmoji == nil)
+        #expect(state.draft.icon.inferred == nil)
         #expect(state.effectiveEmoji == "💐")
     }
 

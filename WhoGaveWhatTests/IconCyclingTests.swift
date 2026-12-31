@@ -42,8 +42,8 @@ struct IconCyclingTests {
 
         #expect(shown == ["🎻", "🎹", "🎁", "🎸", "🎻"])
         // The chosen icon is the user's own pick, saved as such.
-        #expect(state.draft.emoji == "🎻")
-        #expect(state.input.emoji == "🎻")
+        #expect(state.draft.icon.picked == "🎻")
+        #expect(state.input.icon.picked == "🎻")
         #expect(gateway.requests == ["гитара"])
         let cycled = analytics.events.filter {
             if case .giftIconCycled = $0 { true } else { false }
@@ -74,7 +74,7 @@ struct IconCyclingTests {
         }
 
         #expect(shown == ["🧥", "🏂", "🎁", "🏂🧥"])
-        #expect(state.draft.emoji == "🏂🧥")
+        #expect(state.draft.icon.picked == "🏂🧥")
     }
 
     @Test func anIconOutsideTheSuggestionsMovesToTheFirstOne() async throws {
@@ -84,7 +84,7 @@ struct IconCyclingTests {
         let state = try makeState(gateway)
         state.setName("guitar")
         await state.suggestionTask?.value
-        #expect(state.draft.aiEmoji == nil)
+        #expect(state.draft.icon.inferred == nil)
 
         state.selectEmoji("🐶")
         state.cycleIcon()
@@ -112,7 +112,7 @@ struct IconCyclingTests {
 
         #expect(gateway.requests == ["earbuds"])
         #expect(state.effectiveEmoji == "🎤")
-        #expect(state.draft.emoji == "🎤")
+        #expect(state.draft.icon.picked == "🎤")
         #expect(state.aiLoading == false)
     }
 
@@ -142,7 +142,7 @@ struct IconCyclingTests {
         let state = try makeState(gateway, debounce: .seconds(60))
         state.setName("theatre tickets")
         // The icon shown before the answer is the composite's own ticket.
-        state.draft.aiEmoji = "🎟️"
+        state.draft.icon.answered("🎟️")
 
         state.cycleIcon()
         await gateway.waitForRequests(1)
@@ -190,7 +190,7 @@ struct IconCyclingTests {
 
         #expect(gateway.requests == ["гитара"])
         // The tap saw the generic gift, so the answer moves on from it to the first suggestion.
-        #expect(state.draft.emoji == "🎸")
+        #expect(state.draft.icon.picked == "🎸")
     }
 
     @Test func anAnswerWithoutIconsSwitchesBetweenTheShownIconAndTheGift() async throws {
@@ -401,7 +401,7 @@ struct IconCyclingTests {
         state.setName("гитара")
         await state.suggestionTask?.value
         state.cycleIcon()
-        #expect(state.draft.emoji == "🎻")
+        #expect(state.draft.icon.picked == "🎻")
 
         state.setName("гитара ")
         #expect(state.iconAlternatives == ["🎸", "🎻", "🎹"])
@@ -431,7 +431,7 @@ struct IconCyclingTests {
 
         #expect(gateway.requests == [gift.name])
         #expect(state.effectiveEmoji == "🧩")
-        #expect(state.input.emoji == "🧩")
-        #expect(state.input.keepsStoredEmoji == false)
+        #expect(state.input.icon.picked == "🧩")
+        #expect(state.input.icon.keepsStored == false)
     }
 }

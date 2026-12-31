@@ -95,7 +95,7 @@ struct GiftEmojiInferenceTests {
         state.setName("wine")
         gateway.releaseRequests()
         await first?.value
-        #expect(state.draft.aiEmoji == nil)
+        #expect(state.draft.icon.inferred == nil)
         #expect(state.effectiveEmoji == "🍷")
 
         await gateway.waitForRequests(2)
@@ -144,7 +144,7 @@ struct GiftEmojiInferenceTests {
             debounce: .milliseconds(5)
         )
         #expect(state.effectiveEmoji == gift.emoji)
-        #expect(state.input.emoji == nil)
+        #expect(state.input.icon.picked == nil)
 
         state.setName(gift.name)
         #expect(state.suggestionTask == nil)
@@ -176,7 +176,7 @@ struct GiftEmojiInferenceTests {
         #expect(saved.emojiPickedByUser)
 
         let editing = AddGiftState(route: .edit(giftID: saved.id), data: composition.data, suggestGift: suggest, debounce: .milliseconds(5))
-        #expect(editing.input.emoji == "🐶")
+        #expect(editing.input.icon.picked == "🐶")
         editing.setName("Bouquet fixed")
         await editing.suggestionTask?.value
         #expect(editing.effectiveEmoji == "🐶")
@@ -198,7 +198,7 @@ struct GiftEmojiInferenceTests {
 
         state.setName("zzz unknown thing")
         #expect(state.effectiveEmoji == gift.emoji)
-        #expect(state.input.aiEmoji == gift.emoji)
+        #expect(state.input.icon.inferred == gift.emoji)
 
         state.setName("red wine")
         #expect(state.effectiveEmoji == "🍷")

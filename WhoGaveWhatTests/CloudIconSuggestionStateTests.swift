@@ -51,7 +51,7 @@ struct CloudIconSuggestionStateTests {
             if case .giftSuggestionCompleted(let provider, _, _, _, _) = event { provider } else { nil }
         }
         #expect(providers == [.cloud, .onDevice])
-        #expect(state.draft.aiEmoji == "👟")
+        #expect(state.draft.icon.inferred == "👟")
         #expect(state.draft.estimatedValue == 5_000)
     }
 }

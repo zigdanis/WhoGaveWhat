@@ -119,10 +119,10 @@ struct PendingGiftIconsTests {
         stored.emoji = "🛹"
         var input = makeGiftInput(name: "Skateboard", fromID: "a", toID: "b")
         input.editingGiftID = "g1"
-        input.aiEmoji = "🎁"
-        input.keepsStoredEmoji = true
+        input.icon = GiftIcon(editing: makeGift())
+        #expect(input.icon.inferred == "🎁")
 
-        #expect(input.keepingStoredIcon(of: [stored]).aiEmoji == "🛹")
+        #expect(input.keepingStoredIcon(of: [stored]).icon.inferred == "🛹")
 
         // A new gift, a picked icon, an icon chosen in the sheet or a gift no longer stored keep the input.
         var created = input
@@ -130,11 +130,11 @@ struct PendingGiftIconsTests {
         #expect(created.keepingStoredIcon(of: [stored]) == created)
         #expect(input.keepingStoredIcon(of: [makeGift(pickedByUser: true)]) == input)
         var chosen = input
-        chosen.emoji = "🚲"
+        chosen.icon.pick("🚲")
         #expect(chosen.keepingStoredIcon(of: [stored]) == chosen)
         #expect(input.keepingStoredIcon(of: []) == input)
         var replaced = input
-        replaced.keepsStoredEmoji = false
+        replaced.icon.answered("🎁")
         #expect(replaced.keepingStoredIcon(of: [stored]) == replaced)
     }
 }
