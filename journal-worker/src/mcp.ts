@@ -255,5 +255,7 @@ async function respond(answer: () => Promise<Record<string, unknown>>) {
 }
 
 export function handleMcp(request: Request, env: Env, agent: AgentProps): Promise<Response> {
-  return createMcpHandler(() => createServer(env, agent), { maxRequestBodySize: MAX_BODY_BYTES }).fetch(request);
+  // Only MCP 2026-07-28 and later: the older handshake is refused.
+  const options = { legacy: "reject", maxRequestBodySize: MAX_BODY_BYTES } as const;
+  return createMcpHandler(() => createServer(env, agent), options).fetch(request);
 }
