@@ -123,7 +123,7 @@ struct CompositionAnalyticsTests {
         let gift = try #require(composition.data.gifts.first)
         var input = makeGiftInput(name: gift.name, fromID: gift.giverID, toID: gift.recipientID, value: 500, valueTouched: true)
         input.editingGiftID = gift.id
-        input.emoji = "🎁"
+        input.icon.pick("🎁")
 
         composition.saveGift(input)
         composition.deleteGift(id: gift.id, source: .giftDetail)

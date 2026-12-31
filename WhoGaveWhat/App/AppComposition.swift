@@ -286,7 +286,7 @@ final class AppComposition {
         reloadData()
         analytics.track(.giftSaved(giftSavedProperties(for: gift, input: input)))
         haptics.play(.success)
-        pendingGiftIcons.giftSaved(gift, keepsStoredEmoji: input.keepsStoredEmoji, iconRequest: iconRequest) {
+        pendingGiftIcons.giftSaved(gift, keepsStoredEmoji: input.icon.keepsStored, iconRequest: iconRequest) {
             [weak self] result, request in
             self?.lateIconArrived(result, for: request, giftID: gift.id)
         }
@@ -384,7 +384,7 @@ final class AppComposition {
         return GiftSavedProperties(
             mode: input.editingGiftID == nil ? .create : .edit,
             direction: direction,
-            iconSource: input.emoji == nil ? .inferred : .user,
+            iconSource: input.icon.isPicked ? .user : .inferred,
             valueSource: input.price.source,
             occasion: OccasionCatalog.analyticsLabel(for: gift.occasion),
             currency: gift.currency.code,
