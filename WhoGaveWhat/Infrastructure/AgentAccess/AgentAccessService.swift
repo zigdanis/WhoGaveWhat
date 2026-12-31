@@ -60,6 +60,8 @@ final class AgentAccessService {
     @ObservationIgnored private weak var journal: SyncedJournal?
     @ObservationIgnored private var state: JournalSync
     @ObservationIgnored private var reportedOperations: Set<String> = []
+    /// Grows with every request for the list and every change of it, so that a late answer is not taken for the latest.
+    @ObservationIgnored private var agentListVersion = 0
     @ObservationIgnored private lazy var schedule = BackupSchedule(
         debounce: debounce, write: { [weak self] in await self?.sync() }, onFinish: {})
 
@@ -115,9 +117,18 @@ final class AgentAccessService {
     }
 
     private func openSession(
-        _ ceremony: PasskeyCeremony, usePasskey: (PasskeyOptions) async throws -> PasskeyCredential
+        _ ceremony: PasskeyCeremony, with passkeyID: Data? = nil,
+        usePasskey: (PasskeyOptions) async throws -> PasskeyCredential
     ) async throws -> AgentSession {
-        let credential = try await usePasskey(try await server.passkeyOptions(for: ceremony))
+        var options = try await server.passkeyOptions(for: ceremony)
+        options.passkeyID = passkeyID
+        let credential: PasskeyCredential
+        do {
+            credential = try await usePasskey(options)
+        } catch let error as PasskeyWithoutSecret {
+            if let id = error.newPasskeyID { await reportUnknownPasskey(id) }
+            throw error
+        }
         let cipher = credential.secret.map(JournalCipher.init(passkeySecret:))
         if cipher == nil, ceremony == .login { throw PasskeyWithoutSecret() }
         do {
@@ -130,8 +141,10 @@ final class AgentAccessService {
             }
             throw error
         }
-        // The new passkey gives its secret only once it is used.
-        return try await openSession(.login, usePasskey: usePasskey)
+        // The new passkey gives its secret only once it is used. If the person stops here, they have an account to sign in to.
+        status = .expired
+        storage.status = .expired
+        return try await openSession(.login, with: credential.id, usePasskey: usePasskey)
     }
 
     /// Off keeps agents out and stops syncing. The session, the server's copy and the sync state stay, so turning
@@ -173,13 +186,19 @@ final class AgentAccessService {
 
     // MARK: - Agents
 
+    /// Without a connection the list stays as it was.
     func loadAgents() async {
-        guard status == .on, let session = storage.session else { return }
+        guard status == .on || status == .off, let session = storage.session else { return }
+        agentListVersion += 1
+        let version = agentListVersion
+        func isLatest() -> Bool { storage.session == session && version == agentListVersion }
         do {
-            agents = try await server.agents(token: session.token)
-        } catch {
-            handle(error, operation: "list_agents")
-        }
+            let list = try await server.agents(token: session.token)
+            if isLatest() { agents = list }
+        } catch let error as JournalServerError where isLatest() {
+            if error.isSignedOut { return endSession(as: .expired) }
+            report(error, operation: "list_agents")
+        } catch {}
     }
 
     /// A key for one more agent, with that agent's ID. The key is not kept anywhere, so it can be shown only now.
@@ -191,7 +210,6 @@ final class AgentAccessService {
             let id = try await server.add(key.registration(named: name, opening: session.cipher), token: session.token)
             created = (id, key)
         }
-        if created != nil { await loadAgents() }
         return created
     }
 
@@ -199,6 +217,7 @@ final class AgentAccessService {
         await perform("disconnect_agent") {
             guard let session = storage.session else { return endSession(as: .expired) }
             try await server.disconnectAgent(agent.id, token: session.token)
+            agentListVersion += 1
             agents?.removeAll { $0.id == agent.id }
         }
     }
@@ -357,6 +376,10 @@ final class AgentAccessService {
             case "unknown_passkey": problem = .unknownPasskey
             case "wrong_key": problem = .passkeyWithoutKey
             case "too_many_agents": problem = .tooManyAgents
+            case "agents_off":
+                // Turned off on another device.
+                status = .off
+                storage.status = .off
             case "journal_full": problem = .journalFull
             case "rate_limited": problem = .tryLater
             default:

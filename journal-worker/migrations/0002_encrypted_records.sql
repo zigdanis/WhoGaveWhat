@@ -1,9 +1,7 @@
--- The phone now encrypts records before it sends them. What is here cannot be encrypted without it, so everyone starts
--- over with a new passkey; the journal itself is on the phone.
+-- The phone now encrypts records before it sends them. The ones here cannot be encrypted without it, so they go, and the
+-- phone sends its journal again after the next sign-in with the same passkey.
 DELETE FROM records;
-DELETE FROM passkeys;
 DELETE FROM tokens;
-DELETE FROM accounts;
 
 ALTER TABLE accounts DROP COLUMN agents_epoch;
 

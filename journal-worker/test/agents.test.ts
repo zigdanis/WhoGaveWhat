@@ -42,6 +42,16 @@ const TOOLS = [
 ];
 
 describe("connecting", () => {
+  it("leaves no agent behind when the grant cannot be saved", async () => {
+    const { path } = await authorizePath();
+    const body = await approval(account.passkey, pageChallenge(await (await call(path)).text()));
+    const kv = env.OAUTH_KV;
+    const put = () => Promise.reject(new Error("KV is down"));
+    const broken = { list: kv.list.bind(kv), get: kv.get.bind(kv), delete: kv.delete.bind(kv), put } as unknown as KVNamespace;
+    expect((await send("POST", path, body, undefined, { OAUTH_KV: broken })).status).toBe(500);
+    expect(await listAgents()).toEqual([]);
+  });
+
   it("advertises how to sign in", async () => {
     const unauthorized = await send("POST", "/mcp", {});
     expect(unauthorized.status).toBe(401);
@@ -225,6 +235,17 @@ describe("disconnecting one agent", () => {
     expect((await disconnect((await listAgents())[0].id, { OAUTH_KV: forgetful })).status).toBe(204);
     await expectClosed(access_token);
     expect((await sync(account, 0)).changes).toHaveLength(3);
+  });
+
+  it("happens by itself once a sign-in has expired, but a key stays", async () => {
+    await connectAgent(account);
+    await makeAgentKey(account, "Key");
+    const age = (days: number) =>
+      env.DB.prepare("UPDATE agents SET created_at = ?").bind(Date.now() - days * 86_400_000).run();
+    await age(89);
+    expect(await listAgents()).toHaveLength(2);
+    await age(91);
+    expect((await listAgents()).map(({ name }) => name)).toEqual(["Key"]);
   });
 
   it("does not reach another account's agent", async () => {

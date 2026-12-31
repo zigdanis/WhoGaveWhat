@@ -5,6 +5,7 @@ import { deleteAccount } from "./accounts";
 import {
   addAgent,
   agentKeySchema,
+  GRANT_DAYS,
   listAgents,
   openAgentKey,
   recordUse,
@@ -128,11 +129,11 @@ const createProvider = (origin: string) =>
     tokenEndpoint: "/oauth/token",
     clientRegistrationEndpoint: "/oauth/register",
     clientIdMetadataDocumentEnabled: true,
-    // A connection lasts as long as the agent uses it at least once in 90 days.
-    refreshTokenTTL: 90 * DAY,
-    refreshTokenIdleTTL: 90 * DAY,
+    // A connection lasts as long as the agent uses it at least once in this time.
+    refreshTokenTTL: GRANT_DAYS * DAY,
+    refreshTokenIdleTTL: GRANT_DAYS * DAY,
     // A registration is renewed only in the second half of its life, so it has to live twice as long.
-    clientRegistrationTTL: 180 * DAY,
+    clientRegistrationTTL: 2 * GRANT_DAYS * DAY,
     scopesSupported: ["journal"],
     requiredScopes: ["journal"],
     resourceMetadata: { resource: `${origin}/mcp`, resource_name: "Who Gave What" },

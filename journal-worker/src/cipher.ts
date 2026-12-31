@@ -2,7 +2,7 @@ import type { Person, Gift } from "./journal";
 
 /**
  * Everything encrypted here is AES-256-GCM: base64 of a 12-byte nonce, the ciphertext and a 16-byte tag. The app does
- * the same in `JournalCipher.swift` and `AgentKey.swift`; none of it can change without losing what is stored.
+ * the same in `JournalCipher.swift`; none of it can change without losing what is stored.
  */
 
 /** What the passkey's secret is asked for with, and what the records' key is derived from it with. */

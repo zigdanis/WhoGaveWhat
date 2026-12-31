@@ -64,10 +64,13 @@ struct AgentAccessView: View {
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("agents.screen")
         // Coming back from an agent's app, the person looks whether it has connected.
-        .task(id: [access.status == .on, scenePhase == .active]) {
+        .task(id: [isSignedIn, scenePhase == .active]) {
             if scenePhase == .active { await access.loadAgents() }
         }
+        .onChange(of: isSignedIn) { if !isSignedIn { newKey = nil } }
     }
+
+    private var isSignedIn: Bool { access.status == .on || access.status == .off }
 
     // MARK: - Signed out
 
@@ -167,9 +170,9 @@ struct AgentAccessView: View {
         }
         status.padding(.top, 7)
 
+        if access.status == .on { connection.padding(.top, 24) }
+        if let agents = access.agents, !agents.isEmpty { agentList(agents).padding(.top, 24) }
         if access.status == .on {
-            connection.padding(.top, 24)
-            if let agents = access.agents, !agents.isEmpty { agentList(agents).padding(.top, 24) }
             changesNote.padding(.top, 24)
         }
 
@@ -257,6 +260,7 @@ struct AgentAccessView: View {
                 let created = await access.createAgentKey(named: name)
             else { return }
             newKey = NewKey(agentID: created.agentID, agentName: name, key: created.key)
+            await access.loadAgents()
         }
     }
 
@@ -279,7 +283,9 @@ struct AgentAccessView: View {
             Button("Disconnect", role: .destructive) {
                 Task {
                     await access.disconnect(agent)
-                    if access.agents?.contains(where: { $0.id == newKey?.agentID }) == false { newKey = nil }
+                    if agent.id == newKey?.agentID, access.agents?.contains(where: { $0.id == agent.id }) != true {
+                        newKey = nil
+                    }
                 }
             }
             Button("Cancel", role: .cancel) {}

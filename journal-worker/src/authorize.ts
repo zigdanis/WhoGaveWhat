@@ -1,7 +1,7 @@
 import { AuthorizationError, CimdFetchError, type AuthRequest } from "@cloudflare/workers-oauth-provider";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
-import { addAgent, MAX_AGENT_NAME, type AgentProps } from "./agents";
+import { addAgent, MAX_AGENT_NAME, removeAgent, type AgentProps } from "./agents";
 import { PASSKEY_INPUT, RECORDS_KEY_INFO } from "./cipher";
 import type { Env } from "./env";
 import { HttpError, readBody, sha256 } from "./http";
@@ -144,17 +144,22 @@ export async function approve(request: Request, env: Env): Promise<Response> {
   );
   const client = await env.OAUTH_PROVIDER.describeConsent(oauth);
   const agentId = await addAgent(env, accountId, { name: displayName(client.clientName) || client.redirectHost });
-  const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
-    request: oauth,
-    userId: accountId,
-    metadata: { agentId },
-    scope: ["journal"],
-    // The library encrypts these with the agent's token, which it does not store.
-    props: { accountId, agentId, key } satisfies AgentProps,
-    // One client can be connected from several machines.
-    revokeExistingGrants: false,
-  });
-  return Response.json({ redirectTo });
+  try {
+    const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
+      request: oauth,
+      userId: accountId,
+      metadata: { agentId },
+      scope: ["journal"],
+      // The library encrypts these with the agent's token, which it does not store.
+      props: { accountId, agentId, key } satisfies AgentProps,
+      // One client can be connected from several machines.
+      revokeExistingGrants: false,
+    });
+    return Response.json({ redirectTo });
+  } catch (error) {
+    await removeAgent(env, accountId, agentId);
+    throw error;
+  }
 }
 
 async function parse(request: Request, env: Env): Promise<AuthRequest> {

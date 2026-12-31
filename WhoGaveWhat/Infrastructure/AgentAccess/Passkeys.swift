@@ -19,6 +19,8 @@ struct PasskeyOptions: Decodable, Equatable {
     let challenge: String
     /// The account a new passkey is for; nil when signing in.
     var user: User?
+    /// The only passkey to sign in with; nil lets the person choose. The app sets it, the server does not.
+    var passkeyID: Data?
 
     /// The system sheet for these options.
     func request() throws -> ASAuthorizationRequest {
@@ -29,6 +31,9 @@ struct PasskeyOptions: Decodable, Equatable {
             let request = provider.createCredentialAssertionRequest(challenge: challenge)
             request.userVerificationPreference = .required
             request.prf = .inputValues(secret)
+            request.allowedCredentials = [passkeyID].compactMap { id in
+                id.map(ASAuthorizationPlatformPublicKeyCredentialDescriptor.init(credentialID:))
+            }
             return request
         }
         let request = provider.createCredentialRegistrationRequest(
@@ -40,7 +45,10 @@ struct PasskeyOptions: Decodable, Equatable {
 }
 
 /// The passkey is kept by an app that cannot give a secret to encrypt with.
-struct PasskeyWithoutSecret: Error {}
+struct PasskeyWithoutSecret: Error {
+    /// The passkey, when it has just been made and so opens nothing.
+    var newPasskeyID: Data?
+}
 
 /// What the passkey answered. It is sent in the shape of the browser's `PublicKeyCredential.toJSON()`.
 struct PasskeyCredential: Encodable, Equatable {
@@ -69,7 +77,9 @@ extension PasskeyCredential {
         switch result {
         case .passkeyRegistration(let passkey):
             guard let attestation = passkey.rawAttestationObject else { throw ASAuthorizationError(.invalidResponse) }
-            guard let prf = passkey.prf, prf.isSupported else { throw PasskeyWithoutSecret() }
+            guard let prf = passkey.prf, prf.isSupported else {
+                throw PasskeyWithoutSecret(newPasskeyID: passkey.credentialID)
+            }
             self.init(
                 id: passkey.credentialID,
                 response: ["clientDataJSON": passkey.rawClientDataJSON, "attestationObject": attestation],

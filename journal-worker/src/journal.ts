@@ -171,7 +171,7 @@ export async function loadJournal(db: D1Database, { accountId, agentId, key }: A
   const account = accounts.results[0] as Pick<Journal, "revision" | "selfPersonId"> | undefined;
   if (!account) {
     throw new ToolError(
-      "This gift journal is closed to agents. Its owner can turn agent access on in the Who Gave What app and connect the agent again.",
+      "This gift journal is closed to agents. Its owner can turn agent access on in the Who Gave What app, or connect this agent again if it was disconnected there.",
     );
   }
   const cryptoKey = await importKey(Uint8Array.fromBase64(key));

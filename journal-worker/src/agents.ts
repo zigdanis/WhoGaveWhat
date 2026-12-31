@@ -18,6 +18,8 @@ interface GrantMetadata {
 
 export const MAX_AGENT_NAME = 80;
 const MAX_AGENTS = 20;
+/** How long an OAuth grant lives without use. */
+export const GRANT_DAYS = 90;
 
 export const agentKeySchema = z.object({
   name: text(MAX_AGENT_NAME).trim().min(1),
@@ -26,18 +28,27 @@ export const agentKeySchema = z.object({
   sealedKey: z.base64().length(80),
 });
 
+/** An agent without a key has nothing to come back with once its grant has expired. */
+const removeExpired = (env: Env, accountId: string) =>
+  env.DB.prepare("DELETE FROM agents WHERE account_id = ? AND key_hash IS NULL AND coalesce(used_at, created_at) < ?").bind(
+    accountId,
+    Date.now() - GRANT_DAYS * 86_400_000,
+  );
+
 /** Lets an agent in: with a key made in the app, or without one when it signs in through the page. */
 export async function addAgent(
   env: Env,
   accountId: string,
   { name, hash = null, sealedKey = null }: { name: string; hash?: string | null; sealedKey?: string | null },
 ): Promise<string> {
-  const account = await env.DB.prepare(
-    `SELECT agents_enabled AS enabled, (SELECT count(*) FROM agents WHERE account_id = ?1) AS count
-     FROM accounts WHERE id = ?1`,
-  )
-    .bind(accountId)
-    .first<{ enabled: number; count: number }>();
+  const [, accounts] = await env.DB.batch<{ enabled: number; count: number }>([
+    removeExpired(env, accountId),
+    env.DB.prepare(
+      `SELECT agents_enabled AS enabled, (SELECT count(*) FROM agents WHERE account_id = ?1) AS count
+       FROM accounts WHERE id = ?1`,
+    ).bind(accountId),
+  ]);
+  const account = accounts.results.at(0);
   if (!account?.enabled) throw new HttpError(403, "agents_off");
   if (account.count >= MAX_AGENTS) throw new HttpError(403, "too_many_agents");
   const id = crypto.randomUUID();
@@ -65,13 +76,14 @@ export async function recordUse(env: Env, { agentId }: AgentProps): Promise<void
 }
 
 export async function listAgents(env: Env, accountId: string) {
-  const { results } = await env.DB.prepare(
-    `SELECT id, name, created_at AS createdAt, used_at AS usedAt FROM agents
-     WHERE account_id = ? ORDER BY created_at DESC, id`,
-  )
-    .bind(accountId)
-    .all<{ id: string; name: string; createdAt: number; usedAt: number | null }>();
-  return results;
+  const [, agents] = await env.DB.batch([
+    removeExpired(env, accountId),
+    env.DB.prepare(
+      `SELECT id, name, created_at AS createdAt, used_at AS usedAt FROM agents
+       WHERE account_id = ? ORDER BY created_at DESC, id`,
+    ).bind(accountId),
+  ]);
+  return agents.results as { id: string; name: string; createdAt: number; usedAt: number | null }[];
 }
 
 /** Takes effect in the database, which every tool call checks: KV can go on accepting a revoked token for a minute. */

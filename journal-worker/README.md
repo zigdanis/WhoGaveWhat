@@ -113,7 +113,7 @@ MCP endpoint: `/mcp`, Streamable HTTP without sessions. It speaks MCP 2026-07-28
 uses the passkey they made in the app and allows access. An agent that cannot open a page, or runs on another computer,
 sends a key made in the app instead: `Authorization: Bearer whogavewhat_…`. Clients identify themselves with a Client ID Metadata
 Document, or with Dynamic Client Registration when they are older. A connection through the page ends after 90 days
-without use, a key works until its agent is disconnected in the app.
+without use, and the agent then leaves the list; a key works until its agent is disconnected in the app.
 
 | Tool | What it does |
 | --- | --- |

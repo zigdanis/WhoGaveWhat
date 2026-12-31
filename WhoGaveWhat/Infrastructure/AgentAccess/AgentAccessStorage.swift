@@ -48,7 +48,8 @@ final class DeviceAgentAccessStorage: AgentAccessStorage {
 
     init(
         defaults: UserDefaults = .standard,
-        file: URL = .applicationSupportDirectory.appending(path: "AgentAccess/sync.json")
+        // The server emptied the copy that `sync.json` knew about, so a state from before the encryption is not read.
+        file: URL = .applicationSupportDirectory.appending(path: "AgentAccess/encrypted-sync.json")
     ) {
         self.defaults = defaults
         self.file = file
