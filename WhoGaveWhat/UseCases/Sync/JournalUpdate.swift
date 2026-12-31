@@ -1,7 +1,7 @@
 import Foundation
 
 /// The edits of a sync as whole people and gifts, ready to store in one step. It fills in what agents leave to the app:
-/// a color for a person and an icon for a gift.
+/// a color for a person, and an icon and the currency of an unknown price for a gift.
 @MainActor
 struct JournalUpdate {
     /// Added or changed people. Their photos are the ones already stored.
@@ -16,7 +16,10 @@ struct JournalUpdate {
 
     static let maximumInferredIcons = 20
 
-    init(_ edits: JournalEdits, people storedPeople: [Person], gifts storedGifts: [Gift], suggestGift: SuggestGiftUseCase) {
+    init(
+        _ edits: JournalEdits, people storedPeople: [Person], gifts storedGifts: [Gift], defaultCurrency: SupportedCurrency,
+        suggestGift: SuggestGiftUseCase
+    ) {
         let storedPeople = Dictionary(storedPeople.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let storedGifts = Dictionary(storedGifts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for change in edits.changes {
@@ -28,7 +31,9 @@ struct JournalUpdate {
                         id: change.id, name: person.name,
                         colorHex: person.colorHex.map { UInt(bitPattern: $0) } ?? old?.colorHex ?? PersonRoster.randomColorHex(),
                         imageData: old?.imageData))
-            case .gift(let record):
+            case .gift(var record):
+                // A new gift without a price shows zero, which should be in the person's own currency.
+                if record.value == 0, storedGifts[change.id] == nil { record.currency = defaultCurrency }
                 let emoji = record.emoji ?? suggestGift.instantSuggestion(for: record.name).emoji
                 guard let gift = record.gift(id: change.id, emoji: emoji, replacing: storedGifts[change.id]) else { continue }
                 gifts.append(gift)

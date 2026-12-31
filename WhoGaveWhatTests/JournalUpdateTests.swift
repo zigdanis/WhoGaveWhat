@@ -36,7 +36,7 @@ struct JournalUpdateTests {
     private func update(_ changes: [JournalChange]) throws -> JournalUpdate {
         JournalUpdate(
             JournalEdits(changes: changes), people: try people.loadPeople().people, gifts: try gifts.loadGifts(),
-            suggestGift: SuggestGiftUseCase(intelligenceGateway: TestIntelligenceGateway()))
+            defaultCurrency: .rub, suggestGift: SuggestGiftUseCase(intelligenceGateway: TestIntelligenceGateway()))
     }
 
     private func apply(_ changes: [JournalChange]) throws {
@@ -64,6 +64,14 @@ struct JournalUpdateTests {
         #expect(update.gifts.map(\.emoji).prefix(2) == [suggested, "🧸"])
         // The third has no name to ask about.
         #expect(update.giftIDsToInferIconFor == ["a"])
+    }
+
+    @Test func onlyANewGiftWithoutAPriceGetsTheDefaultCurrency() throws {
+        let update = try update([
+            Samples.change("new", Samples.gift(value: 0)), Samples.change("priced", Samples.gift(value: 5)),
+            Samples.change("book", Samples.gift(value: 0))
+        ])
+        #expect(update.gifts.map(\.currency) == [.rub, .usd, .usd])
     }
 
     @Test func aBulkImportAsksForAFewIconsOnly() throws {

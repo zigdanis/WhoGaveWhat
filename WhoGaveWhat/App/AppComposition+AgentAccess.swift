@@ -30,7 +30,8 @@ extension AppComposition: SyncedJournal {
 
     func apply(_ edits: JournalEdits) throws {
         guard let journalUpdates else { return }
-        let update = JournalUpdate(edits, people: data.people, gifts: data.gifts, suggestGift: suggestGift)
+        let update = JournalUpdate(
+            edits, people: data.people, gifts: data.gifts, defaultCurrency: defaultCurrency, suggestGift: suggestGift)
         let deletedIDs = Set(update.deletedPersonIDs + update.deletedGiftIDs)
         let removedGifts = data.gifts.filter { !deletedIDs.isDisjoint(with: [$0.id, $0.giverID, $0.recipientID]) }
         let knownIDs = Set(data.people.map(\.id) + data.gifts.map(\.id))
