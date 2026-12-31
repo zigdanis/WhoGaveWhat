@@ -44,6 +44,8 @@ it("remembers who \"me\" is until told otherwise", async () => {
   expect((await sync(account, 0, [], { selfPersonId: "ann" })).selfPersonId).toBe("ann");
   expect((await sync(account, 0)).selfPersonId).toBe("ann");
   expect((await sync(account, 0, [], { selfPersonId: null })).selfPersonId).toBeNull();
+  await sync(account, 0, [], { selfPersonId: "ann" });
+  expect((await sync(account, 0, [deleted("person", "ann")])).selfPersonId).toBeNull();
 });
 
 describe("a record changed on both sides", () => {
@@ -93,6 +95,11 @@ describe("a gift and its people", () => {
     ]);
     // A gift that arrives after its person was deleted comes straight back as deleted.
     expect((await sync(account, cursor, [gift("g2")])).changes).toMatchObject([{ id: "g2", data: null }]);
+  });
+
+  it("do not matter once the gift is deleted", async () => {
+    const changes = [deleted("gift", "g1")];
+    expect((await sync(await signUp(), 0, changes)).changes).toEqual(changes);
   });
 
   it("must be known: a gift of a stranger or of another gift is refused with the whole request", async () => {

@@ -54,6 +54,9 @@ export type Gift = z.output<typeof giftSchema>;
 type Change = z.output<typeof changeSchema>;
 
 const LAST_REVISION = "(SELECT coalesce(max(revision), 0) FROM records WHERE account_id = ?1)";
+/** "Me", unless that person has been deleted. */
+const SELF_PERSON =
+  "(SELECT id FROM records WHERE account_id = ?1 AND id = self_person_id AND type = 'person' AND data IS NOT NULL)";
 
 /** Applies the device's changes and returns the JSON of everything that changed after its cursor. */
 export async function sync(
@@ -67,7 +70,7 @@ export async function sync(
       ? []
       : [db.prepare("UPDATE accounts SET self_person_id = ? WHERE id = ?").bind(selfPersonId, accountId)]),
     db
-      .prepare(`SELECT self_person_id AS selfPersonId, ${LAST_REVISION} AS cursor FROM accounts WHERE id = ?1`)
+      .prepare(`SELECT ${SELF_PERSON} AS selfPersonId, ${LAST_REVISION} AS cursor FROM accounts WHERE id = ?1`)
       .bind(accountId),
     db
       .prepare("SELECT id, type, data, modified_at FROM records WHERE account_id = ? AND revision > ? ORDER BY revision")
@@ -85,6 +88,9 @@ export async function sync(
 /** The statements that apply changes made by someone who has seen the journal up to revision `cursor`. */
 function write(db: D1Database, accountId: string, cursor: number, changes: Change[]): D1PreparedStatement[] {
   const json = JSON.stringify(changes);
+  const isIn = (json: string) => `id IN (SELECT value ->> 'id' FROM json_each(${json}))`;
+  // D1 limits the rows read in a day, so the whole journal is searched for orphans only when a person is deleted.
+  const deletesPerson = changes.some(({ type, data }) => type === "person" && !data);
   return [
     // A written record is always later than the one it replaces, so no clock that runs ahead can hide an agent's edit.
     db
@@ -104,7 +110,7 @@ function write(db: D1Database, accountId: string, cursor: number, changes: Chang
       db,
       "type_mismatch",
       `EXISTS (
-         SELECT 1 FROM json_each(?2) JOIN records ON account_id = ?1 AND records.id = value ->> 'id'
+         SELECT 1 FROM json_each(?2) CROSS JOIN records ON account_id = ?1 AND records.id = value ->> 'id'
          WHERE records.type <> value ->> 'type'
        )`,
       accountId,
@@ -113,15 +119,20 @@ function write(db: D1Database, accountId: string, cursor: number, changes: Chang
     // A gift cannot exist without its people.
     db
       .prepare(
-        `UPDATE records SET data = NULL, modified_at = max(?2, modified_at + 1), revision = ${LAST_REVISION} + 1
-         WHERE account_id = ?1 AND type = 'gift' AND ${giftHas("IN", "AND data IS NULL")}`,
+        `UPDATE records AS gift SET data = NULL, modified_at = max(?2, modified_at + 1), revision = ${LAST_REVISION} + 1
+         WHERE account_id = ?1 AND type = 'gift' AND data IS NOT NULL ${deletesPerson ? "" : `AND ${isIn("?3")}`}
+           AND EXISTS (${GIFT_PEOPLE} AND person.data IS NULL)`,
       )
-      .bind(accountId, Date.now()),
+      .bind(accountId, Date.now(), ...(deletesPerson ? [] : [json])),
     refuseWhen(
       db,
       "unknown_person",
-      `EXISTS (SELECT 1 FROM records WHERE account_id = ?1 AND type = 'gift' AND ${giftHas("NOT IN")})`,
+      `EXISTS (
+         SELECT 1 FROM records AS gift WHERE account_id = ?1 AND ${isIn("?2")} AND type = 'gift' AND data IS NOT NULL
+           AND (SELECT count(*) FROM (${GIFT_PEOPLE})) < 2
+       )`,
       accountId,
+      json,
     ),
     refuseWhen(
       db,
@@ -134,11 +145,10 @@ function write(db: D1Database, accountId: string, cursor: number, changes: Chang
   ];
 }
 
-/** Holds for a live gift whose giver or recipient is, or is not, among the account's people. */
-function giftHas(relation: "IN" | "NOT IN", which = ""): string {
-  const people = `(SELECT id FROM records WHERE account_id = ?1 AND type = 'person' ${which})`;
-  return `(data ->> 'giverId' ${relation} ${people} OR data ->> 'recipientId' ${relation} ${people})`;
-}
+/** The giver and the recipient of `gift`, as far as the account has them. They are never the same person. */
+const GIFT_PEOPLE = `SELECT 1 FROM records AS person
+  WHERE person.account_id = ?1 AND person.id IN (gift.data ->> 'giverId', gift.data ->> 'recipientId')
+    AND person.type = 'person'`;
 
 /** Rolls back the whole batch when `condition` holds. */
 function refuseWhen(db: D1Database, reason: string, condition: string, ...values: unknown[]): D1PreparedStatement {
@@ -166,15 +176,15 @@ export interface Journal {
 /** A reason an agent can act on; its message is shown to the agent. */
 export class ToolError extends Error {}
 
-/** Reads the journal for an agent, together with the switch that lets agents in. */
-export async function loadJournal(db: D1Database, accountId: string): Promise<Journal> {
+/** Reads the journal for an agent, if agents are on and have not been turned off since it was connected. */
+export async function loadJournal(db: D1Database, accountId: string, epoch: number): Promise<Journal> {
   const [accounts, records] = await db.batch([
     db
       .prepare(
-        `SELECT self_person_id AS selfPersonId, ${LAST_REVISION} AS revision
-         FROM accounts WHERE id = ?1 AND agents_enabled = 1`,
+        `SELECT ${SELF_PERSON} AS selfPersonId, ${LAST_REVISION} AS revision
+         FROM accounts WHERE id = ?1 AND agents_enabled = 1 AND agents_epoch = ?2`,
       )
-      .bind(accountId),
+      .bind(accountId, epoch),
     db.prepare("SELECT id, type, data FROM records WHERE account_id = ? AND data IS NOT NULL").bind(accountId),
   ]);
   const account = accounts.results[0] as Pick<Journal, "revision" | "selfPersonId"> | undefined;
@@ -197,16 +207,22 @@ export interface Edits {
   gifts?: Map<string, Gift | null>;
 }
 
-export async function saveEdits(db: D1Database, accountId: string, journal: Journal, edits: Edits): Promise<void> {
+/** Saves edits planned from `journal`. False means it has changed since, nothing was saved and they need a new plan. */
+export async function saveEdits(db: D1Database, accountId: string, journal: Journal, edits: Edits): Promise<boolean> {
   const modifiedAt = Date.now();
   const changes: Change[] = [
     ...[...(edits.people ?? [])].map(([id, data]) => ({ id, type: "person" as const, data, modifiedAt })),
     ...[...(edits.gifts ?? [])].map(([id, data]) => ({ id, type: "gift" as const, data, modifiedAt })),
   ];
-  if (!changes.length) return;
+  if (!changes.length) return true;
   try {
-    await run(db, write(db, accountId, journal.revision, changes));
+    await run(db, [
+      refuseWhen(db, "stale", `${LAST_REVISION} <> ?2`, accountId, journal.revision),
+      ...write(db, accountId, journal.revision, changes),
+    ]);
+    return true;
   } catch (error) {
+    if (error instanceof HttpError && error.code === "stale") return false;
     if (error instanceof HttpError && error.code === "journal_full") {
       throw new ToolError("Nothing was changed: the journal has reached its size limit.");
     }

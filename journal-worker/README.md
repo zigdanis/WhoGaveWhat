@@ -34,9 +34,10 @@ made here are `p` or `g` followed by a UUID. A null `emoji` or `colorHex` is for
 have at most 2,000 characters (UTF-16 units, `utf16.count` in Swift). An account holds at most 10,000 records, deleted
 ones included, and 2 MB of `data`.
 
-`accounts` also holds `self_person_id`, the person marked "This is me", and `agents_enabled`, which is on in a new
-account. `passkeys`, `challenges` and `tokens` hold the sign-in state; tokens are stored only as SHA-256 hashes. OAuth
-grants live in the `OAUTH_KV` namespace.
+`accounts` also holds `self_person_id`, the person marked "This is me", `agents_enabled`, which is on in a new account,
+and `agents_epoch`, which grows when agents are turned off and so keeps old connections out for good. `passkeys`,
+`challenges` and `tokens` hold the sign-in state; tokens are stored only as SHA-256 hashes. OAuth grants live in the
+`OAUTH_KV` namespace.
 
 ## App API
 
@@ -77,7 +78,8 @@ Response: `{"cursor": 42, "changes": [...], "selfPersonId": "…"}`.
 - Send people before the gifts that need them, at most 500 changes and 1 MB at a time. A gift whose giver or recipient
   has been deleted is deleted too. A gift of a person the account has never had is an error, and then nothing in the
   request is applied.
-- `selfPersonId` in the request changes who "me" is; null means nobody. Leave it out when it has not changed.
+- `selfPersonId` in the request changes who "me" is; null means nobody. Leave it out when it has not changed. The
+  response has it only while that person exists, so send it together with the person or later.
 
 ## Agents
 
@@ -97,8 +99,9 @@ Document, or with Dynamic Client Registration when they are older. A connection 
 | `update_gifts` | Changes the given fields |
 | `delete_gifts` | Deletes gifts |
 
-Changing tools work on batches and are all-or-nothing. An agent's edit gets a `modified_at` of
-`max(now, previous + 1)`, so a phone clock that runs ahead cannot hide it.
+Changing tools work on batches and are all-or-nothing. If the journal changes while an edit is being planned, the edit
+is planned again from the new state, so agents working at the same time do not undo each other. An agent's edit gets a
+`modified_at` of `max(now, previous + 1)`, so a phone clock that runs ahead cannot hide it.
 
 ## Development
 

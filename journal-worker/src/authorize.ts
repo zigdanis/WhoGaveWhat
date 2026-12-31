@@ -1,7 +1,7 @@
 import { AuthorizationError, CimdFetchError, type AuthRequest } from "@cloudflare/workers-oauth-provider";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
-import { agentsEnabled } from "./accounts";
+import { agentsEpoch } from "./accounts";
 import type { Env } from "./env";
 import { HttpError, readBody } from "./http";
 import { authenticate, loginOptions } from "./passkeys";
@@ -9,6 +9,7 @@ import { authenticate, loginOptions } from "./passkeys";
 /** What every request of a connected agent carries. */
 export interface AgentProps {
   accountId: string;
+  epoch: number;
 }
 
 const TEXTS = {
@@ -124,13 +125,14 @@ export async function approve(request: Request, env: Env): Promise<Response> {
   const oauth = await parse(new Request(request.url), env);
   const response = await readBody(request, credentialSchema, 32_768);
   const accountId = await authenticate(env, response as unknown as AuthenticationResponseJSON, "authorize");
-  if (!(await agentsEnabled(env, accountId))) throw new HttpError(403, "agents_off");
+  const epoch = await agentsEpoch(env, accountId);
+  if (epoch === null) throw new HttpError(403, "agents_off");
   const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
     request: oauth,
     userId: accountId,
     metadata: {},
     scope: ["journal"],
-    props: { accountId } satisfies AgentProps,
+    props: { accountId, epoch } satisfies AgentProps,
     // One client can be connected from several machines.
     revokeExistingGrants: false,
   });

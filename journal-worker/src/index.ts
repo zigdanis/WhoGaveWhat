@@ -86,7 +86,7 @@ function withSecurityHeaders(response: Response): Response {
 const createProvider = (origin: string) =>
   new OAuthProvider<Env>({
     apiRoute: "/mcp",
-    apiHandler: { fetch: (request, env, ctx) => handleMcp(request, env, (ctx.props as AgentProps).accountId) },
+    apiHandler: { fetch: (request, env, ctx) => handleMcp(request, env, ctx.props as AgentProps) },
     defaultHandler: { fetch: (request, env) => route(request, env).catch(errorResponse) },
     authorizeEndpoint: "/authorize",
     tokenEndpoint: "/oauth/token",
@@ -95,6 +95,8 @@ const createProvider = (origin: string) =>
     // A connection lasts as long as the agent uses it at least once in 90 days.
     refreshTokenTTL: 90 * DAY,
     refreshTokenIdleTTL: 90 * DAY,
+    // A registration is renewed only in the second half of its life, so it has to live twice as long.
+    clientRegistrationTTL: 180 * DAY,
     scopesSupported: ["journal"],
     requiredScopes: ["journal"],
     resourceMetadata: { resource: `${origin}/mcp`, resource_name: "Who Gave What" },

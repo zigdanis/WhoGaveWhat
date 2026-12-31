@@ -1,14 +1,21 @@
 import type { Env } from "./env";
 import { endSession, type Session } from "./tokens";
 
-export async function agentsEnabled(env: Env, accountId: string): Promise<boolean> {
-  const row = await env.DB.prepare("SELECT 1 FROM accounts WHERE id = ? AND agents_enabled = 1").bind(accountId).first();
-  return row !== null;
+/** The number a new agent connection has to carry, or null while agents are off. */
+export function agentsEpoch(env: Env, accountId: string): Promise<number | null> {
+  return env.DB.prepare("SELECT agents_epoch FROM accounts WHERE id = ? AND agents_enabled = 1")
+    .bind(accountId)
+    .first<number>("agents_epoch");
 }
 
-/** Off takes effect with the flag, which every tool call checks; revoking the grants makes it final. */
+/**
+ * Off takes effect in the database, which every tool call checks. The new epoch keeps old connections out after agents
+ * are turned on again, because KV can go on accepting a revoked token for a minute.
+ */
 export async function setAgentsEnabled(env: Env, accountId: string, enabled: boolean): Promise<void> {
-  await env.DB.prepare("UPDATE accounts SET agents_enabled = ? WHERE id = ?").bind(enabled ? 1 : 0, accountId).run();
+  await env.DB.prepare("UPDATE accounts SET agents_enabled = ?1, agents_epoch = agents_epoch + (?1 = 0) WHERE id = ?2")
+    .bind(enabled ? 1 : 0, accountId)
+    .run();
   if (!enabled) await revokeGrants(env, accountId);
 }
 

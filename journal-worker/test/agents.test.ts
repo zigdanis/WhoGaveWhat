@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
+import type { Env } from "../src/env";
 import {
   authorizePath,
   call,
@@ -25,7 +26,8 @@ beforeEach(async () => {
   account = await signUp();
   await sync(account, 0, [person("ann", { name: "Аня" }), person("bob"), gift("g1")], { selfPersonId: "ann" });
 });
-const setAgents = (enabled: boolean) => send("PUT", "/api/agents", { enabled }, account.token);
+const setAgents = (enabled: boolean, overrides?: Partial<Env>) =>
+  send("PUT", "/api/agents", { enabled }, account.token, overrides);
 const TOOLS = [
   "list_people",
   "add_people",
@@ -139,9 +141,10 @@ describe("the switch in the app", () => {
     expect((await tool((await connectAgent(account)).access_token, "list_gifts", {})).total).toBe(1);
   });
 
-  it("stops every tool even while a token still works", async () => {
+  it("stops every tool even while KV still accepts a token, and for good", async () => {
     const { access_token } = await connectAgent(account);
-    await env.DB.prepare("UPDATE accounts SET agents_enabled = 0").run();
+    const kv = env.OAUTH_KV;
+    const forgetful = { list: kv.list.bind(kv), get: kv.get.bind(kv), delete: async () => {} } as unknown as KVNamespace;
     const inputs: Record<string, unknown> = {
       add_people: { names: ["Eve"] },
       update_people: { people: [{ id: "ann", name: "Eve" }] },
@@ -150,8 +153,11 @@ describe("the switch in the app", () => {
       update_gifts: { gifts: [{ id: "g1", name: "Book" }] },
       delete_gifts: { ids: ["g1"] },
     };
-    for (const name of TOOLS) {
-      expect((await tool(access_token, name, inputs[name] ?? {})).error).toContain("closed to agents");
+    for (const enabled of [false, true]) {
+      expect((await setAgents(enabled, { OAUTH_KV: forgetful })).status).toBe(204);
+      for (const name of TOOLS) {
+        expect((await tool(access_token, name, inputs[name] ?? {})).error).toContain("closed to agents");
+      }
     }
     expect((await sync(account, 0)).changes).toHaveLength(3);
   });

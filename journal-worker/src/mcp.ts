@@ -11,6 +11,7 @@ import {
   updateGifts,
   updatePeople,
 } from "./edits";
+import type { AgentProps } from "./authorize";
 import type { Env } from "./env";
 import { logUnexpected } from "./log";
 import {
@@ -26,6 +27,7 @@ import {
 } from "./journal";
 
 const MAX_BODY_BYTES = 1_000_000;
+const MAX_ATTEMPTS = 5;
 
 const INSTRUCTIONS = `The gift journal from the Who Gave What app: who gave what to whom, when, for what occasion and for how much.
 - "Me" is the person with is_me set in list_people. If nobody has it, ask who the user is.
@@ -41,7 +43,10 @@ const id = z.string().min(1).max(MAX_ID);
 const personId = id.describe("A person's ID from list_people");
 const day = z.iso.date().describe("YYYY-MM-DD");
 const currency = z.enum(["RUB", "USD"]);
-const emoji = z.string().refine((value) => /^\p{RGI_Emoji}{1,3}$/v.test(value), { error: "Use one to three emoji" });
+// \p{RGI_Emoji} is exact, but compiling its list of sequences takes more CPU time than a whole request may use.
+const EMOJI =
+  /^(?:\p{RI}{2}|[#*\d]\ufe0f?\u20e3|\p{ExtPict}[\ufe0f\p{EMod}]?(?:\u200d\p{ExtPict}[\ufe0f\p{EMod}]?)*[\u{e0020}-\u{e007f}]*){1,3}$/u;
+const emoji = z.string().max(100).regex(EMOJI, { error: "Use one to three emoji" });
 
 const giftFields = z.object({
   name: name.describe("What the gift is"),
@@ -92,20 +97,22 @@ const CHANGES = { ...ADDS, destructiveHint: true };
 /** Deleting again fails, because the IDs are gone. */
 const DELETES = { ...CHANGES, idempotentHint: false };
 
-function createServer(env: Env, accountId: string): McpServer {
+function createServer(env: Env, { accountId, epoch }: AgentProps): McpServer {
   const server = new McpServer(
     { name: "who-gave-what", title: "Who Gave What", version: "1.0.0" },
     // The tools never change while a client is connected, so there is nothing to subscribe to.
     { instructions: INSTRUCTIONS, capabilities: { tools: { listChanged: false } } },
   );
   const read = (answer: (journal: Journal) => Record<string, unknown>) =>
-    respond(async () => answer(await loadJournal(env.DB, accountId)));
+    respond(async () => answer(await loadJournal(env.DB, accountId, epoch)));
   const change = (plan: (journal: Journal) => { edits: Edits; result: Record<string, unknown> }) =>
     respond(async () => {
-      const journal = await loadJournal(env.DB, accountId);
-      const { edits, result } = plan(journal);
-      await saveEdits(env.DB, accountId, journal, edits);
-      return result;
+      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        const journal = await loadJournal(env.DB, accountId, epoch);
+        const { edits, result } = plan(journal);
+        if (await saveEdits(env.DB, accountId, journal, edits)) return result;
+      }
+      throw new ToolError("Nothing was changed: the journal is being changed by someone else. Try again.");
     });
 
   server.registerTool(
@@ -241,6 +248,6 @@ async function respond(answer: () => Promise<Record<string, unknown>>) {
   }
 }
 
-export function handleMcp(request: Request, env: Env, accountId: string): Promise<Response> {
-  return createMcpHandler(() => createServer(env, accountId), { maxRequestBodySize: MAX_BODY_BYTES }).fetch(request);
+export function handleMcp(request: Request, env: Env, agent: AgentProps): Promise<Response> {
+  return createMcpHandler(() => createServer(env, agent), { maxRequestBodySize: MAX_BODY_BYTES }).fetch(request);
 }

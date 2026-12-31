@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { env } from "cloudflare:test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { connectAgent, deleted, gift, person, signUp, sync, tool, type Account } from "./helpers";
 
 let account: Account;
@@ -156,6 +157,12 @@ describe("gifts", () => {
     expect((await pull())[0].data).toMatchObject({ emoji: "🎵", emojiPickedByUser: true, value: 0, currency: "RUB" });
   });
 
+  it("take one to three emoji of any kind", async () => {
+    const withEmoji = async (emoji: string) => (await run("update_gifts", { gifts: [{ id: "g1", emoji }] })).error;
+    for (const emoji of ["🎁🎸🎂", "👨‍👩‍👧‍👦", "🏳️‍🌈", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "🇷🇺", "1️⃣", "👍🏽", "❤️"]) expect(await withEmoji(emoji)).toBeUndefined();
+    for (const text of ["", " ", "1", "🎁a", "∑", "🎁🎸🎂🎁"]) expect(await withEmoji(text)).toContain("one to three emoji");
+  });
+
   it("are deleted by ID", async () => {
     expect(await run("delete_gifts", { ids: ["g1"] })).toEqual({ deleted: 1 });
     expect(await pull()).toMatchObject([{ id: "g1", data: null }]);
@@ -189,6 +196,29 @@ it("changes nothing when one ID of a batch is unknown", async () => {
     expect((await run(name, input)).error).toContain("Nothing was changed");
   }
   expect(await pull()).toEqual([]);
+});
+
+it("keeps every one of several edits made at once", async () => {
+  const edits = [{ name: "Ukulele" }, { price: 7, currency: "USD" }, { date: "2026-02-03" }];
+  const results = await Promise.all([
+    ...edits.map((fields) => run("update_gifts", { gifts: [{ id: "g1", ...fields }] })),
+    run("add_people", { names: ["Eve"] }),
+    run("add_people", { names: ["eve"] }),
+  ]);
+  expect(results.filter(({ error }) => error)).toEqual([]);
+  const changes = await pull();
+  expect(changes.find(({ id }) => id === "g1")?.data).toMatchObject({ name: "Ukulele", value: 7, date: "2026-02-03" });
+  expect(changes.filter(({ type }) => type === "person")).toHaveLength(1);
+});
+
+it("reads the journal twice for an edit, not once for every check", async () => {
+  await run("add_gifts", { gifts: Array.from({ length: 300 }, (_, index) => ({ ...book, name: `Gift ${index}` })) });
+  const batch = vi.spyOn(env.DB, "batch");
+  await run("add_gifts", { gifts: [book] });
+  const results = await Promise.all(batch.mock.results.map(({ value }) => value as Promise<D1Result[]>));
+  batch.mockRestore();
+  expect(results).toHaveLength(2);
+  expect(results.flat().reduce((sum, { meta }) => sum + meta.rows_read, 0)).toBeLessThan(700);
 });
 
 it("wins over a phone whose clock runs ahead", async () => {
