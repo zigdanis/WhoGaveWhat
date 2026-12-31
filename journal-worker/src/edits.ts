@@ -87,12 +87,15 @@ export function updatePeople(journal: Journal, renames: { id: string; name: stri
   return { edits: { people: edits }, result: { updated: edits.size } };
 }
 
-/** The gifts themselves are deleted together with their people when the edits are saved. */
+/** A gift cannot exist without its people, so theirs go too. */
 export function deletePeople(journal: Journal, ids: string[]) {
   requireKnown("people", journal.people, ids);
   const people = new Map(ids.map((id) => [id, null]));
-  const gifts = [...journal.gifts.values()].filter((gift) => people.has(gift.giverId) || people.has(gift.recipientId));
-  return { edits: { people }, result: { deleted: people.size, gifts_deleted: gifts.length } };
+  const gifts = new Map<string, null>();
+  for (const [id, gift] of journal.gifts) {
+    if (people.has(gift.giverId) || people.has(gift.recipientId)) gifts.set(id, null);
+  }
+  return { edits: { people, gifts }, result: { deleted: people.size, gifts_deleted: gifts.size } };
 }
 
 export function listGifts(journal: Journal, filter: GiftFilter) {

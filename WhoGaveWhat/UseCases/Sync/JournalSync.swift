@@ -27,34 +27,17 @@ struct JournalSnapshot: Equatable, Sendable {
     }
 }
 
-struct JournalSyncRequest: Equatable, Encodable {
+struct JournalSyncRequest: Equatable {
     var cursor: Int
     var changes: [JournalChange]
     /// Who "me" is now; `.some(nil)` means nobody and nil leaves it out, because it has not changed.
     var selfPersonID: String??
-
-    private enum CodingKeys: String, CodingKey {
-        case cursor, changes
-        case selfPersonID = "selfPersonId"
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(cursor, forKey: .cursor)
-        try container.encode(changes, forKey: .changes)
-        if let selfPersonID { try container.encode(selfPersonID, forKey: .selfPersonID) }
-    }
 }
 
-struct JournalSyncResponse: Equatable, Decodable {
+struct JournalSyncResponse: Equatable {
     var cursor: Int
     var changes: [JournalChange]
     var selfPersonID: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case cursor, changes
-        case selfPersonID = "selfPersonId"
-    }
 }
 
 /// What a response changes in the journal.
@@ -139,8 +122,8 @@ struct JournalSync: Codable, Equatable {
         !pending.isEmpty || journal.selfPersonID != syncedSelfPersonID
     }
 
-    /// The next part of the pending changes. A gift needs its people on the server, so new and changed people go first.
-    /// Deleted people go last, because the server deletes the gifts they still have, and some may have moved to others.
+    /// The next part of the pending changes. An agent sees a gift only together with its people, so new and changed people
+    /// go first and deleted ones last.
     func request(for journal: JournalSnapshot) -> JournalSyncRequest {
         func order(_ change: JournalChange) -> Int {
             change.kind == .gift ? 1 : change.record == nil ? 2 : 0

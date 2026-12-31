@@ -1,4 +1,5 @@
 import AuthenticationServices
+import CryptoKit
 import Foundation
 import Testing
 
@@ -16,11 +17,20 @@ private final class FakeJournalServer {
 
     private struct SyncBody: Decodable {
         let cursor: Int
-        let changes: [JournalChange]
+        let changes: [SealedChange]
         let selfPersonId: String?
     }
 
+    struct Agent: Equatable {
+        let id: String
+        let name: String
+        var usedAt: Int64?
+    }
+
     static let token = "session-token"
+    /// What the passkeys of these tests give, and what the phone makes from it.
+    static let secret = SymmetricKey(data: Data(repeating: 1, count: 32))
+    static let cipher = JournalCipher(passkeySecret: secret)
 
     private(set) var records: [String: (change: JournalChange, revision: Int)] = [:]
     private(set) var selfPersonID: String?
@@ -30,6 +40,11 @@ private final class FakeJournalServer {
     /// The changes each sync brought.
     private(set) var syncedChanges: [[JournalChange]] = []
     private(set) var passkeyAnswer: [String: Any]?
+    var agents: [Agent] = []
+    /// Runs while the list of agents is on its way.
+    var whileListing: (@MainActor () async -> Void)?
+    /// Runs while the answer about a new agent is on its way.
+    var whileAdding: (@MainActor () async -> Void)?
     /// Refuses requests to a path.
     var refusals: [String: Refusal] = [:]
     var isOffline = false
@@ -66,7 +81,25 @@ private final class FakeJournalServer {
             passkeyAnswer = try JSONSerialization.jsonObject(with: body) as? [String: Any]
             return answer(#"{"token":"\#(Self.token)"}"#, url: url)
         case "api/agents":
-            areAgentsEnabled = String(decoding: body, as: UTF8.self).contains("true")
+            switch request.httpMethod {
+            case "GET":
+                let list = agents.map {
+                    #"{"id":"\#($0.id)","name":"\#($0.name)","createdAt":1,"usedAt":\#($0.usedAt.map(String.init) ?? "null")}"#
+                }
+                await whileListing?()
+                return answer("[\(list.joined(separator: ","))]", url: url)
+            case "POST":
+                let key = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
+                #expect(key["hash"]?.count == 64 && key["sealedKey"]?.count == 80)
+                let agent = Agent(id: "agent-\(agents.count)", name: key["name"] ?? "")
+                agents.append(agent)
+                await whileAdding?()
+                return answer(#"{"id":"\#(agent.id)"}"#, url: url)
+            case "DELETE":
+                agents.removeAll { url.query() == "id=\($0.id)" }
+            default:
+                areAgentsEnabled = String(decoding: body, as: UTF8.self).contains("true")
+            }
             return answer("", status: 204, url: url)
         case "api/account":
             records = [:]
@@ -74,8 +107,9 @@ private final class FakeJournalServer {
         case "api/sync":
             let sync = try JSONDecoder().decode(SyncBody.self, from: body)
             #expect(sync.changes.count <= JournalSync.maximumChanges)
-            syncedChanges.append(sync.changes)
-            store(sync.changes, cursor: sync.cursor)
+            let changes = try sync.changes.map(Self.cipher.open)
+            syncedChanges.append(changes)
+            store(changes, cursor: sync.cursor)
             if String(decoding: body, as: UTF8.self).contains("selfPersonId") { selfPersonID = sync.selfPersonId }
             let response = try syncAnswer(after: sync.cursor)
             await whileSyncing?()
@@ -94,7 +128,7 @@ private final class FakeJournalServer {
     }
 
     private func syncAnswer(after cursor: Int) throws -> String {
-        let changes = records.values.filter { $0.revision > cursor }.map(\.change)
+        let changes = try records.values.filter { $0.revision > cursor }.map { try Self.cipher.seal($0.change) }
         let latest = records.values.map(\.revision).max() ?? 0
         let json = String(decoding: try JSONEncoder().encode(changes), as: UTF8.self)
         return #"{"cursor":\#(latest),"changes":\#(json),"selfPersonId":\#(selfPersonID.map { "\"\($0)\"" } ?? "null")}"#
@@ -146,8 +180,9 @@ struct AgentAccessServiceTests {
     private typealias Samples = JournalSamples
 
     /// The tests sync themselves, so a sync after a pause must not run beside them.
-    private static let neverFires = Duration.seconds(3_600)
-    private static let passkey = PasskeyCredential(id: Data([0xFB, 0xFF]), response: ["clientDataJSON": Data([1, 2])])
+    private nonisolated static let neverFires = Duration.seconds(3_600)
+    private static let passkey = PasskeyCredential(
+        id: Data([0xFB, 0xFF]), response: ["clientDataJSON": Data([1, 2])], secret: FakeJournalServer.secret)
 
     private let server = FakeJournalServer()
     private let journal = FakeJournal()
@@ -201,12 +236,14 @@ struct AgentAccessServiceTests {
         #expect(server.selfPersonID == "anna")
         #expect(service.status == .on && service.lastSyncedAt == clock.now && service.problem == nil)
         #expect(storage.status == .on)
-        #expect(storage.session == AgentSession(token: FakeJournalServer.token, passkeyID: Self.passkey.id))
+        let key = FakeJournalServer.cipher.keyData
+        #expect(storage.session == AgentSession(token: FakeJournalServer.token, passkeyID: Self.passkey.id, key: key))
         #expect(analytics.events == [.agentAccessToggled(isOn: true)])
 
         // The browser's JSON: base64url and both IDs.
         let answer = try #require(server.passkeyAnswer)
         #expect(answer["ceremony"] as? String == "register")
+        #expect(answer["keyHash"] as? String == FakeJournalServer.cipher.keyHash)
         let credential = try #require(answer["response"] as? [String: Any])
         #expect(credential["id"] as? String == "-_8" && credential["rawId"] as? String == "-_8")
         #expect(credential["type"] as? String == "public-key")
@@ -222,6 +259,46 @@ struct AgentAccessServiceTests {
         #expect(journal.snapshot?.records["vera"] == Samples.person("Vera"))
         #expect(server.liveRecords.count == 4)
         #expect(service.status == .on)
+    }
+
+    @Test func aPasskeyThatGivesItsSecretLateIsAskedOnceMore() async {
+        let service = makeService()
+        var asked: [Data?] = []
+        await service.signIn(.register) { options in
+            let isNew = options.user != nil
+            asked.append(options.passkeyID)
+            return PasskeyCredential(id: Self.passkey.id, response: [:], secret: isNew ? nil : FakeJournalServer.secret)
+        }
+        // An older passkey would open another account.
+        #expect(asked == [nil, Self.passkey.id])
+        #expect(service.status == .on && storage.session?.key == FakeJournalServer.cipher.keyData)
+        #expect(server.liveRecords == Samples.journal.records)
+    }
+
+    /// The account is there, so another new passkey would only make a second one.
+    @Test func stoppingBeforeTheSecretLeavesAnAccountToSignInTo() async {
+        let service = makeService()
+        await service.signIn(.register) { options in
+            guard options.user != nil else { throw ASAuthorizationError(.canceled) }
+            return PasskeyCredential(id: Self.passkey.id, response: [:], secret: nil)
+        }
+        #expect(service.status == .expired && storage.status == .expired && service.problem == nil)
+        #expect(server.syncCount == 0)
+        await service.signIn(.login) { _ in Self.passkey }
+        #expect(service.status == .on && server.liveRecords == Samples.journal.records)
+    }
+
+    @Test func withoutAKeyNothingLeavesThePhone() async {
+        let service = makeService()
+        await service.signIn(.register) { _ in throw PasskeyWithoutSecret(newPasskeyID: Data([3])) }
+        await service.signIn(.login) { _ in PasskeyCredential(id: Self.passkey.id, response: [:], secret: nil) }
+        #expect(service.status == .signedOut && service.problem == .passkeyWithoutKey)
+        #expect(server.requests == ["POST auth/options", "POST auth/options"])
+        #expect(analytics.failures.isEmpty)
+
+        server.refusals["auth/verify"] = .init(status: 403, code: "wrong_key")
+        await service.signIn(.login) { _ in Self.passkey }
+        #expect(service.problem == .passkeyWithoutKey && clock.deadPasskeys == [Data([3])])
     }
 
     @Test func closingTheSystemSheetIsNotAProblem() async {
@@ -317,6 +394,94 @@ struct AgentAccessServiceTests {
         #expect(service.status == .signedOut)
     }
 
+    // MARK: - Agents
+
+    @Test func aKeyLetsAnAgentInUntilItIsDisconnected() async throws {
+        let service = await makeSignedInService()
+        #expect(service.agents == nil)
+        let created = try #require(await service.createAgentKey(named: "T3 Code"))
+        await service.loadAgents()
+        #expect(created.key.text.wholeMatch(of: /whogavewhat_[A-Za-z0-9_-]{43}/) != nil)
+        #expect(service.agents?.map(\.name) == ["T3 Code"] && service.agents?.first?.lastUsed == nil)
+        #expect(await service.createAgentKey(named: "Claude")?.key != created.key)
+
+        server.agents[0].usedAt = 5_000
+        await service.loadAgents()
+        let agent = try #require(service.agents?.first { $0.id == created.agentID })
+        #expect(agent.lastUsed == Date(milliseconds: 5_000))
+        await service.disconnect(agent)
+        #expect(server.agents.map(\.name) == ["Claude"] && service.agents?.map(\.name) == ["Claude"])
+
+        server.refusals["api/agents"] = .init(status: 403, code: "too_many_agents")
+        #expect(await service.createAgentKey(named: "One more") == nil)
+        #expect(service.problem == .tooManyAgents && analytics.failures.isEmpty)
+    }
+
+    @Test func anEndedSessionForgetsTheAgents() async {
+        let service = await makeSignedInService()
+        _ = await service.createAgentKey(named: "T3 Code")
+        server.refusals["api/agents"] = .init(status: 401, code: "unauthorized")
+        await service.loadAgents()
+        #expect(service.status == .expired && service.agents == nil)
+    }
+
+    @Test func aKeyOfAnEndedSessionIsDropped() async {
+        let service = await makeSignedInService()
+        server.whileAdding = { [server] in
+            server.refusals["api/agents"] = .init(status: 401, code: "unauthorized")
+            await service.loadAgents()
+        }
+        #expect(await service.createAgentKey(named: "T3 Code") == nil)
+        #expect(service.status == .expired && server.agents.count == 1)
+    }
+
+    @Test func anAgentsNameFitsTheServersLimit() {
+        #expect(ConnectedAgent.name(typed: "  T3 Code\n") == "T3 Code")
+        #expect(ConnectedAgent.name(typed: String(repeating: "a", count: 100)).count == 80)
+        // 11 UTF-16 units each.
+        #expect(ConnectedAgent.name(typed: String(repeating: "👨‍👩‍👧‍👦", count: 8)) == String(repeating: "👨‍👩‍👧‍👦", count: 7))
+        #expect(!ConnectedAgent.name(typed: "  ").isEmpty)
+    }
+
+    @Test func aLateListIsNotTakenForTheLatest() async throws {
+        let service = await makeSignedInService()
+        _ = await service.createAgentKey(named: "T3 Code")
+        await service.loadAgents()
+        let agent = try #require(service.agents?.first)
+        server.whileListing = { [server] in
+            server.whileListing = nil
+            await service.disconnect(agent)
+        }
+        await service.loadAgents()
+        #expect(service.agents?.isEmpty == true)
+
+        // Neither for a journal that is gone.
+        server.whileListing = { await service.deleteServerData() }
+        await service.loadAgents()
+        #expect(service.status == .signedOut && service.agents == nil)
+    }
+
+    @Test func agentsAreShownWhileAccessIsOffAndWithoutAConnection() async throws {
+        let service = await makeSignedInService()
+        _ = await service.createAgentKey(named: "T3 Code")
+        await service.setEnabled(false)
+        await service.loadAgents()
+        let agent = try #require(service.agents?.first)
+        server.isOffline = true
+        await service.loadAgents()
+        #expect(service.agents == [agent] && service.problem == nil)
+        server.isOffline = false
+        await service.disconnect(agent)
+        #expect(server.agents.isEmpty && service.status == .off)
+    }
+
+    @Test func accessTurnedOffOnAnotherDeviceIsOffHereToo() async {
+        let service = await makeSignedInService()
+        server.refusals["api/agents"] = .init(status: 403, code: "agents_off")
+        #expect(await service.createAgentKey(named: "T3 Code") == nil)
+        #expect(service.status == .off && storage.status == .off && analytics.failures.isEmpty)
+    }
+
     // MARK: - Syncing
 
     @Test func aLargeJournalTakesSeveralRequests() async {
@@ -405,7 +570,7 @@ struct AgentAccessServiceTests {
         // Another account has nothing to go on from.
         storage.save(nil)
         await service.syncNow()
-        await service.signIn(.login) { _ in PasskeyCredential(id: Data([7]), response: [:]) }
+        await service.signIn(.login) { _ in PasskeyCredential(id: Data([7]), response: [:], secret: FakeJournalServer.secret) }
         #expect(server.syncedChanges.last?.map(\.id) == ["anna", "vera"])
     }
 
@@ -568,7 +733,7 @@ struct AgentAccessCompositionTests {
         let composition = AppComposition(
             store: try SwiftDataStore(inMemory: true, seed: true), preferences: preferences, intelligence: intelligence,
             launchEnvironment: [:], analytics: analytics, iCloudBackup: iCloudBackup, agentAccess: access)
-        await access.signIn(.register) { _ in PasskeyCredential(id: Data([1]), response: [:]) }
+        await access.signIn(.register) { _ in PasskeyCredential(id: Data([1]), response: [:], secret: FakeJournalServer.secret) }
         #expect(server.liveRecords.count == composition.data.people.count + composition.data.gifts.count)
         #expect(server.selfPersonID == SwiftDataStore.seedSelfPersonID)
         analytics.events = []
@@ -665,7 +830,7 @@ struct AgentAccessCompositionTests {
 
         await backup.refreshCandidates()
         let copy = try #require(backup.candidates.first { $0.isBeforeAgentDeletions })
-        try app.restore(try await backup.loadBackup(copy), source: .iCloud)
+        app.restore(try await backup.loadBackup(copy), source: .iCloud)
         #expect(Set(app.data.people) == Set(people) && Set(app.data.gifts) == Set(gifts))
         // What came back is a change like any other, so it returns to the server too.
         await app.agentAccess?.syncNow()

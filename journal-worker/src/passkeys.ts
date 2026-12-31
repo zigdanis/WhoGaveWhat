@@ -54,8 +54,15 @@ export async function loginOptions(
   return options;
 }
 
-/** Creates the account with its first passkey and signs the device in, all or nothing. */
-export async function register(env: Env, response: RegistrationResponseJSON): Promise<string> {
+/**
+ * Creates the account with its first passkey and signs the device in, all or nothing. A passkey that does not give the
+ * records' key while it is being made gives it at the next sign-in, and `keyHash` is null until then.
+ */
+export async function register(
+  env: Env,
+  response: RegistrationResponseJSON,
+  keyHash: string | null,
+): Promise<string> {
   const challenge = challengeCheck(env, "register");
   const verified = await verifyRegistrationResponse({
     response,
@@ -76,8 +83,8 @@ export async function register(env: Env, response: RegistrationResponseJSON): Pr
         Number(env.MAX_ACCOUNTS),
       ),
       env.DB.prepare(
-        "INSERT INTO passkeys (id, account_id, public_key, counter, created_at) VALUES (?, ?, ?, ?, ?)",
-      ).bind(credential.id, accountId, credential.publicKey, credential.counter, now),
+        "INSERT INTO passkeys (id, account_id, public_key, counter, key_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      ).bind(credential.id, accountId, credential.publicKey, credential.counter, keyHash, now),
       save,
     ]);
   } catch (error) {
@@ -88,17 +95,21 @@ export async function register(env: Env, response: RegistrationResponseJSON): Pr
   return token;
 }
 
-export async function login(env: Env, response: AuthenticationResponseJSON): Promise<string> {
-  const { token, save } = await newToken(env, await authenticate(env, response, "login"));
+export async function login(env: Env, response: AuthenticationResponseJSON, keyHash: string): Promise<string> {
+  const { token, save } = await newToken(env, await authenticate(env, response, "login", keyHash));
   await save.run();
   return token;
 }
 
-/** The account whose passkey signed the response. */
+/**
+ * The account whose passkey signed the response. The key that came with it has to be the one the account's records are
+ * encrypted with, or the journal would end up with records that cannot be read together.
+ */
 export async function authenticate(
   env: Env,
   response: AuthenticationResponseJSON,
   ceremony: "login" | "authorize",
+  keyHash: string,
 ): Promise<string> {
   const passkey = await env.DB.prepare(
     "SELECT account_id AS accountId, public_key AS publicKey, counter FROM passkeys WHERE id = ?",
@@ -117,9 +128,12 @@ export async function authenticate(
     throw badPasskey();
   }
 
-  await env.DB.prepare("UPDATE passkeys SET counter = ? WHERE id = ?")
-    .bind(verified.authenticationInfo.newCounter, response.id)
-    .run();
+  const savedHash = await env.DB.prepare(
+    "UPDATE passkeys SET counter = ?, key_hash = coalesce(key_hash, ?) WHERE id = ? RETURNING key_hash",
+  )
+    .bind(verified.authenticationInfo.newCounter, keyHash, response.id)
+    .first<string>("key_hash");
+  if (savedHash !== keyHash) throw new HttpError(403, "wrong_key");
   return passkey.accountId;
 }
 

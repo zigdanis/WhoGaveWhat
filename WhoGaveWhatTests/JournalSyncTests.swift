@@ -247,15 +247,13 @@ struct JournalSyncTests {
         #expect(sync.request(for: journal).selfPersonID == .some("z-me"))
     }
 
-    @Test func nobodyIsMeIsSentToo() throws {
+    @Test func nobodyIsMeIsSentToo() {
         let sync = synced()
         var journal = Samples.journal
         journal.selfPersonID = nil
         let request = sync.request(for: journal)
         #expect(sync.hasChanges(in: journal))
         #expect(request.selfPersonID == .some(nil))
-        #expect(String(decoding: try JSONEncoder().encode(request), as: UTF8.self).contains("\"selfPersonId\":null"))
-        #expect(!String(decoding: try JSONEncoder().encode(sync.request(for: Samples.journal)), as: UTF8.self).contains("self"))
     }
 
     // MARK: - What is taken
@@ -488,17 +486,7 @@ struct JournalRecordTests {
         #expect(JournalRecord.Gift(restored, timeZone: zone) == record)
     }
 
-    @Test func theLongestRecordsFitInOneRequest() throws {
-        let changes = (0..<JournalSync.maximumChanges).map { index in
-            var record = JournalRecord.Gift(gift(date: Date(timeIntervalSince1970: 1_780_000_000)))
-            record.name = String(repeating: "漢", count: JournalText.maximumLength)
-            record.occasion = record.name
-            return JournalSamples.change("\(UUID().uuidString)-\(index)", .gift(record), at: 1_780_000_000_000)
-        }
-        #expect(try JSONEncoder().encode(JournalSyncRequest(cursor: 1, changes: changes)).count < 1_000_000)
-    }
-
-    @Test func theWireFormatIsTheServers() throws {
+    @Test func aChangeIsStoredWithEveryField() throws {
         let zone = Self.zones[2]
         let day = try #require(calendar(zone).date(from: DateComponents(year: 2026, month: 1, day: 5)))
         let change = JournalChange(
@@ -512,11 +500,6 @@ struct JournalRecordTests {
                 "recipientId":"boris","value":20},"id":"book","modifiedAt":7,"type":"gift"}
                 """)
         #expect(try JSONDecoder().decode(JournalChange.self, from: encoder.encode(change)) == change)
-
-        let answer = #"{"cursor":3,"changes":[{"id":"p","type":"person","data":null,"modifiedAt":9}],"selfPersonId":null}"#
-        #expect(
-            try JSONDecoder().decode(JournalSyncResponse.self, from: Data(answer.utf8))
-                == JournalSyncResponse(cursor: 3, changes: [JournalSamples.deletion("p", .person, at: 9)]))
     }
 
     @Test func aLongNameIsCutOnlyOnTheWire() throws {

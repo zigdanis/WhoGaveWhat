@@ -227,16 +227,6 @@
     "0" : {
 
     },
-    "A copy of your gifts and people, without photos, is kept on the app's server. Agents get access only after you approve it with your passkey." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Копия подарков и людей без фото хранится на сервере приложения. Агенты получат доступ, только если вы подтвердите его ключом входа."
-          }
-        }
-      }
-    },
     "A person with this name already exists." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -277,16 +267,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Добавить подарок"
-          }
-        }
-      }
-    },
-    "Add it to your agent as a connector or MCP server, then approve access with your passkey." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Добавьте его в своего агента как коннектор или MCP-сервер и подтвердите доступ ключом входа."
           }
         }
       }
@@ -346,12 +326,12 @@
         }
       }
     },
-    "Address for agents" : {
+    "Agent" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Адрес для агентов"
+            "value" : "Агент"
           }
         }
       }
@@ -434,6 +414,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Все"
+          }
+        }
+      }
+    },
+    "An encrypted copy of your gifts and people, without photos, is kept on the app's server. Only your passkey and the agents you let in can open it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На сервере приложения хранится зашифрованная копия подарков и людей, без фото. Открыть её могут только ваш ключ входа и агенты, которых вы подключите."
           }
         }
       }
@@ -738,6 +728,26 @@
         }
       }
     },
+    "Connect an agent" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключить агента"
+          }
+        }
+      }
+    },
+    "Connected agents" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключённые агенты"
+          }
+        }
+      }
+    },
     "Copied" : {
       "localizations" : {
         "ru" : {
@@ -925,12 +935,32 @@
         }
       }
     },
+    "Create" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать"
+          }
+        }
+      }
+    },
     "Create a new passkey" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Создать новый ключ входа"
+          }
+        }
+      }
+    },
+    "Create an agent key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать ключ агента"
           }
         }
       }
@@ -1113,6 +1143,36 @@
         }
       }
     },
+    "Disconnect" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключить"
+          }
+        }
+      }
+    },
+    "Disconnect %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключить «%@»"
+          }
+        }
+      }
+    },
+    "Disconnect %@?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключить «%@»?"
+          }
+        }
+      }
+    },
     "Dmitri" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1231,6 +1291,16 @@
         }
       }
     },
+    "For example, T3 Code" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Например, T3 Code"
+          }
+        }
+      }
+    },
     "From" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1238,6 +1308,97 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "От"
+          }
+        }
+      }
+    },
+    "Give an agent access to your gifts" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дать агенту доступ к вашим подаркам"
+          }
+        }
+      }
+    },
+    "Give your agent this address as a connector or MCP server, then approve access with your passkey. If the agent can't open a sign-in page, create a key for it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте этот адрес в своего агента как коннектор или MCP-сервер и подтвердите доступ ключом входа. Если агент не может открыть страницу входа, создайте для него ключ."
+          }
+        }
+      }
+    },
+    "It loses access right away. To let it in again, you'll have to connect it again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Он сразу потеряет доступ. Чтобы вернуть доступ, агента придётся подключить заново."
+          }
+        }
+      }
+    },
+    "Key for %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ для «%@»"
+          }
+        }
+      }
+    },
+    "Last used %@" : {
+      "comment" : "Relative time, e.g. 2 minutes ago.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обращался %@"
+          }
+        }
+      }
+    },
+    "Name the agent that will use it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назовите агента, который будет им пользоваться."
+          }
+        }
+      }
+    },
+    "New agent key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый ключ агента"
+          }
+        }
+      }
+    },
+    "Not used yet" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё не обращался"
+          }
+        }
+      }
+    },
+    "Paste the key into the agent's settings as a Bearer token, in the Authorization header. It is shown only now. Anyone who has it can read and change your gifts, so don't send it in a chat." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставьте ключ в настройки агента как Bearer-токен, в заголовок Authorization. Он виден только сейчас. С ним можно читать и менять ваши подарки, поэтому не отправляйте его в чат."
           }
         }
       }
@@ -1253,12 +1414,42 @@
         }
       }
     },
+    "Server address" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес сервера"
+          }
+        }
+      }
+    },
     "Sign-in needed" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Нужен вход"
+          }
+        }
+      }
+    },
+    "This passkey can't decrypt your data. Use one saved in Apple's Passwords app." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот ключ входа не может расшифровать ваши данные. Используйте ключ из приложения «Пароли» от Apple."
+          }
+        }
+      }
+    },
+    "Too many agents are connected. Disconnect one first." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключено слишком много агентов. Сначала отключите лишнего."
           }
         }
       }

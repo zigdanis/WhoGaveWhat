@@ -14,6 +14,11 @@ struct AgentSession: Codable, Equatable {
     let token: String
     /// The passkey this session was opened with.
     let passkeyID: Data
+    /// Opens the records on the server, `JournalCipher.keyData`. A session from before the encryption has none and
+    /// cannot be read, so the person signs in again.
+    let key: Data
+
+    var cipher: JournalCipher { JournalCipher(keyData: key) }
 }
 
 /// What agent access keeps on this device.
@@ -43,7 +48,8 @@ final class DeviceAgentAccessStorage: AgentAccessStorage {
 
     init(
         defaults: UserDefaults = .standard,
-        file: URL = .applicationSupportDirectory.appending(path: "AgentAccess/sync.json")
+        // The server emptied the copy that `sync.json` knew about, so a state from before the encryption is not read.
+        file: URL = .applicationSupportDirectory.appending(path: "AgentAccess/encrypted-sync.json")
     ) {
         self.defaults = defaults
         self.file = file

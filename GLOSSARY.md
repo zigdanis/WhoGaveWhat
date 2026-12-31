@@ -5,8 +5,12 @@ The app remembers who gave what to whom, and infers an icon and an approximate p
 ## Language
 
 **Agent access**:
-Letting the person's AI agents view and change the journal while the app is closed. The person turns it on with a passkey, and from then on the phone and the server hold equal copies of the journal, without photos.
+Letting the person's AI agents view and change the journal while the app is closed. The person turns it on with a passkey, and from then on the phone and the server hold equal copies of the journal, without photos. The server's copy is encrypted with a key that only the passkey gives.
 _Avoid_: Cloud sync, account
+
+**Agent key**:
+A key the person makes in the app for one agent that cannot open the sign-in page. It both lets the agent in and opens the encrypted copy, so it is shown once and stored nowhere.
+_Avoid_: Token, API key, password
 
 **Backup file**:
 The `.whogavewhat` file the user exports from Settings or picks to restore from: one backup with its photos inside. Export never writes a file larger than import will read.
