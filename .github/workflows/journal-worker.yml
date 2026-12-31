@@ -1,0 +1,84 @@
+name: Journal Worker deploy
+
+# Migrates the gift journal's database, deploys the Worker that syncs it and lets AI agents in, and checks the live
+# address. It needs the CLOUDFLARE_API_TOKEN (Workers and D1) and CLOUDFLARE_ACCOUNT_ID repository secrets, and the
+# APPLE_TEAM_ID repository variable, without which the app could not use its passkeys.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: journal-worker-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: journal-worker
+    env:
+      # ORIGIN in wrangler.jsonc. Passkeys and the app are bound to this address.
+      APP_ENDPOINT: https://whogavewhat.zigdanis.workers.dev
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: journal-worker/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+      # Cloudflare credentials are given only to the steps that need them, not to the dependency install or the tests.
+      - name: Check credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Set the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets first."
+            exit 1
+          fi
+          if [ -z "$APPLE_TEAM_ID" ]; then
+            echo "::error::Set the APPLE_TEAM_ID repository variable first."
+            exit 1
+          fi
+      - name: Apply database migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler d1 migrations apply whogavewhat --remote
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          npm run deploy | tee "$RUNNER_TEMP/deploy.log"
+          deployed_url=$(grep -oE 'https://whogavewhat\.[a-z0-9-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | tail -n 1)
+          if [ "$deployed_url" != "$APP_ENDPOINT" ]; then
+            echo "::error::Deployed to '$deployed_url', but the app calls $APP_ENDPOINT. Check CLOUDFLARE_ACCOUNT_ID."
+            exit 1
+          fi
+      - name: Check the deployed Worker
+        run: |
+          set -o pipefail
+          get() { curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$APP_ENDPOINT$1"; }
+          get /health | grep -qx ok
+          get /.well-known/apple-app-site-association |
+            jq -e --arg app "$APPLE_TEAM_ID.pro.ziganshin.WhoGaveWhat" '.webcredentials.apps == [$app]'
+          get /.well-known/oauth-authorization-server |
+            jq -e --arg origin "$APP_ENDPOINT" '.issuer == $origin and .client_id_metadata_document_supported'
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' -X POST "$APP_ENDPOINT/mcp")
+          if [ "$status" != 401 ]; then
+            echo "::error::/mcp answered HTTP $status without a token instead of 401."
+            exit 1
+          fi

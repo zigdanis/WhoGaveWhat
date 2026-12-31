@@ -55,3 +55,24 @@ jobs:
       - run: npx vitest run
       - name: Bundle without deploying
         run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/icon-worker-bundle"
+
+  journal-worker:
+    name: Journal Worker tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: journal-worker
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: journal-worker/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+      - name: Bundle without deploying
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/journal-worker-bundle"

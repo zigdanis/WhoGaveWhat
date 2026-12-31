@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "whogavewhat",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  // OAuth clients can point the Worker at their own metadata document, so its fetches must never reach private addresses.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  // The account comes from CLOUDFLARE_ACCOUNT_ID in the deploy workflow; this repository is public. APPLE_APP_ID (team
+  // ID and bundle ID) is passed with --var on every deploy for the same reason.
+  "vars": {
+    "ORIGIN": "https://whogavewhat.zigdanis.workers.dev",
+    "MAX_ACCOUNTS": "100"
+  },
+  "ratelimits": [
+    { "name": "AUTH_LIMIT", "namespace_id": "2001", "simple": { "limit": 30, "period": 60 } },
+    { "name": "API_LIMIT", "namespace_id": "2002", "simple": { "limit": 120, "period": 60 } }
+  ],
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "cbc9829e708a41228913972c046a3c3d" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "whogavewhat",
+      "database_id": "460c38a0-c8b9-4b41-b907-7a843ffebd62",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Only unexpected errors are kept; per-request invocation logs (URLs, headers) are off.
+  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "invocation_logs": false } }
+}
