@@ -424,10 +424,21 @@ struct AgentAccessServiceTests {
     @Test func theJournalIsSetAsideBeforeADeletion() async {
         let service = await makeSignedInService()
         server.agentChanges(Samples.deletion("book", .gift, at: 900))
-        // The person goes on working meanwhile.
-        journal.whileCopying = { [journal] in journal.snapshot?.records["boris"] = Samples.person("Bob") }
         await service.syncNow()
         #expect(journal.copies == [Samples.journal])
+        #expect(journal.snapshot?.records == ["anna": Samples.person("Anna"), "boris": Samples.person("Boris")])
+        #expect(server.liveRecords == journal.snapshot?.records)
+    }
+
+    @Test func anEditMadeWhileTheCopyIsWrittenSurvivesTheDeletion() async {
+        let service = await makeSignedInService()
+        server.agentChanges(Samples.deletion("book", .gift, at: 900), Samples.deletion("boris", .person, at: 900))
+        clock.now = Date(milliseconds: 2_000)
+        journal.whileCopying = { [journal] in
+            journal.whileCopying = nil
+            journal.snapshot?.records["boris"] = Samples.person("Bob")
+        }
+        await service.syncNow()
         #expect(journal.snapshot?.records == ["anna": Samples.person("Anna"), "boris": Samples.person("Bob")])
         #expect(server.liveRecords == journal.snapshot?.records)
     }

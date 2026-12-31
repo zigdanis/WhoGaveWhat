@@ -96,6 +96,9 @@ is not eligible to publish on visionOS; see ITMS-90984).
 
 **App Privacy** (must match `WhoGaveWhat/PrivacyInfo.xcprivacy` and the privacy policy):
 
+Agent access keeps a copy of the gifts and people on the server and is only in TestFlight and Debug builds. Before it
+goes to the App Store, add that data, linked to the user's account, to these answers, the manifest and the policy.
+
 - Do you collect data? **Yes** — the typed gift name for cloud icon and price suggestions;
   anonymous usage events and crash reports (see [analytics.md](analytics.md)). Neither has an
   opt-out or opt-in in the app.

@@ -44,6 +44,8 @@ outside the cases listed under "When nothing is sent". The full list lives in
 | `data_exported` | `people_count`, `gifts_count` | Settings → Export all data wrote the file for the share sheet |
 | `data_restored` | `source` icloud/file, `people_added`, `gifts_added`, `into_empty_journal` | A backup was added to the journal (Home's restore offer, Settings → Restore from iCloud, or Import from file) |
 | `icloud_backup_toggled` | `is_on` | Settings → iCloud backup is switched |
+| `agent_access_toggled` | `is_on` | Settings → Agent access is turned on by a sign-in or its switch, or off by the switch or by deleting the data from the server. A session the server ended is not counted |
+| `agent_changes_applied` | `added`, `changed`, `deleted` | A sync brought changes of people or gifts from the server; people and gifts are counted together, and a deleted person's gifts count too |
 | `app_opened_from_spotlight` | – | The Spotlight launcher opened the app |
 | `review_prompt_requested` | `active_days`, `days_since_first_launch`, `gifts_count`, `people_count`, `request_number` | The app asked iOS for the App Store rating sheet (see [rating prompt](rating-prompt.md)); iOS may not show it |
 
@@ -62,8 +64,12 @@ the icon it was saved with), `delete_gift`, `create_person`, `update_person`, `d
 `load_person_photo`, `cloud_icon_request`, `cloud_icon_decode`, `on_device_inference`, `spotlight_index`,
 `read_backup` (the journal could not be read for a backup or export), `write_backup` (the iCloud backup
 could not be written; once per launch), `restore_backup` (extra `source`: the store refused a restore,
-nothing was added), `export_data` and `share_year_review` (the picture could not be made).
-A duplicate person name, being offline and cancellation are ordinary and are not reported. A change
+nothing was added), `sync_agent_changes` (agents' changes could not be fetched or stored; extra `status` and `code` when
+the server refused), `save_agent_sync_state`, `set_aside_backup` (the iCloud copy before agents' deletions could not be
+written, so they were not applied), `agent_sign_in`, `agent_access_switch`, `agent_data_deletion` (each of these six once
+per launch), `export_data` and `share_year_review` (the picture could not be made).
+A duplicate person name, being offline, cancellation, and an agent access server that is full, busy or no longer knows
+the session or the passkey are ordinary and are not reported. A change
 refused because the records could not be reloaded first is reported once, as that load failure.
 
 ## When nothing is sent

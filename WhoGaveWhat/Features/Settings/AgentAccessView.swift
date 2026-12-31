@@ -43,16 +43,6 @@ struct AgentAccessView: View {
         .navigationTitle("Agent access")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("agents.screen")
-        .confirmationDialog(
-            "Delete your data from the server?", isPresented: $isConfirmingDeletion, titleVisibility: .visible
-        ) {
-            Button("Delete from Server", role: .destructive) {
-                Task { await access.deleteServerData() }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Agents will lose access. Your gifts and people in the app stay as they are.")
-        }
     }
 
     // MARK: - Signed out
@@ -167,12 +157,24 @@ struct AgentAccessView: View {
             } label: {
                 Text("Delete data from the server")
                     .font(Font.app(16, .regular)).foregroundStyle(Color.destructive)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14).padding(.vertical, 6)
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(access.isBusy)
             .accessibilityIdentifier("agents.delete")
+            .confirmationDialog(
+                "Delete your data from the server?", isPresented: $isConfirmingDeletion, titleVisibility: .visible
+            ) {
+                Button("Delete from Server", role: .destructive) {
+                    Task { await access.deleteServerData() }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Agents will lose access. Your gifts and people in the app stay as they are.")
+            }
         }
         .padding(.top, 24)
     }
@@ -245,8 +247,7 @@ private struct AgentAddressRow: View {
             HStack(spacing: 12) {
                 Text(verbatim: JournalServer.agentAddress)
                     .font(Font.app(16, .regular)).foregroundStyle(Color.textPrimary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1).minimumScaleFactor(0.7).truncationMode(.middle)
                 Spacer(minLength: 8)
                 Label(isCopied ? "Copied" : "Copy", systemImage: isCopied ? "checkmark" : "doc.on.doc")
                     .labelStyle(.iconOnly)
