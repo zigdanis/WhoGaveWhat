@@ -20,11 +20,6 @@ final class AddGiftState {
     private var hasEditedPrice = false
     /// The icon and price inference for the current name. Saving can hand its request over to the app.
     private let inference: GiftInference
-    /// The automatically chosen emoji a gift being edited already has; kept until a rename yields a better guess.
-    private var storedEmoji: String?
-    /// True while the inferred icon is still the one the edited gift was stored with: nothing in this sheet
-    /// replaced it. Saving then keeps whatever icon the stored gift has by then, including a late one.
-    private var inheritsStoredEmoji = false
     /// The icons a tap on the gift's icon cycles through for the current name; a rename starts it over.
     private var iconCycle = GiftIconCycle()
 
@@ -50,19 +45,15 @@ final class AddGiftState {
         returnsHomeAfterSave = route == .create
         // A new gift starts in the default currency; an edited one keeps its own.
         let defaultCurrency = preferences?.defaultCurrency ?? .usd
-        let start: AddGiftStart
         if let giftID = route.editingGiftID, let gift = data.gifts.first(where: { $0.id == giftID }) {
-            start = .editing(gift)
+            draft = AddGiftStart.editing(gift)
         } else if let personID = route.prefilledPersonID {
-            start = .prefilled(
+            draft = AddGiftStart.prefilled(
                 personID: personID, people: data.people, selfPersonID: data.selfPersonID,
                 defaultCurrency: defaultCurrency)
         } else {
-            start = .blank(defaultCurrency: defaultCurrency)
+            draft = AddGiftStart.blank(defaultCurrency: defaultCurrency)
         }
-        draft = start.draft
-        storedEmoji = start.storedEmoji
-        inheritsStoredEmoji = start.storedEmoji != nil
     }
 
     /// True when at least one side is chosen, so swapping would change something.
@@ -79,8 +70,7 @@ final class AddGiftState {
         SaveGiftInput(
             editingGiftID: editingGiftID,
             name: draft.name,
-            emoji: draft.emoji,
-            aiEmoji: draft.aiEmoji,
+            icon: draft.icon,
             value: draft.value,
             valueTouched: draft.valueTouched,
             estimatedValue: draft.estimatedValue,
@@ -91,13 +81,12 @@ final class AddGiftState {
             paidByYou: draft.paidByYou,
             occasion: draft.occasion,
             date: draft.date,
-            createdAt: draft.createdAt,
-            keepsStoredEmoji: draft.emoji == nil && inheritsStoredEmoji
+            createdAt: draft.createdAt
         )
     }
 
     var effectiveEmoji: String {
-        draft.emoji ?? draft.aiEmoji ?? suggestGift.instantSuggestion(for: draft.name).emoji
+        draft.icon.shown(fallback: suggestGift.instantSuggestion(for: draft.name).emoji)
     }
 
     var name: String {
@@ -135,7 +124,7 @@ final class AddGiftState {
             draft.valueTouched = true
             // With a hand-picked emoji too, nothing an answer brings could still be used, unless a tap on the
             // icon waits for its alternatives.
-            if draft.emoji != nil, !iconCycle.isWaiting { cancelSuggestion() }
+            if draft.icon.isPicked, !iconCycle.isWaiting { cancelSuggestion() }
         }
     }
 
@@ -158,10 +147,7 @@ final class AddGiftState {
             iconCycle.reset()
         }
         draft.name = name
-        // Without a specific keyword match, keep the emoji the gift already had instead of the generic one.
-        let keepsStoredEmoji = suggestGift.keywordSuggestion(for: name) == nil && storedEmoji != nil
-        draft.aiEmoji = keepsStoredEmoji ? storedEmoji : nil
-        inheritsStoredEmoji = keepsStoredEmoji
+        draft.icon.renamed(hasKeywordMatch: suggestGift.keywordSuggestion(for: name) != nil)
         scheduleSuggestion(after: debounce)
     }
 
@@ -170,7 +156,7 @@ final class AddGiftState {
         let name = GiftInferenceName(draft.name)
         // A hand-picked emoji still leaves the price to estimate while the user hasn't entered one,
         // and a tap on the icon still wants the alternatives.
-        let wantsAnswer = draft.emoji == nil || !draft.valueTouched || iconCycle.isWaiting
+        let wantsAnswer = !draft.icon.isPicked || !draft.valueTouched || iconCycle.isWaiting
         guard wantsAnswer, name.isLongEnough, suggestGift.isIntelligenceAvailable else {
             // No answer is coming for this name, so an estimate for an earlier one would be stale.
             clearEstimate()
@@ -181,7 +167,7 @@ final class AddGiftState {
             // The price comes back in the currency it was asked for, which the gift keeps if saved with it.
             currency: { self.draft.currency },
             // The spinner belongs to the icon, so it stays hidden over a hand-picked emoji unless a tap waits.
-            onSend: { self.aiLoading = self.draft.emoji == nil || self.iconCycle.isWaiting },
+            onSend: { self.aiLoading = !self.draft.icon.isPicked || self.iconCycle.isWaiting },
             onAnswer: { self.suggestionArrived($0, for: $1) })
     }
 
@@ -196,10 +182,8 @@ final class AddGiftState {
                 latencyMilliseconds: Int(Date().timeIntervalSince(request.startedAt) * 1_000)))
         aiLoading = false
         iconCycle.answer(result, for: request.name)
-        if let emoji = result?.emoji, draft.emoji == nil {
-            draft.aiEmoji = emoji
-            inheritsStoredEmoji = false
-        }
+        // Checked here too, so an answer the pick makes useless does not touch the observed draft.
+        if let emoji = result?.emoji, !draft.icon.isPicked { draft.icon.answered(emoji) }
         if let tapped = iconCycle.takeWaitingTap() { showIcon(after: tapped) }
         // The user's own value always wins; an answer without a price clears an earlier estimate.
         // A price for a currency the user has since switched away from is dropped; the switch asked again.
@@ -217,7 +201,7 @@ final class AddGiftState {
 
     /// The icon inference to keep following after Save: the icon is still inferred and the model has not
     /// answered for the saved name yet. It reuses the request already sent, if any.
-    var pendingIconRequest: GiftIconRequest? { draft.emoji == nil ? inference.request : nil }
+    var pendingIconRequest: GiftIconRequest? { draft.icon.isPicked ? nil : inference.request }
 
     private func clearEstimate() {
         draft.estimatedValue = nil
@@ -255,7 +239,7 @@ final class AddGiftState {
     }
     /// Stores `emoji` as the user's own pick, which a later answer or rename never replaces.
     func selectEmoji(_ emoji: String) {
-        draft.emoji = emoji
+        draft.icon.pick(emoji)
         // An answer still on its way can bring the price; it never replaces the picked emoji.
         if draft.valueTouched { cancelSuggestion() }
         aiLoading = false
@@ -278,8 +262,8 @@ final class AddGiftState {
 
     /// The icon after `current` in the cycle (`GiftIconCycle.step(after:automatic:hasUserPick:)`), stored as the user's pick.
     private func showIcon(after current: String) {
-        let automatic = draft.aiEmoji ?? suggestGift.instantSuggestion(for: draft.name).emoji
-        guard let step = iconCycle.step(after: current, automatic: automatic, hasUserPick: draft.emoji != nil)
+        let automatic = draft.icon.automatic(fallback: suggestGift.instantSuggestion(for: draft.name).emoji)
+        guard let step = iconCycle.step(after: current, automatic: automatic, hasUserPick: draft.icon.isPicked)
         else { return }
         selectEmoji(step.emoji)
         analytics.track(.giftIconCycled(position: step.position, fromAI: step.fromAI))
@@ -293,7 +277,7 @@ final class AddGiftState {
     private func commitWaitingTap() {
         guard let tapped = iconCycle.takeWaitingTap() else { return }
         showIcon(after: tapped)
-        if draft.emoji == nil { selectEmoji(tapped) }
+        if !draft.icon.isPicked { selectEmoji(tapped) }
     }
 
     /// Closes the sheet only once the gift is stored. After a failure everything entered stays in the draft

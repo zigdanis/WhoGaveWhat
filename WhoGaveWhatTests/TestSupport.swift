@@ -113,7 +113,7 @@ func makeGiftInput(
     currency: SupportedCurrency = .usd
 ) -> SaveGiftInput {
     SaveGiftInput(
-        editingGiftID: nil, name: name, emoji: nil, aiEmoji: nil,
+        editingGiftID: nil, name: name, icon: GiftIcon(),
         value: value, valueTouched: valueTouched, currency: currency,
         fromID: fromID, toID: toID, paidByYou: paidByYou,
         occasion: nil, date: AppDate.today, createdAt: nil
