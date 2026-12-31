@@ -1,0 +1,29 @@
+{
+  "name": "whogavewhat-journal-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "check": "tsc --noEmit && vitest run",
+    "deploy": "wrangler deploy --var \"APPLE_APP_ID:${APPLE_TEAM_ID:?}.pro.ziganshin.WhoGaveWhat\""
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0",
+    "@modelcontextprotocol/server": "2.3.1",
+    "@simplewebauthn/server": "14.0.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.4.9",
+    "@cloudflare/workers-types": "5.20261028.1",
+    "typescript": "7.0.2",
+    "vitest": "4.1.12",
+    "wrangler": "4.154.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261023.1": true
+  }
+}
