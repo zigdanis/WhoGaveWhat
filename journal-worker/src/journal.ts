@@ -165,8 +165,9 @@ async function run(db: D1Database, statements: D1PreparedStatement[]): Promise<D
   }
 }
 
-/** Everything in the account that is not deleted, as of `revision`. */
+/** Everything in the account that is not deleted, as of `revision`, read by an agent connected in `epoch`. */
 export interface Journal {
+  epoch: number;
   revision: number;
   selfPersonId: string | null;
   people: Map<string, Person>;
@@ -181,13 +182,13 @@ export async function loadJournal(db: D1Database, accountId: string, epoch: numb
   const [accounts, records] = await db.batch([
     db
       .prepare(
-        `SELECT ${SELF_PERSON} AS selfPersonId, ${LAST_REVISION} AS revision
+        `SELECT agents_epoch AS epoch, ${SELF_PERSON} AS selfPersonId, ${LAST_REVISION} AS revision
          FROM accounts WHERE id = ?1 AND agents_enabled = 1 AND agents_epoch = ?2`,
       )
       .bind(accountId, epoch),
     db.prepare("SELECT id, type, data FROM records WHERE account_id = ? AND data IS NOT NULL").bind(accountId),
   ]);
-  const account = accounts.results[0] as Pick<Journal, "revision" | "selfPersonId"> | undefined;
+  const account = accounts.results[0] as Omit<Journal, "people" | "gifts"> | undefined;
   if (!account) {
     throw new ToolError(
       "This gift journal is closed to agents. Its owner can turn agent access on in the Who Gave What app and connect the agent again.",
@@ -207,7 +208,10 @@ export interface Edits {
   gifts?: Map<string, Gift | null>;
 }
 
-/** Saves edits planned from `journal`. False means it has changed since, nothing was saved and they need a new plan. */
+/**
+ * Saves edits planned from `journal`. False means it has changed or been closed to the agent since: nothing was saved,
+ * and it has to be loaded again.
+ */
 export async function saveEdits(db: D1Database, accountId: string, journal: Journal, edits: Edits): Promise<boolean> {
   const modifiedAt = Date.now();
   const changes: Change[] = [
@@ -217,7 +221,15 @@ export async function saveEdits(db: D1Database, accountId: string, journal: Jour
   if (!changes.length) return true;
   try {
     await run(db, [
-      refuseWhen(db, "stale", `${LAST_REVISION} <> ?2`, accountId, journal.revision),
+      refuseWhen(
+        db,
+        "stale",
+        `${LAST_REVISION} <> ?2
+         OR NOT EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND agents_enabled = 1 AND agents_epoch = ?3)`,
+        accountId,
+        journal.revision,
+        journal.epoch,
+      ),
       ...write(db, accountId, journal.revision, changes),
     ]);
     return true;

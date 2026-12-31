@@ -45,8 +45,12 @@ const day = z.iso.date().describe("YYYY-MM-DD");
 const currency = z.enum(["RUB", "USD"]);
 // \p{RGI_Emoji} is exact, but compiling its list of sequences takes more CPU time than a whole request may use.
 const EMOJI =
-  /^(?:\p{RI}{2}|[#*\d]\ufe0f?\u20e3|\p{ExtPict}[\ufe0f\p{EMod}]?(?:\u200d\p{ExtPict}[\ufe0f\p{EMod}]?)*[\u{e0020}-\u{e007f}]*){1,3}$/u;
-const emoji = z.string().max(100).regex(EMOJI, { error: "Use one to three emoji" });
+  /^(?:\p{RI}{2}|[#*\d]\ufe0f?\u20e3|\p{ExtPict}(?:[\ufe0f\p{EMod}]|(?=\u200d)|(?<=\p{EPres}))(?:\u200d\p{ExtPict}[\ufe0f\p{EMod}]?)*[\u{e0020}-\u{e007f}]*){1,3}$/u;
+// Not .regex(): that would put the pattern into the tool's schema, and OpenAI refuses a schema with \p in it.
+const emoji = z
+  .string()
+  .max(100)
+  .refine((value) => EMOJI.test(value), { error: "Use one to three emoji" });
 
 const giftFields = z.object({
   name: name.describe("What the gift is"),
@@ -111,6 +115,8 @@ function createServer(env: Env, { accountId, epoch }: AgentProps): McpServer {
         const journal = await loadJournal(env.DB, accountId, epoch);
         const { edits, result } = plan(journal);
         if (await saveEdits(env.DB, accountId, journal, edits)) return result;
+        // A random pause, or edits made at the same moment would keep getting in each other's way.
+        await scheduler.wait(Math.random() * 50 * 2 ** attempt);
       }
       throw new ToolError("Nothing was changed: the journal is being changed by someone else. Try again.");
     });

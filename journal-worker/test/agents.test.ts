@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import {
   authorizePath,
@@ -65,6 +65,13 @@ describe("connecting", () => {
     const { access_token: next } = await refreshed.json<{ access_token: string }>();
     expect(next).not.toBe(access_token);
     expect((await tool(next, "list_gifts", {})).total).toBe(1);
+  });
+
+  it("keeps a client registered for as long as its connection can last", async () => {
+    await authorizePath();
+    const [client] = (await env.OAUTH_KV.list({ prefix: "client:" })).keys;
+    // Renewed only in the second half of this time, so a connection used once in 90 days never outlives it.
+    expect(client.expiration! - Date.now() / 1000).toBeGreaterThan(179 * 86_400);
   });
 
   it("needs the journal owner's passkey and a challenge made for this page", async () => {
@@ -161,6 +168,20 @@ describe("the switch in the app", () => {
     }
     expect((await sync(account, 0)).changes).toHaveLength(3);
   });
+
+  it("stops an edit that has already read the journal", async () => {
+    const { access_token } = await connectAgent(account);
+    const batch = env.DB.batch.bind(env.DB);
+    const spy = vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
+      const journal = await batch(statements);
+      await setAgents(false);
+      await setAgents(true);
+      return journal as never;
+    });
+    expect((await tool(access_token, "delete_gifts", { ids: ["g1"] })).error).toContain("closed to agents");
+    spy.mockRestore();
+    expect((await sync(account, 0)).changes.find(({ id }) => id === "g1")?.data).not.toBeNull();
+  });
 });
 
 describe("MCP", () => {
@@ -183,6 +204,8 @@ describe("MCP", () => {
       expect(item).toMatchObject({ inputSchema: { type: "object" }, outputSchema: { type: "object" } });
       expect(item.annotations.openWorldHint).toBe(false);
     }
+    // Some models accept only simple patterns in a schema and refuse the whole request otherwise.
+    expect(JSON.stringify(tools)).not.toContain("\\p{");
   });
 
   it("serves clients on 2026-07-28", async () => {

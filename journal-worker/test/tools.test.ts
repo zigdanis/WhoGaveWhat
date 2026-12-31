@@ -160,7 +160,7 @@ describe("gifts", () => {
   it("take one to three emoji of any kind", async () => {
     const withEmoji = async (emoji: string) => (await run("update_gifts", { gifts: [{ id: "g1", emoji }] })).error;
     for (const emoji of ["🎁🎸🎂", "👨‍👩‍👧‍👦", "🏳️‍🌈", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "🇷🇺", "1️⃣", "👍🏽", "❤️"]) expect(await withEmoji(emoji)).toBeUndefined();
-    for (const text of ["", " ", "1", "🎁a", "∑", "🎁🎸🎂🎁"]) expect(await withEmoji(text)).toContain("one to three emoji");
+    for (const text of ["", " ", "1", "🎁a", "∑", "™", "\u2764", "🎁🎸🎂🎁"]) expect(await withEmoji(text)).toContain("one to three emoji");
   });
 
   it("are deleted by ID", async () => {
@@ -204,9 +204,11 @@ it("keeps every one of several edits made at once", async () => {
     ...edits.map((fields) => run("update_gifts", { gifts: [{ id: "g1", ...fields }] })),
     run("add_people", { names: ["Eve"] }),
     run("add_people", { names: ["eve"] }),
+    ...Array.from({ length: 5 }, (_, index) => run("add_gifts", { gifts: [{ ...book, name: `Book ${index}` }] })),
   ]);
   expect(results.filter(({ error }) => error)).toEqual([]);
   const changes = await pull();
+  expect(changes.filter(({ data }) => data?.name?.startsWith("Book "))).toHaveLength(5);
   expect(changes.find(({ id }) => id === "g1")?.data).toMatchObject({ name: "Ukulele", value: 7, date: "2026-02-03" });
   expect(changes.filter(({ type }) => type === "person")).toHaveLength(1);
 });
