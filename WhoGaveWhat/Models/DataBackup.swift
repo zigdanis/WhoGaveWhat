@@ -85,6 +85,8 @@ enum DataRestoreSource: String, Equatable {
 struct DataRestoreSummary: Equatable {
     var peopleAdded = 0
     var giftsAdded = 0
+    /// Photos given to people who were already here without one.
+    var photosAdded = 0
     /// Backup gifts between two backup people who are one person here (same name), so they cannot be added.
     var giftsWithoutPlace = 0
     /// Whether the journal was empty, so the backup's preferences were applied too.
@@ -93,5 +95,5 @@ struct DataRestoreSummary: Equatable {
     /// matched one by name; nil when the backup has none.
     var restoredSelfPersonID: String?
 
-    var addedAnything: Bool { peopleAdded > 0 || giftsAdded > 0 }
+    var addedAnything: Bool { peopleAdded > 0 || giftsAdded > 0 || photosAdded > 0 }
 }

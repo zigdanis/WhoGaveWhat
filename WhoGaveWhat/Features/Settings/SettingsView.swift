@@ -148,6 +148,7 @@ struct SettingsIconTile: View {
             .foregroundColor(Color.onFill)
             .frame(width: 30, height: 30)
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.brandFill))
+            .accessibilityHidden(true)
     }
 }
 

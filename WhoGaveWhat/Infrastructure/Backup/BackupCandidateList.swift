@@ -12,7 +12,7 @@ struct BackupCandidateList: Equatable, Sendable {
     /// The newest backup from another install, for Home to offer.
     var offer: BackupCandidate? {
         // An earlier copy stays in Settings: its install emptied the journal on purpose. So does a copy made before
-        // agents' deletions, which this install made itself.
+        // agents' deletions: the install that made it has a newer backup of its own.
         all.first { !$0.isThisDevice && !$0.isPreviousCopy && !$0.isBeforeAgentDeletions && !$0.summary.isEmpty }
     }
 
@@ -41,8 +41,8 @@ struct BackupCandidate: Identifiable, Equatable, Sendable {
     let isThisDevice: Bool
     /// The copy before the latest one, listed when the latest is empty or cannot be restored whole.
     var isPreviousCopy = false
-    /// Made by this install just before it applied agents' deletions. It is not the install's own backup.
-    var isBeforeAgentDeletions = false
+    /// Made just before agents' deletions were applied. It is not an install's backup.
+    var isBeforeAgentDeletions: Bool { BackupFolderStore.setAsideTime(of: folderName) != nil }
 
     var id: String { isPreviousCopy ? folderName + "/previous" : folderName }
 }

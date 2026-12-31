@@ -24,18 +24,24 @@ extension ModelContext {
 
     /// Adds the gift or updates the stored one, without saving.
     func store(_ gift: Gift) throws {
+        try store(gift, over: try self.gift(id: gift.id)) { try person(id: $0) }
+    }
+
+    /// Updates `existing` or adds the gift, without saving. Whoever stores many gifts passes what they fetched once: a
+    /// fetch gets slower with every unsaved record.
+    func store(_ gift: Gift, over existing: StoredGift?, findPerson: (String) throws -> StoredPerson?) throws {
         guard gift.giverID != gift.recipientID else {
             throw SwiftDataPersistenceError.identicalGiftEndpoints(id: gift.giverID)
         }
-        guard let giver = try person(id: gift.giverID) else {
+        guard let giver = try findPerson(gift.giverID) else {
             throw SwiftDataPersistenceError.missingPerson(endpoint: .giver, id: gift.giverID)
         }
-        guard let recipient = try person(id: gift.recipientID) else {
+        guard let recipient = try findPerson(gift.recipientID) else {
             throw SwiftDataPersistenceError.missingPerson(endpoint: .recipient, id: gift.recipientID)
         }
 
         let storedGift: StoredGift
-        if let existing = try self.gift(id: gift.id) {
+        if let existing {
             storedGift = existing
         } else {
             storedGift = StoredGift(

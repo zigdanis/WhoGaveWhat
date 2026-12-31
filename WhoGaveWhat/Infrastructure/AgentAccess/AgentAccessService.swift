@@ -42,7 +42,7 @@ final class AgentAccessService {
     private(set) var isBusy = false
 
     /// More than enough for the largest journal the server takes.
-    private static let maximumRounds = 60
+    private static let maximumRounds = 150
 
     @ObservationIgnored private let storage: AgentAccessStorage
     @ObservationIgnored private let server: JournalServer
@@ -107,7 +107,8 @@ final class AgentAccessService {
             // Agents may have been turned off before the last session ended.
             if ceremony == .login { try await server.setAgentsEnabled(true, token: token) }
             try storage.save(AgentSession(token: token, passkeyID: credential.id))
-            state = JournalSync()
+            // The same account goes on from where its last session ended, with the changes made since.
+            if state.passkeyID != credential.id { state = JournalSync(passkeyID: credential.id) }
             saveState()
             status = .on
             storage.status = .on
@@ -120,7 +121,7 @@ final class AgentAccessService {
     /// access on again goes on from there.
     func setEnabled(_ isOn: Bool) async {
         guard isOn != (status == .on) else { return }
-        await perform("agent_access_switch") {
+        let isDone = await perform("agent_access_switch") {
             guard let session = storage.session else { return endSession(as: .expired) }
             // The switch moves at once and comes back if the server was not reached.
             let previous = status
@@ -134,7 +135,8 @@ final class AgentAccessService {
             storage.status = status
             analytics.track(.agentAccessToggled(isOn: isOn))
         }
-        await syncNow()
+        // A sync that works would hide why the switch went back.
+        if isDone { await syncNow() }
     }
 
     /// Erases the server's copy and signs out. The journal on the phone stays.
@@ -152,16 +154,19 @@ final class AgentAccessService {
         }
     }
 
-    /// Runs one action of the person, and only one at a time.
-    private func perform(_ operation: String, _ action: () async throws -> Void) async {
-        guard !isBusy else { return }
+    /// Runs one action of the person, and only one at a time. Says whether it succeeded.
+    @discardableResult
+    private func perform(_ operation: String, _ action: () async throws -> Void) async -> Bool {
+        guard !isBusy else { return false }
         isBusy = true
         defer { isBusy = false }
         problem = nil
         do {
             try await action()
+            return true
         } catch {
             handle(error, operation: operation)
+            return false
         }
     }
 
@@ -172,8 +177,10 @@ final class AgentAccessService {
         problem = nil
         // A session that could not be removed is ignored in this status.
         try? storage.save(nil)
-        state = JournalSync()
-        saveState()
+        if status == .signedOut {
+            state = JournalSync()
+            saveState()
+        }
         lastSyncedAt = nil
         storage.lastSyncedAt = nil
     }
@@ -181,9 +188,9 @@ final class AgentAccessService {
     // MARK: - Syncing
 
     /// Something in the journal changed: notice when, and send it once the changes stop for a moment. While access is
-    /// off the change is only noticed.
+    /// off or the session has ended, the change is only noticed.
     func journalChanged() {
-        guard status == .on || status == .off, let snapshot = journal?.snapshotForSync() else { return }
+        guard status != .signedOut, let snapshot = journal?.snapshotForSync() else { return }
         note(snapshot)
         // A running sync looks for new changes itself before it ends.
         if status == .on, !isSyncing, state.hasChanges(in: snapshot) { schedule.writeAfterPause() }
@@ -207,14 +214,12 @@ final class AgentAccessService {
         defer { isSyncing = false }
         do {
             for _ in 0..<Self.maximumRounds {
-                guard let before = journal.snapshotForSync() else { return }
-                note(before)
+                guard let before = journal.snapshotForSync().map(note) else { return }
                 let request = state.request(for: before)
                 let response = try await server.sync(request, token: session.token)
                 guard try await take(response, to: request, before: before, session: session),
-                    let after = journal.snapshotForSync()
+                    let after = journal.snapshotForSync().map(note)
                 else { return }
-                note(after)
                 if !state.hasChanges(in: after) { break }
             }
             lastSyncedAt = now()
@@ -237,13 +242,15 @@ final class AgentAccessService {
             return (merged, edits)
         }
         guard var result = merge() else { return false }
-        if result.edits.deletesRecords {
+        var copied: JournalSnapshot?
+        // The journal may change while the copy is written, and a deleted person takes their newest gifts along.
+        while result.edits.deletesRecords, let current = journal?.snapshotForSync(), current != copied {
             do {
                 try await journal?.setAsideCopy()
             } catch {
                 throw CopyFailure(reason: error)
             }
-            // The journal may have changed while the copy was written.
+            copied = current
             guard let latest = merge() else { return false }
             result = latest
         }
@@ -271,10 +278,12 @@ final class AgentAccessService {
         status == .on && storage.session == session
     }
 
-    private func note(_ snapshot: JournalSnapshot) {
+    @discardableResult
+    private func note(_ snapshot: JournalSnapshot) -> JournalSnapshot {
         let previous = state
-        state.note(snapshot, at: now())
+        let noted = state.note(snapshot, at: now())
         if state != previous { saveState() }
+        return noted
     }
 
     private func saveState() {

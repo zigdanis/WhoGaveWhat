@@ -62,14 +62,62 @@ struct JournalSyncTests {
 
     // MARK: - What is sent
 
-    @Test func aFreshSignInSendsEverythingWithTheEarliestTime() {
+    @Test func aFirstSignInSendsEverythingWithTheTimeItIsKnownFrom() {
         var sync = JournalSync()
         sync.note(Samples.journal, at: date(9_000))
         let request = sync.request(for: Samples.journal)
         #expect(request.cursor == 0)
         #expect(request.changes.map(\.id) == ["anna", "boris", "book"])
-        #expect(request.changes.allSatisfy { $0.modifiedAt == 0 })
+        // A person has no time of their own; a gift was at least as it is when it was made or last saved.
+        #expect(request.changes.map(\.modifiedAt) == [0, 0, 1_780_000_000_000])
         #expect(request.selfPersonID == .some("anna"))
+
+        guard case .gift(var edited) = Samples.gift() else { return }
+        edited.lastSavedAt = 1_780_000_005_000
+        let journal = JournalSnapshot(records: ["book": .gift(edited)])
+        sync.note(journal, at: date(9_000))
+        #expect(sync.request(for: journal).changes.map(\.modifiedAt) == [1_780_000_005_000])
+    }
+
+    @Test func aTripToAnotherTimeZoneIsNoEdit() throws {
+        let (moscow, berlin) = (TimeZone(identifier: "Europe/Moscow")!, TimeZone(identifier: "Europe/Berlin")!)
+        func journal(_ gifts: [Gift], in zone: TimeZone) -> JournalSnapshot {
+            JournalSnapshot(
+                people: [
+                    Person(id: "anna", name: "Anna", colorHex: 1), Person(id: "boris", name: "Boris", colorHex: 2)
+                ], gifts: gifts, selfPersonID: nil, timeZone: zone)
+        }
+        func gift(_ id: String, _ day: String, in zone: TimeZone) throws -> Gift {
+            Gift(
+                id: id, emoji: "📚", name: "Book", giverID: "anna", recipientID: "boris", paidByYou: false, occasion: "",
+                date: try #require(JournalDay.date(from: day, in: zone)), value: 20, currency: .usd, createdAt: date(5))
+        }
+        func day(_ id: String, in journal: JournalSnapshot) -> String? {
+            guard case .gift(let gift) = journal.records[id] else { return nil }
+            return gift.date
+        }
+        var book = try gift("book", "2026-12-20", in: moscow)
+        var sync = synced(journal([book], in: moscow))
+
+        // Midnight in Moscow is still the day before in Berlin.
+        let abroad = journal([book], in: berlin)
+        #expect(day("book", in: abroad) == "2026-12-19")
+        let noted = sync.note(abroad, at: date(3_000))
+        #expect(day("book", in: noted) == "2026-12-20")
+        #expect(!sync.hasChanges(in: noted))
+
+        // An agent's edit keeps the day, and a new day picked there is an edit.
+        guard case .gift(var agents) = noted.records["book"] else { return }
+        agents.value = 35
+        let edits = answer(
+            &sync, JournalSyncResponse(cursor: 6, changes: [Samples.change("book", .gift(agents), at: 4_000)]), in: noted,
+            now: abroad)
+        #expect(edits.changes.map(\.record) == [.gift(agents)])
+        book = try #require(agents.gift(id: "book", emoji: "📚", replacing: book, timeZone: berlin))
+        #expect(!sync.hasChanges(in: sync.note(journal([book], in: berlin), at: date(5_000))))
+        book.date = try #require(JournalDay.date(from: "2026-12-24", in: berlin))
+        #expect(day("book", in: sync.note(journal([book], in: berlin), at: date(6_000))) == "2026-12-24")
+        #expect(sync.pending["book"]?.modifiedAt == 6_000)
     }
 
     @Test func anUnchangedJournalSendsNothing() {
@@ -103,14 +151,15 @@ struct JournalSyncTests {
 
     @Test func aLargeJournalGoesInPartsWithPeopleFirst() {
         var journal = JournalSnapshot()
-        for index in 0..<150 { journal.records["person-\(index)"] = Samples.person("Person \(index)") }
-        for index in 0..<200 { journal.records["a-gift-\(index)"] = Samples.gift(from: "person-0", to: "person-1") }
+        for index in 0..<50 { journal.records["person-\(index)"] = Samples.person("Person \(index)") }
+        for index in 0..<75 { journal.records["a-gift-\(index)"] = Samples.gift(from: "person-0", to: "person-1") }
         var sync = JournalSync()
         sync.note(journal, at: date(1))
 
         let first = sync.request(for: journal)
-        #expect(first.changes.count == 200)
-        #expect(first.changes.prefix(150).allSatisfy { $0.kind == .person })
+        #expect(first.changes.count == JournalSync.maximumChanges)
+        #expect(first.changes.prefix(50).allSatisfy { $0.kind == .person })
+        #expect(first.changes.dropFirst(50).allSatisfy { $0.kind == .gift })
         #expect(
             sync.merge(
                 JournalSyncResponse(cursor: 1, changes: first.changes), to: first, before: journal, now: journal
@@ -119,15 +168,15 @@ struct JournalSyncTests {
 
         let second = sync.request(for: journal)
         #expect(second.cursor == 1)
-        #expect(second.changes.count == 150)
-        // They were noticed before the server had anything, and still count as the oldest.
-        #expect(second.changes.allSatisfy { $0.modifiedAt == 0 })
+        #expect(second.changes.count == 50)
+        // They were noticed before the server had anything, and keep the time they got then.
+        #expect(second.changes.allSatisfy { $0.modifiedAt == 1_780_000_000_000 })
         #expect(Set(first.changes.map(\.id)).isDisjoint(with: second.changes.map(\.id)))
     }
 
     @Test func meIsSentOnceThePersonIsOnTheServer() {
         var journal = JournalSnapshot(selfPersonID: "z-me")
-        for index in 0..<200 { journal.records["person-\(index)"] = Samples.person("Person \(index)") }
+        for index in 0..<JournalSync.maximumChanges { journal.records["person-\(index)"] = Samples.person("Person \(index)") }
         journal.records["z-me"] = Samples.person("Me")
         var sync = JournalSync()
         sync.note(journal, at: date(1))
@@ -193,13 +242,14 @@ struct JournalSyncTests {
             JournalSyncResponse(
                 cursor: 7,
                 changes: [
-                    Samples.change("anna", Samples.person("Anna Maria"), at: 50), Samples.deletion("book", .gift, at: 60),
-                    Samples.change("boris", Samples.person("Boris"))
+                    Samples.change("anna", Samples.person("Anna Maria"), at: 50),
+                    Samples.deletion("book", .gift, at: 1_790_000_000_000), Samples.change("boris", Samples.person("Boris"))
                 ], selfPersonID: "anna"),
             to: request, before: Samples.journal, now: Samples.journal)
         #expect(
             edits.changes == [
-                Samples.change("anna", Samples.person("Anna Maria"), at: 50), Samples.deletion("book", .gift, at: 60)
+                Samples.change("anna", Samples.person("Anna Maria"), at: 50),
+                Samples.deletion("book", .gift, at: 1_790_000_000_000)
             ])
     }
 
@@ -226,7 +276,7 @@ struct JournalSyncTests {
     @Test(arguments: [(serverTime: Int64(500), phoneWins: true), (serverTime: 5_000, phoneWins: false)])
     func aChangeThatDidNotFitIsComparedByTime(serverTime: Int64, phoneWins: Bool) {
         var journal = JournalSnapshot()
-        for index in 0..<200 { journal.records["person-\(index)"] = Samples.person("Person \(index)") }
+        for index in 0..<JournalSync.maximumChanges { journal.records["person-\(index)"] = Samples.person("Person \(index)") }
         journal.records["z-gift"] = Samples.gift(from: "person-0", to: "person-1")
         var sync = JournalSync()
         sync.note(journal, at: date(1))
@@ -234,8 +284,8 @@ struct JournalSyncTests {
         sync.note(journal, at: date(1))
         answer(&sync, JournalSyncResponse(cursor: 2, changes: []), in: journal, echoes: true)
 
-        // 200 people go first, so the gift waits for the second request.
-        for index in 0..<200 { journal.records["person-\(index)"] = Samples.person("Renamed \(index)") }
+        // The people go first, so the gift waits for the second request.
+        for index in 0..<JournalSync.maximumChanges { journal.records["person-\(index)"] = Samples.person("Renamed \(index)") }
         journal.records["z-gift"] = Samples.gift("Phone's", from: "person-0", to: "person-1")
         sync.note(journal, at: date(1_000))
         let agents = Samples.gift("Agent's", from: "person-0", to: "person-1")
@@ -363,6 +413,16 @@ struct JournalRecordTests {
         let restored = try #require(record.gift(id: "book", emoji: "📚", replacing: nil, timeZone: zone))
         #expect(restored.date == calendar(zone).startOfDay(for: noon))
         #expect(JournalRecord.Gift(restored, timeZone: zone) == record)
+    }
+
+    @Test func theLongestRecordsFitInOneRequest() throws {
+        let changes = (0..<JournalSync.maximumChanges).map { index in
+            var record = JournalRecord.Gift(gift(date: Date(timeIntervalSince1970: 1_780_000_000)))
+            record.name = String(repeating: "漢", count: JournalText.maximumLength)
+            record.occasion = record.name
+            return JournalSamples.change("\(UUID().uuidString)-\(index)", .gift(record), at: 1_780_000_000_000)
+        }
+        #expect(try JSONEncoder().encode(JournalSyncRequest(cursor: 1, changes: changes)).count < 1_000_000)
     }
 
     @Test func theWireFormatIsTheServers() throws {

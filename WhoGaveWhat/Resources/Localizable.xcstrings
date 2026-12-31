@@ -227,12 +227,12 @@
     "0" : {
 
     },
-    "A copy of your gifts and people, without photos, is kept on the app's server. Only your passkey opens it." : {
+    "A copy of your gifts and people, without photos, is kept on the app's server. Agents get access only after you approve it with your passkey." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Копия подарков и людей без фото хранится на сервере приложения. Открыть её можно только вашим ключом входа."
+            "value" : "Копия подарков и людей без фото хранится на сервере приложения. Агенты получат доступ, только если вы подтвердите его ключом входа."
           }
         }
       }
@@ -1238,6 +1238,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "От"
+          }
+        }
+      }
+    },
+    "Photos added: %lld." : {
+      "comment" : "After a restore: how many people already in the app got their photo back.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавлено фото: %lld."
+          }
+        }
+      }
+    },
+    "Sign-in needed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужен вход"
           }
         }
       }
@@ -2436,6 +2457,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Использовать фото"
+          }
+        }
+      }
+    },
+    "Waiting for the server…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ждём ответа сервера…"
           }
         }
       }

@@ -241,13 +241,7 @@ final class ICloudBackupService {
             await refreshCandidates()
             return
         }
-        let setAside = settings.setAsideFolders
-        candidateList = BackupCandidateList(
-            found.map { candidate in
-                var candidate = candidate
-                candidate.isBeforeAgentDeletions = setAside.contains(candidate.folderName)
-                return candidate
-            })
+        candidateList = BackupCandidateList(found)
     }
 
     /// Loads a backup with its photos. When the latest copy cannot be loaded, its complete previous copy
@@ -278,7 +272,6 @@ final class ICloudBackupService {
             try store.delete(folder: candidate.folderName, previousCopyOnly: candidate.isPreviousCopy)
         }.value
         candidateList.remove(candidate)
-        settings.setAsideFolders.removeAll { $0 == candidate.folderName }
         if candidate.isThisDevice && !candidate.isPreviousCopy {
             // The next change writes a complete backup again.
             record.forget()
@@ -294,21 +287,8 @@ final class ICloudBackupService {
         guard isEnabled else { return }
         if store == nil { await resolveStore() }
         guard let store else { return }
-        let folder = UUID().uuidString
-        let folders = [folder] + settings.setAsideFolders
-        try await Task.detached(priority: .userInitiated) {
-            do {
-                try store.write(backup, writerID: folder)
-            } catch {
-                try? store.delete(folder: folder)
-                throw error
-            }
-            for old in folders.dropFirst(Self.maximumSetAsideCopies) { try? store.delete(folder: old) }
-        }.value
-        settings.setAsideFolders = Array(folders.prefix(Self.maximumSetAsideCopies))
+        try await Task.detached(priority: .userInitiated) { try store.setAside(backup) }.value
     }
-
-    nonisolated static let maximumSetAsideCopies = 5
 
     // MARK: - iCloud account
 
@@ -411,12 +391,6 @@ final class BackupSettings {
     var accountIdentity: Data? {
         get { defaults.data(forKey: prefix + "accountIdentity") }
         set { defaults.set(newValue, forKey: prefix + "accountIdentity") }
-    }
-
-    /// The folders of the copies made before agents' deletions, newest first.
-    var setAsideFolders: [String] {
-        get { defaults.stringArray(forKey: prefix + "setAsideFolders") ?? [] }
-        set { defaults.set(newValue, forKey: prefix + "setAsideFolders") }
     }
 
     var isRestoreOfferDismissed: Bool {

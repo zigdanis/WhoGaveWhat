@@ -41,6 +41,12 @@ enum JournalRecord: Codable, Equatable, Sendable {
         case .gift: .gift
         }
     }
+
+    /// When the person last saved this gift, in milliseconds; nil for people, who have no such time.
+    var lastSavedAt: Int64? {
+        guard case .gift(let gift) = self else { return nil }
+        return gift.lastSavedAt ?? gift.createdAt
+    }
 }
 
 /// One record that changed, as a sync sends and receives it.

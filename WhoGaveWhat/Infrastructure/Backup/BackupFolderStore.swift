@@ -113,7 +113,7 @@ struct BackupFolderStore: Sendable {
 
     /// The backup in `folder`, with its photos. The previous copy stands in when the current one cannot be read.
     /// A photo that cannot be read, e.g. one iCloud has not downloaded yet, fails the whole load: a restore
-    /// without it could not be repaired later, since restoring again skips people already in the journal.
+    /// without it would lose the portrait unnoticed.
     func load(folder: String, previousCopy: Bool = false) throws -> DataBackup {
         guard Self.isSafeFolderName(folder) else { throw DataBackupError.unreadable }
         let json = try previousCopy ? readPreviousJSON(folder: folder) : readNewestJSON(folder: folder)
@@ -191,9 +191,36 @@ struct BackupFolderStore: Sendable {
         throw lastError
     }
 
-    /// Install folders are UUIDs; anything else in the root is not a backup.
+    /// Install folders are UUIDs and copies set aside have a name of their own; anything else in the root is not a backup.
     static func isSafeFolderName(_ name: String) -> Bool {
-        UUID(uuidString: name) != nil
+        UUID(uuidString: name) != nil || setAsideTime(of: name) != nil
+    }
+
+    // MARK: - Copies set aside before agents' deletions
+
+    static let maximumSetAsideCopies = 5
+    private static let setAsidePrefix = "before-agents-"
+
+    /// When the copy in this folder was made, in milliseconds; nil for an install's folder. The name says it, so every
+    /// device and reinstall knows such a copy, and app versions without agent access never offer it.
+    static func setAsideTime(of folder: String) -> Int64? {
+        folder.hasPrefix(setAsidePrefix) ? Int64(folder.dropFirst(setAsidePrefix.count)) : nil
+    }
+
+    /// Puts `backup` in a folder of its own and keeps the newest few such copies.
+    func setAside(_ backup: DataBackup) throws {
+        let folder = Self.setAsidePrefix + String(backup.createdAt.milliseconds)
+        do {
+            try write(backup, writerID: folder)
+        } catch {
+            try? delete(folder: folder)
+            throw error
+        }
+        let listed = (try? FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))) ?? []
+        let copies = listed.compactMap { name in Self.setAsideTime(of: name).map { (name: name, time: $0) } }
+        for old in copies.sorted(by: { $0.time > $1.time }).dropFirst(Self.maximumSetAsideCopies) {
+            try? delete(folder: old.name)
+        }
     }
 
     // MARK: - Files

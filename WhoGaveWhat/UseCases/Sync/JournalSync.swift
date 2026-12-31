@@ -5,17 +5,22 @@ struct JournalSnapshot: Equatable, Sendable {
     /// People and gifts by ID; the two never share one.
     var records: [String: JournalRecord]
     var selfPersonID: String?
+    /// The moments behind the gifts' days.
+    var giftDates: [String: Date]
 
-    init(records: [String: JournalRecord] = [:], selfPersonID: String? = nil) {
+    init(records: [String: JournalRecord] = [:], selfPersonID: String? = nil, giftDates: [String: Date] = [:]) {
         self.records = records
         self.selfPersonID = selfPersonID
+        self.giftDates = giftDates
     }
 
-    init(people: [Person], gifts: [Gift], selfPersonID: String?) {
+    init(people: [Person], gifts: [Gift], selfPersonID: String?, timeZone: TimeZone = .current) {
         records = Dictionary(
-            people.map { ($0.id, .person(JournalRecord.Person($0))) } + gifts.map { ($0.id, .gift(JournalRecord.Gift($0))) },
+            people.map { ($0.id, .person(JournalRecord.Person($0))) }
+                + gifts.map { ($0.id, .gift(JournalRecord.Gift($0, timeZone: timeZone))) },
             uniquingKeysWith: { first, _ in first })
         self.selfPersonID = selfPersonID
+        giftDates = Dictionary(gifts.map { ($0.id, $0.date) }, uniquingKeysWith: { first, _ in first })
     }
 }
 
@@ -64,32 +69,65 @@ struct JournalEdits: Equatable {
 /// on; whatever differs from it in the journal is a pending change, so nothing else in the app has to report its writes.
 /// It does no I/O: `AgentAccessService` stores it, sends its requests and applies its edits.
 struct JournalSync: Codable, Equatable {
-    static let maximumChanges = 200
+    /// So many of the longest records still fit in the largest request the server takes.
+    static let maximumChanges = 75
 
-    /// The server's last revision the phone has; 0 right after a sign-in.
+    private struct GiftDay: Codable, Equatable {
+        let date: Date
+        let day: String
+    }
+
+    /// The passkey of the account this state belongs to; every account has exactly one.
+    private(set) var passkeyID: Data?
+    /// The server's last revision the phone has; 0 right after the first sign-in.
     private(set) var cursor = 0
     /// The records as the server had them at `cursor`, without the deleted ones.
     private(set) var synced: [String: JournalRecord] = [:]
     private(set) var syncedSelfPersonID: String?
     /// The phone's changes the server does not have yet, with the time each was first noticed.
     private(set) var pending: [String: JournalChange] = [:]
+    /// The day each gift had when its date was first seen.
+    private var giftDays: [String: GiftDay] = [:]
 
-    /// Compares the journal with the synced records. A change noticed before keeps its time, so an edit made offline is
-    /// sent with the time it was made. Right after a sign-in there is nothing to compare with, and every record gets the
-    /// earliest time: then what the server has wins, and what was deleted there stays deleted.
-    mutating func note(_ journal: JournalSnapshot, at now: Date) {
-        let modifiedAt = cursor == 0 ? 0 : now.milliseconds
+    init(passkeyID: Data? = nil) {
+        self.passkeyID = passkeyID
+    }
+
+    /// Compares the journal with the synced records, and returns it the way it was compared. A change noticed before
+    /// keeps its time, so an edit made offline is sent with the time it was made. Right after the first sign-in there is
+    /// nothing to compare with: a gift then counts from when it was last saved and a person from the earliest time, so
+    /// what the server has or deleted since wins.
+    @discardableResult
+    mutating func note(_ journal: JournalSnapshot, at now: Date) -> JournalSnapshot {
+        let journal = keepingDays(in: journal)
         var changes: [String: JournalChange] = [:]
         func add(_ id: String, _ kind: JournalRecord.Kind, _ record: JournalRecord?) {
             if let known = pending[id], known.record == record {
                 changes[id] = known
             } else {
+                let modifiedAt = cursor == 0 ? record?.lastSavedAt ?? 0 : now.milliseconds
                 changes[id] = JournalChange(id: id, kind: kind, record: record, modifiedAt: modifiedAt)
             }
         }
         for (id, record) in journal.records where synced[id] != record { add(id, record.kind, record) }
         for (id, record) in synced where journal.records[id] == nil { add(id, record.kind, nil) }
         pending = changes
+        return journal
+    }
+
+    /// The journal with every gift on the day it had when its date was first seen. The app keeps a moment, and its day
+    /// may move when the person travels to another time zone. That is no edit, and must not be sent as one.
+    private mutating func keepingDays(in journal: JournalSnapshot) -> JournalSnapshot {
+        var journal = journal
+        var days: [String: GiftDay] = [:]
+        for (id, date) in journal.giftDates {
+            guard case .gift(var gift) = journal.records[id] else { continue }
+            if let known = giftDays[id], known.date == date { gift.date = known.day }
+            days[id] = GiftDay(date: date, day: gift.date)
+            journal.records[id] = .gift(gift)
+        }
+        giftDays = days
+        return journal
     }
 
     /// Whether the server lacks anything in `journal`, as of the last `note`.
@@ -115,13 +153,14 @@ struct JournalSync: Codable, Equatable {
     }
 
     /// Takes the server's answer to `request` and returns what it changes in the journal. `before` is the journal the
-    /// request was made from and `now` the journal the edits will be applied to.
+    /// request was made from, as `note` returned it, and `now` the journal the edits will be applied to.
     ///
     /// A record that changed on the phone in between keeps its local version, and so does one whose pending change did
     /// not fit in the request and is later than the server's. Both stay pending for the next request.
     mutating func merge(
         _ response: JournalSyncResponse, to request: JournalSyncRequest, before: JournalSnapshot, now: JournalSnapshot
     ) -> JournalEdits {
+        let now = keepingDays(in: now)
         let agreedSelfID = request.selfPersonID ?? syncedSelfPersonID
         cursor = response.cursor
         syncedSelfPersonID = response.selfPersonID

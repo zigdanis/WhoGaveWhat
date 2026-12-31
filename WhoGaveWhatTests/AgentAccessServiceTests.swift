@@ -73,7 +73,7 @@ private final class FakeJournalServer {
             return answer("", status: 204, url: url)
         case "api/sync":
             let sync = try JSONDecoder().decode(SyncBody.self, from: body)
-            #expect(sync.changes.count <= 200)
+            #expect(sync.changes.count <= JournalSync.maximumChanges)
             syncedChanges.append(sync.changes)
             store(sync.changes, cursor: sync.cursor)
             if String(decoding: body, as: UTF8.self).contains("selfPersonId") { selfPersonID = sync.selfPersonId }
@@ -277,6 +277,14 @@ struct AgentAccessServiceTests {
         #expect(server.areAgentsEnabled)
         #expect(analytics.events.count == 1)
         server.isOffline = false
+
+        // The reason stays on the screen although syncing works.
+        server.refusals["api/agents"] = .init(status: 500, code: "server_error")
+        let count = server.syncCount
+        await service.setEnabled(false)
+        #expect(service.status == .on && service.problem == .tryLater && server.syncCount == count)
+
+        server.refusals = [:]
         await service.setEnabled(false)
         #expect(service.status == .off && service.problem == nil)
     }
@@ -312,10 +320,10 @@ struct AgentAccessServiceTests {
 
     @Test func aLargeJournalTakesSeveralRequests() async {
         var large = JournalSnapshot()
-        for index in 0..<450 { large.records["person-\(index)"] = Samples.person("Person \(index)") }
+        for index in 0..<180 { large.records["person-\(index)"] = Samples.person("Person \(index)") }
         journal.snapshot = large
         let service = await makeSignedInService()
-        #expect(server.syncedChanges.map(\.count) == [200, 200, 50])
+        #expect(server.syncedChanges.map(\.count) == [75, 75, 30])
         #expect(server.liveRecords == large.records)
         #expect(service.problem == nil)
     }
@@ -370,9 +378,34 @@ struct AgentAccessServiceTests {
         server.refusals["api/sync"] = .init(status: 401, code: "unauthorized")
         await service.syncNow()
         #expect(service.status == .expired && storage.status == .expired)
-        #expect(storage.session == nil && storage.loadSync() == JournalSync())
-        #expect(journal.snapshot == Samples.journal)
+        #expect(storage.session == nil && journal.snapshot == Samples.journal)
         #expect(analytics.failures.isEmpty)
+    }
+
+    /// A new phone gets the journal and the sync state from the old one, but not its session.
+    @Test func changesMadeUntilTheNextSignInAreKept() async {
+        _ = await makeSignedInService()
+        storage.save(nil)
+        let service = makeService()
+        await service.syncNow()
+        #expect(service.status == .expired)
+
+        clock.now = Date(milliseconds: 5_000)
+        journal.snapshot?.records["anna"] = Samples.person("Anna Maria")
+        journal.snapshot?.records["book"] = nil
+        journal.snapshot?.records["boris"] = nil
+        server.agentChanges(Samples.change("vera", Samples.person("Vera"), at: 4_000))
+        clock.now = Date(milliseconds: 9_000)
+        await service.signIn(.login) { _ in Self.passkey }
+        #expect(journal.snapshot?.records == ["anna": Samples.person("Anna Maria"), "vera": Samples.person("Vera")])
+        #expect(server.liveRecords == journal.snapshot?.records)
+        #expect(server.records["anna"]?.change.modifiedAt == 5_000)
+
+        // Another account has nothing to go on from.
+        storage.save(nil)
+        await service.syncNow()
+        await service.signIn(.login) { _ in PasskeyCredential(id: Data([7]), response: [:]) }
+        #expect(server.syncedChanges.last?.map(\.id) == ["anna", "vera"])
     }
 
     @Test func offlineIsShownButNotReportedAndTheNextSyncCatchesUp() async {
@@ -441,6 +474,17 @@ struct AgentAccessServiceTests {
         await service.syncNow()
         #expect(journal.snapshot?.records == ["anna": Samples.person("Anna"), "boris": Samples.person("Bob")])
         #expect(server.liveRecords == journal.snapshot?.records)
+    }
+
+    @Test func aGiftSavedWhileTheCopyIsWrittenIsInTheCopyToo() async {
+        let service = await makeSignedInService()
+        server.agentChanges(Samples.deletion("book", .gift, at: 900), Samples.deletion("boris", .person, at: 900))
+        journal.whileCopying = { [journal] in
+            journal.whileCopying = nil
+            journal.snapshot?.records["tea"] = Samples.gift("Tea")
+        }
+        await service.syncNow()
+        #expect(journal.copies.count == 2 && journal.copies.last?.records["tea"] == Samples.gift("Tea"))
     }
 
     @Test func withoutTheCopyNothingIsDeleted() async {

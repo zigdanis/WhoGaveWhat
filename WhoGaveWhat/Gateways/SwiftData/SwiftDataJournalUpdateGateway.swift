@@ -14,33 +14,39 @@ final class SwiftDataJournalUpdateGateway: JournalUpdateGateway {
 
     func apply(_ update: JournalUpdate) throws {
         try context.saveOrRollBack { context in
-            try storePeople(update.people)
-            for gift in update.gifts { try context.store(gift) }
+            let people = try storePeople(update.people)
+            let gifts = Dictionary(
+                try context.fetch(FetchDescriptor<StoredGift>()).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for gift in update.gifts { try context.store(gift, over: gifts[gift.id]) { people[$0] } }
             for id in update.deletedGiftIDs {
-                if let gift = try context.gift(id: id) { context.delete(gift) }
+                if let gift = gifts[id] { context.delete(gift) }
             }
             // A gift that moved to someone else must have left the deleted person's gifts by now.
             context.processPendingChanges()
             for id in update.deletedPersonIDs {
-                if let person = try context.person(id: id) { context.deleteWithGifts(person) }
+                if let person = people[id] { context.deleteWithGifts(person) }
             }
             try save(context)
         }
     }
 
-    private func storePeople(_ people: [Person]) throws {
-        var last = FetchDescriptor<StoredPerson>(sortBy: [SortDescriptor(\StoredPerson.sortIndex, order: .reverse)])
-        last.fetchLimit = 1
-        var nextSortIndex = (try context.fetch(last).first?.sortIndex ?? -1) + 1
+    /// Returns everyone in the store by ID.
+    private func storePeople(_ people: [Person]) throws -> [String: StoredPerson] {
+        let all = try context.fetch(FetchDescriptor<StoredPerson>())
+        var storedByID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var nextSortIndex = (all.map(\.sortIndex).max() ?? -1) + 1
         for person in people {
             let colorHex = Int64(Int(bitPattern: person.colorHex))
-            if let stored = try context.person(id: person.id) {
+            if let stored = storedByID[person.id] {
                 stored.name = person.name
                 stored.colorHex = colorHex
             } else {
-                context.insert(StoredPerson(id: person.id, name: person.name, colorHex: colorHex, sortIndex: nextSortIndex))
+                let stored = StoredPerson(id: person.id, name: person.name, colorHex: colorHex, sortIndex: nextSortIndex)
+                context.insert(stored)
+                storedByID[person.id] = stored
                 nextSortIndex += 1
             }
         }
+        return storedByID
     }
 }

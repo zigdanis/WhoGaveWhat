@@ -3,7 +3,7 @@ import Security
 
 enum AgentAccessStatus: String {
     case signedOut
-    /// The server ended the session, so the person has to sign in again.
+    /// The session has ended, or stayed on the old phone, so the person has to sign in again.
     case expired
     /// Signed in, but agents are kept out and nothing is synced.
     case off

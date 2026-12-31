@@ -10,12 +10,19 @@ struct AgentAccessSettingsRow: View {
         NavigationLink {
             AgentAccessView(composition: composition, access: access)
         } label: {
-            SettingsValueRow(
-                icon: "sparkles", label: "Agent access",
-                value: access.status == .on ? String(localized: "On") : String(localized: "Off"))
+            SettingsValueRow(icon: "sparkles", label: "Agent access", value: String(localized: value))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("settings.agents")
+    }
+
+    private var value: LocalizedStringResource {
+        switch access.status {
+        case .on: "On"
+        case .off, .signedOut: "Off"
+        // Agents may still have access, so this is not "Off".
+        case .expired: "Sign-in needed"
+        }
     }
 }
 
@@ -55,8 +62,10 @@ struct AgentAccessView: View {
                     "Claude, ChatGPT and other agents will be able to view, add, change and delete gifts and people, even when the app is closed."
                 )
                 .foregroundStyle(Color.textPrimary)
-                Text("A copy of your gifts and people, without photos, is kept on the app's server. Only your passkey opens it.")
-                    .foregroundStyle(Color.textSecondary)
+                Text(
+                    "A copy of your gifts and people, without photos, is kept on the app's server. Agents get access only after you approve it with your passkey."
+                )
+                .foregroundStyle(Color.textSecondary)
             }
             .font(Font.app(16, .regular))
             .fixedSize(horizontal: false, vertical: true)
@@ -187,7 +196,10 @@ struct AgentAccessView: View {
     private var status: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let problem = access.problem { ProblemText(problem: problem) }
-            if access.status == .off {
+            if access.isBusy {
+                // The switch has moved, but the server has not confirmed it yet.
+                SettingsFootnote(text: Text("Waiting for the server…"))
+            } else if access.status == .off {
                 SettingsFootnote(
                     text: Text("Agents can't see your gifts and people. The copy on the server stays until you delete it."))
             } else if access.isSyncing {

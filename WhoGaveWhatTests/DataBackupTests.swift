@@ -291,6 +291,24 @@ struct JournalArchiveGatewayTests {
         #expect(archive.gifts == backup.gifts)
     }
 
+    @Test func someoneWithoutAPhotoGetsItBackAndNobodysPhotoIsReplaced() throws {
+        let store = try SwiftDataStore(inMemory: true)
+        let gateway = SwiftDataJournalArchiveGateway(context: store.context)
+        let people = SwiftDataPeopleGateway(context: store.context)
+        let backup = BackupSamples.backup()
+        try gateway.restore(backup)
+        // As after a sign-in on a new phone: the server brought the people and the gifts, but it has no photos.
+        try people.updatePerson(id: "p-anna", name: "Anna", imageData: nil)
+        let summary = try gateway.restore(backup)
+        #expect(summary.photosAdded == 1 && summary.addedAnything)
+        #expect(!store.context.hasChanges)
+        #expect(try gateway.loadArchive().people == backup.people)
+
+        try people.updatePerson(id: "p-anna", name: "Anna", imageData: BackupSamples.otherPhoto)
+        #expect(try !gateway.restore(backup).addedAnything)
+        #expect(try gateway.loadArchive().people.first { $0.id == "p-anna" }?.photo == BackupSamples.otherPhoto)
+    }
+
     @Test func aGiftBetweenTwoBackupPeopleWhoAreOnePersonHereIsSkipped() throws {
         let store = try SwiftDataStore(inMemory: true)
         try SwiftDataPeopleGateway(context: store.context).createPerson(
@@ -808,12 +826,21 @@ struct ICloudBackupServiceTests {
         let copy = try #require(service.candidates.first)
         #expect(service.candidates.count == 1)
         #expect(copy.isBeforeAgentDeletions && !copy.isThisDevice)
-        #expect(UUID(uuidString: copy.folderName) != nil)
+        // Versions of the app that don't know such copies take only UUIDs for backups.
+        #expect(UUID(uuidString: copy.folderName) == nil)
         #expect(service.restoreOffer == nil)
         #expect(try await service.loadBackup(copy) == BackupSamples.backup())
 
+        // A reinstalled app knows it as well.
+        let (newSettings, newDefaults, newSuite) = makeSettings()
+        defer { newDefaults.removePersistentDomain(forName: newSuite) }
+        let reinstalled = makeService(root: root, settings: newSettings)
+        await reinstalled.refreshCandidates()
+        #expect(reinstalled.candidates.map(\.isBeforeAgentDeletions) == [true] && reinstalled.restoreOffer == nil)
+
         try await service.deleteBackup(copy)
-        #expect(settings.setAsideFolders.isEmpty)
+        await service.refreshCandidates()
+        #expect(service.candidates.isEmpty)
     }
 
     @Test func onlyTheNewestCopiesSetAsideStay() async throws {
@@ -846,7 +873,6 @@ struct ICloudBackupServiceTests {
         let service = makeService(root: root, settings: settings)
         service.setEnabled(false)
         try await service.setAside(BackupSamples.backup())
-        #expect(settings.setAsideFolders.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: root.path))
     }
 
@@ -862,7 +888,8 @@ struct ICloudBackupServiceTests {
         try Data().write(to: root)
         let service = makeService(root: root, settings: settings)
         await #expect(throws: (any Error).self) { try await service.setAside(BackupSamples.backup()) }
-        #expect(settings.setAsideFolders.isEmpty)
+        await service.refreshCandidates()
+        #expect(service.candidates.isEmpty)
     }
 
     @Test func deletingThisInstallsBackupWritesAFullOneNextTime() async throws {

@@ -98,6 +98,8 @@ is not eligible to publish on visionOS; see ITMS-90984).
 
 Agent access keeps a copy of the gifts and people on the server and is only in TestFlight and Debug builds. Before it
 goes to the App Store, add that data, linked to the user's account, to these answers, the manifest and the policy.
+App Review may run the build with a sandbox receipt, which is how the app recognizes TestFlight, and so see the row in
+Settings: check that before the next submission.
 
 - Do you collect data? **Yes** — the typed gift name for cloud icon and price suggestions;
   anonymous usage events and crash reports (see [analytics.md](analytics.md)). Neither has an
