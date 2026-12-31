@@ -67,6 +67,13 @@ describe("connecting", () => {
     expect((await tool(next, "list_gifts", {})).total).toBe(1);
   });
 
+  it("keeps a client registered for as long as its connection can last", async () => {
+    await authorizePath();
+    const [client] = (await env.OAUTH_KV.list({ prefix: "client:" })).keys;
+    // Renewed only in the second half of this time, so a connection used once in 90 days never outlives it.
+    expect(client.expiration! - Date.now() / 1000).toBeGreaterThan(179 * 86_400);
+  });
+
   it("needs the journal owner's passkey and a challenge made for this page", async () => {
     const { path } = await authorizePath();
     const page = async () => pageChallenge(await (await call(path)).text());
@@ -183,6 +190,8 @@ describe("MCP", () => {
       expect(item).toMatchObject({ inputSchema: { type: "object" }, outputSchema: { type: "object" } });
       expect(item.annotations.openWorldHint).toBe(false);
     }
+    // Some models accept only simple patterns in a schema and refuse the whole request otherwise.
+    expect(JSON.stringify(tools)).not.toContain("\\p{");
   });
 
   it("serves clients on 2026-07-28", async () => {
