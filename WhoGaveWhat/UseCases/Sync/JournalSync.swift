@@ -7,6 +7,8 @@ struct JournalSnapshot: Equatable, Sendable {
     var selfPersonID: String?
     /// The moments behind the gifts' days.
     var giftDates: [String: Date]
+    /// Gifts whose moment is midnight in the phone's time zone, as the date picker stores it. Their day is certain.
+    var giftsDatedHere: Set<String> = []
 
     init(records: [String: JournalRecord] = [:], selfPersonID: String? = nil, giftDates: [String: Date] = [:]) {
         self.records = records
@@ -21,6 +23,7 @@ struct JournalSnapshot: Equatable, Sendable {
             uniquingKeysWith: { first, _ in first })
         self.selfPersonID = selfPersonID
         giftDates = Dictionary(gifts.map { ($0.id, $0.date) }, uniquingKeysWith: { first, _ in first })
+        giftsDatedHere = Set(gifts.filter { JournalDay.isStart($0.date, in: timeZone) }.map(\.id))
     }
 }
 
@@ -116,13 +119,14 @@ struct JournalSync: Codable, Equatable {
     }
 
     /// The journal with every gift on the day it had when its date was first seen. The app keeps a moment, and its day
-    /// may move when the person travels to another time zone. That is no edit, and must not be sent as one.
+    /// may move when the person travels to another time zone. That is no edit, and must not be sent as one. Back where
+    /// the date was picked the day is read again, in case it was first seen on a trip.
     private mutating func keepingDays(in journal: JournalSnapshot) -> JournalSnapshot {
         var journal = journal
         var days: [String: GiftDay] = [:]
         for (id, date) in journal.giftDates {
             guard case .gift(var gift) = journal.records[id] else { continue }
-            if let known = giftDays[id], known.date == date { gift.date = known.day }
+            if let known = giftDays[id], known.date == date, !journal.giftsDatedHere.contains(id) { gift.date = known.day }
             days[id] = GiftDay(date: date, day: gift.date)
             journal.records[id] = .gift(gift)
         }
@@ -171,6 +175,8 @@ struct JournalSync: Codable, Equatable {
             synced[change.id] = change.record
             let local = now.records[change.id]
             guard local != change.record, local == before.records[change.id] else { continue }
+            // The day may be the one an agent has just changed, while the moment stays.
+            giftDays[change.id] = nil
             if !sentIDs.contains(change.id), let waiting = pending[change.id], waiting.modifiedAt > change.modifiedAt { continue }
             arrived.append(change)
         }

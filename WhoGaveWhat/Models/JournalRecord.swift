@@ -172,6 +172,10 @@ enum JournalDay {
             .map(calendar.startOfDay)
     }
 
+    static func isStart(_ date: Date, in timeZone: TimeZone) -> Bool {
+        calendar(in: timeZone).startOfDay(for: date) == date
+    }
+
     private static func calendar(in timeZone: TimeZone) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone

@@ -79,28 +79,56 @@ struct JournalSyncTests {
         #expect(sync.request(for: journal).changes.map(\.modifiedAt) == [1_780_000_005_000])
     }
 
-    @Test func aTripToAnotherTimeZoneIsNoEdit() throws {
-        let (moscow, berlin) = (TimeZone(identifier: "Europe/Moscow")!, TimeZone(identifier: "Europe/Berlin")!)
-        func journal(_ gifts: [Gift], in zone: TimeZone) -> JournalSnapshot {
-            JournalSnapshot(
-                people: [
-                    Person(id: "anna", name: "Anna", colorHex: 1), Person(id: "boris", name: "Boris", colorHex: 2)
-                ], gifts: gifts, selfPersonID: nil, timeZone: zone)
-        }
-        func gift(_ id: String, _ day: String, in zone: TimeZone) throws -> Gift {
-            Gift(
-                id: id, emoji: "📚", name: "Book", giverID: "anna", recipientID: "boris", paidByYou: false, occasion: "",
-                date: try #require(JournalDay.date(from: day, in: zone)), value: 20, currency: .usd, createdAt: date(5))
-        }
-        func day(_ id: String, in journal: JournalSnapshot) -> String? {
-            guard case .gift(let gift) = journal.records[id] else { return nil }
-            return gift.date
-        }
-        var book = try gift("book", "2026-12-20", in: moscow)
-        var sync = synced(journal([book], in: moscow))
+    // MARK: - Trips to another time zone
 
-        // Midnight in Moscow is still the day before in Berlin.
-        let abroad = journal([book], in: berlin)
+    private static let moscow = TimeZone(identifier: "Europe/Moscow")!
+    private static let berlin = TimeZone(identifier: "Europe/Berlin")!
+
+    private func journal(_ book: Gift, in zone: TimeZone) -> JournalSnapshot {
+        JournalSnapshot(
+            people: [Person(id: "anna", name: "Anna", colorHex: 1), Person(id: "boris", name: "Boris", colorHex: 2)],
+            gifts: [book], selfPersonID: nil, timeZone: zone)
+    }
+
+    /// Midnight in Moscow, which is still the day before in Berlin.
+    private func bookFromMoscow(_ day: String = "2026-12-20") throws -> Gift {
+        Gift(
+            id: "book", emoji: "📚", name: "Book", giverID: "anna", recipientID: "boris", paidByYou: false, occasion: "",
+            date: try #require(JournalDay.date(from: day, in: Self.moscow)), value: 20, currency: .usd, createdAt: date(5))
+    }
+
+    private func day(_ id: String, in journal: JournalSnapshot) -> String? {
+        guard case .gift(let gift) = journal.records[id] else { return nil }
+        return gift.date
+    }
+
+    @Test func daysFirstSeenOnATripAreCorrectedAtHome() throws {
+        let book = try bookFromMoscow()
+        var sync = synced(journal(book, in: Self.berlin))
+        #expect(day("book", in: JournalSnapshot(records: sync.synced)) == "2026-12-19")
+        #expect(day("book", in: sync.note(journal(book, in: Self.moscow), at: date(3_000))) == "2026-12-20")
+        #expect(sync.pending["book"]?.modifiedAt == 3_000)
+    }
+
+    @Test func anAgentsDayStaysWhenThePhoneAlreadyShowsItOnATrip() throws {
+        var book = try bookFromMoscow()
+        var sync = synced(journal(book, in: Self.moscow))
+        let abroad = journal(book, in: Self.berlin)
+        let noted = sync.note(abroad, at: date(3_000))
+        guard case .gift(var agents) = noted.records["book"] else { return }
+        agents.date = "2026-12-19"
+        answer(
+            &sync, JournalSyncResponse(cursor: 6, changes: [Samples.change("book", .gift(agents), at: 4_000)]), in: noted,
+            now: abroad)
+        book = try #require(agents.gift(id: "book", emoji: "📚", replacing: book, timeZone: Self.berlin))
+        #expect(!sync.hasChanges(in: sync.note(journal(book, in: Self.berlin), at: date(5_000))))
+    }
+
+    @Test func aTripIsNoEdit() throws {
+        let berlin = Self.berlin
+        var book = try bookFromMoscow()
+        var sync = synced(journal(book, in: Self.moscow))
+        let abroad = journal(book, in: berlin)
         #expect(day("book", in: abroad) == "2026-12-19")
         let noted = sync.note(abroad, at: date(3_000))
         #expect(day("book", in: noted) == "2026-12-20")
@@ -114,9 +142,9 @@ struct JournalSyncTests {
             now: abroad)
         #expect(edits.changes.map(\.record) == [.gift(agents)])
         book = try #require(agents.gift(id: "book", emoji: "📚", replacing: book, timeZone: berlin))
-        #expect(!sync.hasChanges(in: sync.note(journal([book], in: berlin), at: date(5_000))))
+        #expect(!sync.hasChanges(in: sync.note(journal(book, in: berlin), at: date(5_000))))
         book.date = try #require(JournalDay.date(from: "2026-12-24", in: berlin))
-        #expect(day("book", in: sync.note(journal([book], in: berlin), at: date(6_000))) == "2026-12-24")
+        #expect(day("book", in: sync.note(journal(book, in: berlin), at: date(6_000))) == "2026-12-24")
         #expect(sync.pending["book"]?.modifiedAt == 6_000)
     }
 
