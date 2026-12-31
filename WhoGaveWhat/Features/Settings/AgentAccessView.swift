@@ -44,7 +44,7 @@ struct AgentAccessView: View {
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("agents.screen")
         .confirmationDialog(
-            "Delete the journal from the server?", isPresented: $isConfirmingDeletion, titleVisibility: .visible
+            "Delete your data from the server?", isPresented: $isConfirmingDeletion, titleVisibility: .visible
         ) {
             Button("Delete from Server", role: .destructive) {
                 Task { await access.deleteServerData() }
@@ -65,7 +65,7 @@ struct AgentAccessView: View {
                     "Claude, ChatGPT and other agents will be able to view, add, change and delete gifts and people, even when the app is closed."
                 )
                 .foregroundStyle(Color.textPrimary)
-                Text("A copy of your journal without photos is kept on the app's server. Only your passkey opens it.")
+                Text("A copy of your gifts and people, without photos, is kept on the app's server. Only your passkey opens it.")
                     .foregroundStyle(Color.textSecondary)
             }
             .font(Font.app(16, .regular))
@@ -187,7 +187,7 @@ struct AgentAccessView: View {
             if let problem = access.problem { ProblemText(problem: problem) }
             if access.status == .off {
                 SettingsFootnote(
-                    text: Text("Agents can't open your journal. The copy on the server stays until you delete it."))
+                    text: Text("Agents can't see your gifts and people. The copy on the server stays until you delete it."))
             } else if access.isSyncing {
                 SettingsFootnote(text: Text("Syncing…"))
             } else {
@@ -224,7 +224,7 @@ struct AgentAccessView: View {
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 SettingsFootnote(text: Text("Agents' changes appear when you open the app."))
-                Warning(text: Text("iCloud backup isn't working, so people and gifts that agents delete can't be brought back."))
+                Warning(text: Text("There is no iCloud backup now, so people and gifts that agents delete can't be brought back."))
                     .accessibilityIdentifier("agents.no-backup")
             }
         }
@@ -275,11 +275,11 @@ private struct ProblemText: View {
     private var message: LocalizedStringResource {
         switch problem {
         case .offline: "Couldn't reach the server. Check your internet connection."
-        case .noPlaces: "There are no more places in the test yet. Try again later."
-        case .unknownPasskey: "This passkey doesn't open a journal any more. Turn on access with a new one."
-        case .journalFull: "The journal is too large for the server, so new changes don't get there."
+        case .noPlaces: "The test has no free places yet. Try again later."
+        case .unknownPasskey: "This passkey doesn't work any more. Turn on access with a new one."
+        case .journalFull: "There is too much data for the server, so new changes don't get there."
         case .copyFailed:
-            "Agents deleted something, but a copy of the journal couldn't be saved to iCloud first. Their changes will appear once it can be saved."
+            "Agents deleted something, but a copy of your data couldn't be saved to iCloud first. Their changes will appear once it can be saved."
         case .tryLater: "Something went wrong. Try again a little later."
         }
     }
