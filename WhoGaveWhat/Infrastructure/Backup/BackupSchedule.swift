@@ -42,9 +42,11 @@ final class BackupSchedule {
         return true
     }
 
-    /// The app is going to the background: writes what waits for its pause now, with time from the system to finish.
+    /// The app is going to the background: writes what waits for its pause now and lets a running write end, with time
+    /// from the system to finish.
     func flushInBackground(taskName: String) {
-        guard cancelPending() else { return }
+        let hasPending = cancelPending()
+        guard hasPending || running != nil else { return }
         let application = UIApplication.shared
         var taskID = UIBackgroundTaskIdentifier.invalid
         taskID = application.beginBackgroundTask(withName: taskName) {
@@ -52,7 +54,7 @@ final class BackupSchedule {
             taskID = .invalid
         }
         Task {
-            await writeNow()
+            if hasPending { await writeNow() } else { await running?.value }
             if taskID != .invalid { application.endBackgroundTask(taskID) }
         }
     }

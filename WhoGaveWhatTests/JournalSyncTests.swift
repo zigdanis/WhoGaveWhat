@@ -125,6 +125,34 @@ struct JournalSyncTests {
         #expect(!sync.hasChanges(in: kept))
     }
 
+    @Test func aRefusedChangeKeepsTheDayOnATrip() throws {
+        var book = try bookFromMoscow()
+        func journal(in zone: TimeZone, prefix: String = "Person") -> JournalSnapshot {
+            var journal = self.journal(book, in: zone)
+            for index in 0..<JournalSync.maximumChanges { journal.records["a-\(index)"] = Samples.person("\(prefix) \(index)") }
+            return journal
+        }
+        var sync = JournalSync()
+        for cursor in 1...2 {
+            let noted = sync.note(journal(in: Self.moscow), at: date(1))
+            answer(&sync, JournalSyncResponse(cursor: cursor, changes: []), in: noted, echoes: true)
+        }
+        let agreed = sync.note(journal(in: Self.moscow), at: date(1))
+        #expect(!sync.hasChanges(in: agreed))
+
+        // The renamed people fill the request, so the later price waits when the agent's older one comes.
+        guard case .gift(var agents) = sync.synced["book"] else { return #expect(Bool(false)) }
+        agents.value = 5
+        book.value = 35
+        let abroad = journal(in: Self.berlin, prefix: "Renamed")
+        let noted = sync.note(abroad, at: date(9_000))
+        let edits = answer(
+            &sync, JournalSyncResponse(cursor: 3, changes: [Samples.change("book", .gift(agents), at: 4_000)]), in: noted,
+            now: abroad, echoes: true)
+        #expect(edits.isEmpty)
+        #expect(day("book", in: sync.note(abroad, at: date(9_500))) == "2026-12-20")
+    }
+
     @Test func aTripIsNoEdit() throws {
         let berlin = Self.berlin
         var book = try bookFromMoscow()
@@ -390,6 +418,21 @@ struct JournalSyncTests {
         after.records["tea"] = Samples.gift("Tea", from: "boris", to: "anna")
         sync.note(after, at: date(80))
         #expect(sync.request(for: after).changes == [Samples.change("boris", Samples.person("Boris"), at: 80)])
+    }
+
+    @Test(arguments: [false, true])
+    func aNameKeptAfterARefusedRenameStaysTaken(reversed: Bool) {
+        let journal = JournalSnapshot(records: [
+            "anna": Samples.person("Anna"), "boris": Samples.person("Boris"), "vera": Samples.person("Vera")
+        ])
+        var sync = synced(journal)
+        // Boris can't become a second Anna, so Vera can't become Boris, and the new Vera is the one here.
+        var changes = [
+            Samples.change("boris", Samples.person("Anna")), Samples.change("vera", Samples.person("Boris")),
+            Samples.change("vera-2", Samples.person("Vera"))
+        ]
+        if reversed { changes.reverse() }
+        #expect(answer(&sync, JournalSyncResponse(cursor: 6, changes: changes), in: journal).isEmpty)
     }
 
     @Test func twoPeopleCanSwapNames() {

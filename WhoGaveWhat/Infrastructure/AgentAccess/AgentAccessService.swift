@@ -37,6 +37,8 @@ final class AgentAccessService {
     private(set) var status: AgentAccessStatus
     private(set) var lastSyncedAt: Date?
     private(set) var problem: Problem?
+    /// Whether `problem` stopped a sync, so another sync is the way to try again.
+    private(set) var isSyncProblem = false
     private(set) var isSyncing = false
     /// A sign-in, the switch or the deletion waits for its answer.
     private(set) var isBusy = false
@@ -161,6 +163,7 @@ final class AgentAccessService {
         isBusy = true
         defer { isBusy = false }
         problem = nil
+        isSyncProblem = false
         do {
             try await action()
             return true
@@ -227,6 +230,7 @@ final class AgentAccessService {
             problem = nil
         } catch {
             guard isCurrent(session) else { return }
+            isSyncProblem = true
             handle(error, operation: "sync_agent_changes")
         }
     }

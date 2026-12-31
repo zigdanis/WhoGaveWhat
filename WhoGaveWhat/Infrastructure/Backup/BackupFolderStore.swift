@@ -207,7 +207,7 @@ struct BackupFolderStore: Sendable {
         folder.hasPrefix(setAsidePrefix) ? Int64(folder.dropFirst(setAsidePrefix.count)) : nil
     }
 
-    /// Puts `backup` in a folder of its own and keeps the newest few such copies.
+    /// Puts `backup` in a folder of its own and keeps it with the newest few other such copies.
     func setAside(_ backup: DataBackup) throws {
         let folder = Self.setAsidePrefix + String(backup.createdAt.milliseconds)
         do {
@@ -218,7 +218,9 @@ struct BackupFolderStore: Sendable {
         }
         let listed = (try? FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))) ?? []
         let copies = listed.compactMap { name in Self.setAsideTime(of: name).map { (name: name, time: $0) } }
-        for old in copies.sorted(by: { $0.time > $1.time }).dropFirst(Self.maximumSetAsideCopies) {
+        // Another device's clock may be ahead, so this copy is not always the newest by name.
+        let others = copies.filter { $0.name != folder }.sorted { $0.time > $1.time }
+        for old in others.dropFirst(Self.maximumSetAsideCopies - 1) {
             try? delete(folder: old.name)
         }
     }

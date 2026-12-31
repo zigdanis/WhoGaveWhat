@@ -209,7 +209,7 @@ struct AgentAccessView: View {
                     let time = date.formatted(.relative(presentation: .named, unitsStyle: .wide))
                     SettingsFootnote(text: Text("Last synced \(time).", comment: "Relative time, e.g. 2 minutes ago."))
                 }
-                if access.problem != nil {
+                if access.problem != nil, access.isSyncProblem {
                     Button {
                         Task { await access.syncNow() }
                     } label: {

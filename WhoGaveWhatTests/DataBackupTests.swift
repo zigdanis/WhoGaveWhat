@@ -860,6 +860,12 @@ struct ICloudBackupServiceTests {
         let copies = service.candidates.filter(\.isBeforeAgentDeletions)
         #expect(copies.map(\.summary.createdAt.timeIntervalSince1970) == [7, 6, 5, 4, 3])
         #expect(service.candidates.contains { $0.folderName == otherInstall })
+
+        // The clock was set back: the copy made now is the one that is needed.
+        try await service.setAside(BackupSamples.backup(createdAt: Date(timeIntervalSince1970: 1)))
+        await service.refreshCandidates()
+        #expect(
+            service.candidates.filter(\.isBeforeAgentDeletions).map(\.summary.createdAt.timeIntervalSince1970) == [7, 6, 5, 4, 1])
     }
 
     @Test func nothingIsSetAsideWhileTheBackupIsOffOrWithoutICloud() async throws {

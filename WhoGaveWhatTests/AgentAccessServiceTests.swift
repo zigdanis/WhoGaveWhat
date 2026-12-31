@@ -283,6 +283,7 @@ struct AgentAccessServiceTests {
         let count = server.syncCount
         await service.setEnabled(false)
         #expect(service.status == .on && service.problem == .tryLater && server.syncCount == count)
+        #expect(!service.isSyncProblem)
 
         server.refusals = [:]
         await service.setEnabled(false)
@@ -414,7 +415,7 @@ struct AgentAccessServiceTests {
         clock.now = Date(milliseconds: 2_000)
         journal.snapshot?.records["tea"] = Samples.gift("Tea")
         await service.syncNow()
-        #expect(service.problem == .offline)
+        #expect(service.problem == .offline && service.isSyncProblem)
         #expect(service.lastSyncedAt == Date(milliseconds: 1_000))
         #expect(analytics.failures.isEmpty)
 
@@ -633,7 +634,13 @@ struct AgentAccessCompositionTests {
             Samples.change("yo-yo", Samples.gift("Yo-yo", from: people[0].id, to: people[1].id, emoji: nil), at: 1))
         await app.agentAccess?.syncNow()
         #expect(app.pendingGiftIcons.contains("yo-yo"))
-        server.agentChanges(Samples.deletion(people[0].id, .person, at: .max / 2))
+        // One that moved to others before the person was deleted still waits.
+        server.agentChanges(
+            Samples.change("yo-yo", Samples.gift("Yo-yo", from: people[2].id, to: people[1].id, emoji: "🎁"), at: .max / 2),
+            Samples.deletion(people[0].id, .person, at: .max / 2))
+        await app.agentAccess?.syncNow()
+        #expect(app.pendingGiftIcons.contains("yo-yo"))
+        server.agentChanges(Samples.deletion(people[1].id, .person, at: .max / 2))
         await app.agentAccess?.syncNow()
         #expect(!app.pendingGiftIcons.contains("yo-yo"))
         intelligence.releaseRequests()

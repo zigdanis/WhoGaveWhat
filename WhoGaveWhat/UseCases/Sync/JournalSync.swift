@@ -175,21 +175,15 @@ struct JournalSync: Codable, Equatable {
             synced[change.id] = change.record
             let local = now.records[change.id]
             guard local != change.record, local == before.records[change.id] else { continue }
+            if !sentIDs.contains(change.id), let waiting = pending[change.id], waiting.modifiedAt > change.modifiedAt { continue }
             // The day may be the one an agent has just changed, while the moment stays.
             giftDays[change.id] = nil
-            if !sentIDs.contains(change.id), let waiting = pending[change.id], waiting.modifiedAt > change.modifiedAt { continue }
             arrived.append(change)
         }
 
-        var people = PeopleByName(now, except: arrived)
+        let people = PeopleByName(now, with: arrived)
         var edits = JournalEdits()
-        for change in arrived where change.kind == .person {
-            if case .person(let person) = change.record {
-                // The name belongs to someone else here. A new person then is that one; a known one keeps the old name.
-                guard people.add(change.id, name: person.name, isKnown: now.records[change.id] != nil) else { continue }
-            }
-            edits.changes.append(change)
-        }
+        edits.changes = arrived.filter { $0.kind == .person && ($0.record == nil || people.accepted.contains($0.id)) }
         for change in arrived where change.kind == .gift {
             guard case .gift(var gift) = change.record else {
                 edits.changes.append(change)
@@ -216,27 +210,44 @@ struct JournalSync: Codable, Equatable {
 /// The people on the phone while a response is merged. Two people with the same name are one person, so the server's
 /// duplicate of someone here stands for them.
 private struct PeopleByName {
+    /// The arrived people whose names are free. Of the others, a new one is the person who has the name here, and a
+    /// known one keeps the old name.
+    private(set) var accepted: Set<String> = []
     private var ids: Set<String> = []
     private var idByName: [String: String] = [:]
 
     /// Starts with the people the arrived changes leave alone, so that two people can swap names in one response.
-    init(_ journal: JournalSnapshot, except arrived: [JournalChange]) {
-        let changing = Set(arrived.map(\.id))
-        for (id, record) in journal.records where !changing.contains(id) {
-            if case .person(let person) = record {
+    /// Someone who keeps the old name may be in the way of others, so each of them starts it over.
+    init(_ journal: JournalSnapshot, with arrived: [JournalChange]) {
+        var changing = Set(arrived.map(\.id))
+        var isSettled = false
+        while !isSettled {
+            isSettled = true
+            (accepted, ids, idByName) = ([], [], [:])
+            for (id, record) in journal.records where record.kind == .person && !changing.contains(id) {
+                _ = add(id, record)
                 ids.insert(id)
-                idByName[PersonRoster.nameKey(person.name)] = id
+            }
+            for change in arrived where changing.contains(change.id) {
+                guard let record = change.record, record.kind == .person else { continue }
+                if add(change.id, record) {
+                    accepted.insert(change.id)
+                } else if journal.records[change.id] != nil {
+                    changing.remove(change.id)
+                    isSettled = false
+                }
             }
         }
     }
 
-    /// Says whether the person may have `name`. Someone already on the phone stays there either way.
-    mutating func add(_ id: String, name: String, isKnown: Bool) -> Bool {
-        let key = PersonRoster.nameKey(name)
-        let isFree = idByName[key] == nil
-        if isFree { idByName[key] = id }
-        if isFree || isKnown { ids.insert(id) }
-        return isFree
+    /// Says whether the name was free.
+    private mutating func add(_ id: String, _ record: JournalRecord) -> Bool {
+        guard case .person(let person) = record else { return false }
+        let key = PersonRoster.nameKey(person.name)
+        guard idByName[key] == nil else { return false }
+        idByName[key] = id
+        ids.insert(id)
+        return true
     }
 
     /// The ID on the phone of the person the server calls `id`, or nil when they are not here.

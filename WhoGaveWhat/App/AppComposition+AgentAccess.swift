@@ -33,7 +33,10 @@ extension AppComposition: SyncedJournal {
         let update = JournalUpdate(
             edits, people: data.people, gifts: data.gifts, defaultCurrency: defaultCurrency, suggestGift: suggestGift)
         let deletedIDs = Set(update.deletedPersonIDs + update.deletedGiftIDs)
-        let removedGifts = data.gifts.filter { !deletedIDs.isDisjoint(with: [$0.id, $0.giverID, $0.recipientID]) }
+        let keptIDs = Set(update.gifts.map(\.id))
+        let removedGifts = data.gifts.filter {
+            !keptIDs.contains($0.id) && !deletedIDs.isDisjoint(with: [$0.id, $0.giverID, $0.recipientID])
+        }
         let knownIDs = Set(data.people.map(\.id) + data.gifts.map(\.id))
         try journalUpdates.apply(update)
 
