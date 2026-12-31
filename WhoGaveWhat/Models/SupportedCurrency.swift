@@ -2,7 +2,7 @@ import Foundation
 
 /// The currencies the app offers. Every gift keeps its value in its own currency; the preference
 /// is only the default for new gifts. Amounts in different currencies are never converted or added.
-enum SupportedCurrency: String, CaseIterable, Identifiable, Sendable {
+enum SupportedCurrency: String, CaseIterable, Codable, Identifiable, Sendable {
     case rub = "RUB"
     case usd = "USD"
 

@@ -1,0 +1,203 @@
+import Foundation
+
+/// The people, the gifts and "me" at one moment, in the form they are compared and sent in.
+struct JournalSnapshot: Equatable, Sendable {
+    /// People and gifts by ID; the two never share one.
+    var records: [String: JournalRecord]
+    var selfPersonID: String?
+
+    init(records: [String: JournalRecord] = [:], selfPersonID: String? = nil) {
+        self.records = records
+        self.selfPersonID = selfPersonID
+    }
+
+    init(people: [Person], gifts: [Gift], selfPersonID: String?) {
+        records = Dictionary(
+            people.map { ($0.id, .person(JournalRecord.Person($0))) } + gifts.map { ($0.id, .gift(JournalRecord.Gift($0))) },
+            uniquingKeysWith: { first, _ in first })
+        self.selfPersonID = selfPersonID
+    }
+}
+
+struct JournalSyncRequest: Equatable, Encodable {
+    var cursor: Int
+    var changes: [JournalChange]
+    /// Who "me" is now; `.some(nil)` means nobody and nil leaves it out, because it has not changed.
+    var selfPersonID: String??
+
+    private enum CodingKeys: String, CodingKey {
+        case cursor, changes
+        case selfPersonID = "selfPersonId"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(cursor, forKey: .cursor)
+        try container.encode(changes, forKey: .changes)
+        if let selfPersonID { try container.encode(selfPersonID, forKey: .selfPersonID) }
+    }
+}
+
+struct JournalSyncResponse: Equatable, Decodable {
+    var cursor: Int
+    var changes: [JournalChange]
+    var selfPersonID: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case cursor, changes
+        case selfPersonID = "selfPersonId"
+    }
+}
+
+/// What a response changes in the journal.
+struct JournalEdits: Equatable {
+    /// In the server's order. Gifts name people by the IDs they have on the phone.
+    var changes: [JournalChange] = []
+    /// The new "me"; `.some(nil)` means nobody and nil leaves it alone.
+    var selfPersonID: String??
+
+    var isEmpty: Bool { changes.isEmpty && selfPersonID == nil }
+    var deletesRecords: Bool { changes.contains { $0.record == nil } }
+}
+
+/// Decides what a sync sends and what its answer changes. It remembers the last state the phone and the server agreed
+/// on; whatever differs from it in the journal is a pending change, so nothing else in the app has to report its writes.
+/// It does no I/O: `AgentAccessService` stores it, sends its requests and applies its edits.
+struct JournalSync: Codable, Equatable {
+    static let maximumChanges = 200
+
+    /// The server's last revision the phone has; 0 right after a sign-in.
+    private(set) var cursor = 0
+    /// The records as the server had them at `cursor`, without the deleted ones.
+    private(set) var synced: [String: JournalRecord] = [:]
+    private(set) var syncedSelfPersonID: String?
+    /// The phone's changes the server does not have yet, with the time each was first noticed.
+    private(set) var pending: [String: JournalChange] = [:]
+
+    /// Compares the journal with the synced records. A change noticed before keeps its time, so an edit made offline is
+    /// sent with the time it was made. Right after a sign-in there is nothing to compare with, and every record gets the
+    /// earliest time: then what the server has wins, and what was deleted there stays deleted.
+    mutating func note(_ journal: JournalSnapshot, at now: Date) {
+        let modifiedAt = cursor == 0 ? 0 : now.milliseconds
+        var changes: [String: JournalChange] = [:]
+        func add(_ id: String, _ kind: JournalRecord.Kind, _ record: JournalRecord?) {
+            if let known = pending[id], known.record == record {
+                changes[id] = known
+            } else {
+                changes[id] = JournalChange(id: id, kind: kind, record: record, modifiedAt: modifiedAt)
+            }
+        }
+        for (id, record) in journal.records where synced[id] != record { add(id, record.kind, record) }
+        for (id, record) in synced where journal.records[id] == nil { add(id, record.kind, nil) }
+        pending = changes
+    }
+
+    /// Whether the server lacks anything in `journal`, as of the last `note`.
+    func hasChanges(in journal: JournalSnapshot) -> Bool {
+        !pending.isEmpty || journal.selfPersonID != syncedSelfPersonID
+    }
+
+    /// The next part of the pending changes. A gift needs its people on the server, so new and changed people go first.
+    /// Deleted people go last, because the server deletes the gifts they still have, and some may have moved to others.
+    func request(for journal: JournalSnapshot) -> JournalSyncRequest {
+        func order(_ change: JournalChange) -> Int {
+            change.kind == .gift ? 1 : change.record == nil ? 2 : 0
+        }
+        let changes = pending.values.sorted { (order($0), $0.id) < (order($1), $1.id) }.prefix(Self.maximumChanges)
+        var request = JournalSyncRequest(cursor: cursor, changes: Array(changes))
+        let selfID = journal.selfPersonID
+        if selfID != syncedSelfPersonID {
+            // The server keeps "me" only for a person it has.
+            let isKnown = selfID.map { id in synced[id] != nil || changes.contains { $0.id == id } } ?? true
+            if isKnown { request.selfPersonID = .some(selfID) }
+        }
+        return request
+    }
+
+    /// Takes the server's answer to `request` and returns what it changes in the journal. `before` is the journal the
+    /// request was made from and `now` the journal the edits will be applied to.
+    ///
+    /// A record that changed on the phone in between keeps its local version, and so does one whose pending change did
+    /// not fit in the request and is later than the server's. Both stay pending for the next request.
+    mutating func merge(
+        _ response: JournalSyncResponse, to request: JournalSyncRequest, before: JournalSnapshot, now: JournalSnapshot
+    ) -> JournalEdits {
+        let agreedSelfID = request.selfPersonID ?? syncedSelfPersonID
+        cursor = response.cursor
+        syncedSelfPersonID = response.selfPersonID
+
+        let sentIDs = Set(request.changes.map(\.id))
+        var arrived: [JournalChange] = []
+        for change in response.changes {
+            synced[change.id] = change.record
+            let local = now.records[change.id]
+            guard local != change.record, local == before.records[change.id] else { continue }
+            if !sentIDs.contains(change.id), let waiting = pending[change.id], waiting.modifiedAt > change.modifiedAt { continue }
+            arrived.append(change)
+        }
+
+        var people = PeopleByName(now, except: arrived)
+        var edits = JournalEdits()
+        for change in arrived where change.kind == .person {
+            if case .person(let person) = change.record {
+                // The name belongs to someone else here. A new person then is that one; a known one keeps the old name.
+                guard people.add(change.id, name: person.name, isKnown: now.records[change.id] != nil) else { continue }
+            }
+            edits.changes.append(change)
+        }
+        for change in arrived where change.kind == .gift {
+            guard case .gift(var gift) = change.record else {
+                edits.changes.append(change)
+                continue
+            }
+            // A gift without two different people cannot be stored. The next difference then takes it off the server.
+            guard let giver = people.localID(gift.giverId, synced: synced),
+                let recipient = people.localID(gift.recipientId, synced: synced), giver != recipient
+            else { continue }
+            gift.giverId = giver
+            gift.recipientId = recipient
+            guard now.records[change.id] != .gift(gift) else { continue }
+            edits.changes.append(
+                JournalChange(id: change.id, kind: .gift, record: .gift(gift), modifiedAt: change.modifiedAt))
+        }
+        if now.selfPersonID == agreedSelfID {
+            let selfID = response.selfPersonID.flatMap { people.localID($0, synced: synced) }
+            if selfID != now.selfPersonID { edits.selfPersonID = .some(selfID) }
+        }
+        return edits
+    }
+}
+
+/// The people on the phone while a response is merged. Two people with the same name are one person, so the server's
+/// duplicate of someone here stands for them.
+private struct PeopleByName {
+    private var ids: Set<String> = []
+    private var idByName: [String: String] = [:]
+
+    /// Starts with the people the arrived changes leave alone, so that two people can swap names in one response.
+    init(_ journal: JournalSnapshot, except arrived: [JournalChange]) {
+        let changing = Set(arrived.map(\.id))
+        for (id, record) in journal.records where !changing.contains(id) {
+            if case .person(let person) = record {
+                ids.insert(id)
+                idByName[PersonRoster.nameKey(person.name)] = id
+            }
+        }
+    }
+
+    /// Says whether the person may have `name`. Someone already on the phone stays there either way.
+    mutating func add(_ id: String, name: String, isKnown: Bool) -> Bool {
+        let key = PersonRoster.nameKey(name)
+        let isFree = idByName[key] == nil
+        if isFree { idByName[key] = id }
+        if isFree || isKnown { ids.insert(id) }
+        return isFree
+    }
+
+    /// The ID on the phone of the person the server calls `id`, or nil when they are not here.
+    func localID(_ id: String, synced: [String: JournalRecord]) -> String? {
+        if ids.contains(id) { return id }
+        guard case .person(let person) = synced[id] else { return nil }
+        return idByName[PersonRoster.nameKey(person.name)]
+    }
+}
