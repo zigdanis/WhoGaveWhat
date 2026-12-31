@@ -1,6 +1,8 @@
 import { isoBase64URL, isoCBOR, isoUint8Array } from "@simplewebauthn/server/helpers";
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
+import { importKey, openRecord, sealRecord } from "../src/cipher";
 import type { Env } from "../src/env";
+import { sha256 } from "../src/http";
 import worker from "../src/index";
 
 const RP_ID = new URL(env.ORIGIN).hostname;
@@ -37,6 +39,11 @@ export function send(method: string, path: string, body?: unknown, token?: strin
 
 /** A passkey in software instead of Face ID. */
 export class TestPasskey {
+  /** The records' key, which the app and the page derive from the passkey's secret. */
+  readonly recordsKey = crypto.getRandomValues(new Uint8Array(32));
+
+  keyHash = () => sha256(this.recordsKey);
+
   private constructor(
     private readonly id: Bytes,
     private readonly keys: CryptoKeyPair,
@@ -133,7 +140,8 @@ export async function signUp(): Promise<Account> {
   const passkey = await TestPasskey.create();
   const options = await send("POST", "/auth/options", { ceremony: "register" });
   const response = await passkey.register(await options.json());
-  const verified = await send("POST", "/auth/verify", { ceremony: "register", response });
+  const keyHash = await passkey.keyHash();
+  const verified = await send("POST", "/auth/verify", { ceremony: "register", response, keyHash });
   const { token } = await verified.json<{ token: string }>();
   return { passkey, token };
 }
@@ -172,11 +180,37 @@ export interface Tokens {
   client_id: string;
 }
 
+/** What the page sends when the user allows access. */
+export const approval = async (passkey: TestPasskey, challenge: string) => ({
+  credential: await passkey.sign(challenge),
+  key: passkey.recordsKey.toBase64(),
+});
+
+/** Makes an agent key as the app does, and returns it with the server's answer. */
+export async function makeAgentKey({ passkey, token }: Account, name = "Test key") {
+  const agentKey = `whogavewhat_${crypto.randomUUID()}`;
+  const encoder = new TextEncoder();
+  const wrapping = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: encoder.encode("whogavewhat agent") },
+    await crypto.subtle.importKey("raw", encoder.encode(agentKey), "HKDF", false, ["deriveBits"]),
+    256,
+  );
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: encoder.encode("key") },
+    await importKey(new Uint8Array(wrapping)),
+    passkey.recordsKey,
+  );
+  const sealedKey = concat([iv, new Uint8Array(sealed)]).toBase64();
+  const response = await send("POST", "/api/agents", { name, hash: await sha256(agentKey), sealedKey }, token);
+  return { agentKey, response };
+}
+
 /** Everything an agent and its user go through to connect. */
 export async function connectAgent({ passkey }: Account): Promise<Tokens> {
   const { path, client_id } = await authorizePath();
   const html = await (await call(path)).text();
-  const approved = await send("POST", path, await passkey.sign(pageChallenge(html)));
+  const approved = await send("POST", path, await approval(passkey, pageChallenge(html)));
   const { redirectTo } = await approved.json<{ redirectTo: string }>();
   const response = await exchange({
     grant_type: "authorization_code",
@@ -235,14 +269,33 @@ export const gift = (id: string, fields: Record<string, unknown> = {}, modifiedA
 
 export const deleted = (type: "person" | "gift", id: string, modifiedAt = 2000) => ({ id, type, data: null, modifiedAt });
 
+type Change = Omit<ReturnType<typeof person | typeof gift | typeof deleted>, "type" | "data"> & {
+  type: "person" | "gift";
+  data: any;
+};
+
 export interface Page {
   cursor: number;
-  changes: { id: string; type: string; data: any; modifiedAt: number }[];
+  changes: Change[];
   selfPersonId: string | null;
 }
 
+/** Encrypts changes as the phone does. */
+export async function seal({ passkey }: Account, changes: unknown[]) {
+  const key = await importKey(passkey.recordsKey);
+  return Promise.all(
+    (changes as Change[]).map(async (change) => {
+      return { ...change, data: change.data && (await sealRecord(key, change.type, change.id, change.data)) };
+    }),
+  );
+}
+
 export async function sync(account: Account, cursor: number, changes: unknown[] = [], extra: object = {}): Promise<Page> {
-  const response = await send("POST", "/api/sync", { cursor, changes, ...extra }, account.token);
+  const request = { cursor, changes: await seal(account, changes), ...extra };
+  const response = await send("POST", "/api/sync", request, account.token);
   if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
-  return response.json();
+  const page = await response.json<Page>();
+  const key = await importKey(account.passkey.recordsKey);
+  for (const change of page.changes) if (change.data) change.data = await openRecord(key, change);
+  return page;
 }

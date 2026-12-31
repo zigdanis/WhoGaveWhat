@@ -1,5 +1,6 @@
 import AuthenticationServices
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The row in Settings that leads to agent access and says whether it is on.
 struct AgentAccessSettingsRow: View {
@@ -26,13 +27,25 @@ struct AgentAccessSettingsRow: View {
     }
 }
 
-/// Settings → Agent access: turning it on with a passkey, and then the switch, the address to give to an agent, the
-/// state of the last sync and the deletion of the server's copy.
+/// Settings → Agent access: turning it on with a passkey, and then the switch, the state of the last sync, the address
+/// and the key to give to an agent, the agents that have access and the deletion of the server's copy.
 struct AgentAccessView: View {
     let composition: AppComposition
     let access: AgentAccessService
     @Environment(\.authorizationController) private var authorizationController
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isConfirmingDeletion = false
+    @State private var isNamingAgent = false
+    @State private var agentName = ""
+    /// Shown until the person leaves the screen.
+    @State private var newKey: NewKey?
+    @State private var disconnecting: ConnectedAgent?
+
+    private struct NewKey {
+        let agentID: ConnectedAgent.ID
+        let agentName: String
+        let key: AgentKey
+    }
 
     var body: some View {
         ScrollView {
@@ -50,6 +63,10 @@ struct AgentAccessView: View {
         .navigationTitle("Agent access")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("agents.screen")
+        // Coming back from an agent's app, the person looks whether it has connected.
+        .task(id: [access.status == .on, scenePhase == .active]) {
+            if scenePhase == .active { await access.loadAgents() }
+        }
     }
 
     // MARK: - Signed out
@@ -63,7 +80,7 @@ struct AgentAccessView: View {
                 )
                 .foregroundStyle(Color.textPrimary)
                 Text(
-                    "A copy of your gifts and people, without photos, is kept on the app's server. Agents get access only after you approve it with your passkey."
+                    "An encrypted copy of your gifts and people, without photos, is kept on the app's server. Only your passkey and the agents you let in can open it."
                 )
                 .foregroundStyle(Color.textSecondary)
             }
@@ -151,12 +168,8 @@ struct AgentAccessView: View {
         status.padding(.top, 7)
 
         if access.status == .on {
-            SectionHeader(text: "Address for agents").padding(.top, 24).padding(.bottom, 7)
-            Card { AgentAddressRow() }
-            SettingsFootnote(
-                text: Text("Add it to your agent as a connector or MCP server, then approve access with your passkey.")
-            )
-            .padding(.top, 7)
+            connection.padding(.top, 24)
+            if let agents = access.agents, !agents.isEmpty { agentList(agents).padding(.top, 24) }
             changesNote.padding(.top, 24)
         }
 
@@ -186,6 +199,93 @@ struct AgentAccessView: View {
             }
         }
         .padding(.top, 24)
+    }
+
+    /// Everything can be done on the phone: the person copies the address, and the key when the agent needs one.
+    @ViewBuilder
+    private var connection: some View {
+        SectionHeader(text: "Connect an agent").padding(.bottom, 7)
+        Card {
+            VStack(spacing: 0) {
+                CopyRow(title: Text("Server address"), value: JournalServer.agentAddress)
+                    .accessibilityIdentifier("agents.address")
+                RowDivider().padding(.leading, 14)
+                if let newKey {
+                    CopyRow(title: Text("Key for \(newKey.agentName)"), value: newKey.key.text, isSecret: true)
+                        .accessibilityIdentifier("agents.key")
+                } else {
+                    Button {
+                        agentName = ""
+                        isNamingAgent = true
+                    } label: {
+                        Text("Create an agent key")
+                            .font(Font.app(16, .regular)).foregroundStyle(Color.brand)
+                            .padding(.horizontal, 14).padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(access.isBusy)
+                    .accessibilityIdentifier("agents.create-key")
+                }
+            }
+        }
+        .alert("New agent key", isPresented: $isNamingAgent) {
+            TextField("For example, T3 Code", text: $agentName)
+            Button("Create", action: createKey)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Name the agent that will use it.")
+        }
+        SettingsFootnote(
+            text: newKey == nil
+                ? Text(
+                    "Give your agent this address as a connector or MCP server, then approve access with your passkey. If the agent can't open a sign-in page, create a key for it."
+                )
+                : Text(
+                    "Paste the key into the agent's settings as a Bearer token, in the Authorization header. It is shown only now. Anyone who has it can read and change your gifts, so don't send it in a chat."
+                )
+        )
+        .padding(.top, 7)
+    }
+
+    private func createKey() {
+        let typed = String(agentName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        let name = typed.isEmpty ? String(localized: "Agent") : typed
+        Task {
+            guard await DeviceOwner.confirm(String(localized: "Give an agent access to your gifts")),
+                let created = await access.createAgentKey(named: name)
+            else { return }
+            newKey = NewKey(agentID: created.agentID, agentName: name, key: created.key)
+        }
+    }
+
+    @ViewBuilder
+    private func agentList(_ agents: [ConnectedAgent]) -> some View {
+        SectionHeader(text: "Connected agents").padding(.bottom, 7)
+        Card {
+            VStack(spacing: 0) {
+                ForEach(agents) { agent in
+                    if agent.id != agents.first?.id { RowDivider().padding(.leading, 14) }
+                    AgentRow(agent: agent) { disconnecting = agent }
+                }
+            }
+        }
+        .disabled(access.isBusy)
+        .confirmationDialog(
+            "Disconnect \(disconnecting?.name ?? "")?", isPresented: $disconnecting.isPresent(), titleVisibility: .visible,
+            presenting: disconnecting
+        ) { agent in
+            Button("Disconnect", role: .destructive) {
+                Task {
+                    await access.disconnect(agent)
+                    if access.agents?.contains(where: { $0.id == newKey?.agentID }) == false { newKey = nil }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("It loses access right away. To let it in again, you'll have to connect it again.")
+        }
     }
 
     private func setEnabled(_ isOn: Bool) {
@@ -245,21 +345,64 @@ struct AgentAccessView: View {
     }
 }
 
-/// The address with a button that copies it.
-private struct AgentAddressRow: View {
+/// An agent with the time of its last request and a button that takes its access away.
+private struct AgentRow: View {
+    let agent: ConnectedAgent
+    let disconnect: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: agent.name).font(Font.app(16, .regular)).foregroundStyle(Color.textPrimary).lineLimit(2)
+                usage.font(Font.app(13, .regular)).foregroundStyle(Color.textSecondary)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            Button(action: disconnect) {
+                Text("Disconnect")
+                    .font(Font.app(16, .regular)).foregroundStyle(Color.destructive)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Disconnect \(agent.name)"))
+        }
+        .padding(.horizontal, 14).padding(.vertical, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("agents.agent")
+    }
+
+    private var usage: Text {
+        guard let date = agent.lastUsed else { return Text("Not used yet") }
+        let time = min(date, .now).formatted(.relative(presentation: .named, unitsStyle: .wide))
+        return Text("Last used \(time)", comment: "Relative time, e.g. 2 minutes ago.")
+    }
+}
+
+/// A value with its name and a button that copies it.
+private struct CopyRow: View {
+    let title: Text
+    let value: String
+    /// A secret leaves the clipboard by itself after ten minutes.
+    var isSecret = false
     @Environment(\.haptics) private var haptics
     @State private var isCopied = false
 
     var body: some View {
         Button {
-            UIPasteboard.general.string = JournalServer.agentAddress
+            UIPasteboard.general.setItems(
+                [[UTType.utf8PlainText.identifier: value]],
+                options: isSecret ? [.expirationDate: Date.now.addingTimeInterval(600)] : [:])
             haptics.play(.softImpact)
             isCopied = true
         } label: {
             HStack(spacing: 12) {
-                Text(verbatim: JournalServer.agentAddress)
-                    .font(Font.app(16, .regular)).foregroundStyle(Color.textPrimary)
-                    .lineLimit(1).minimumScaleFactor(0.7).truncationMode(.middle)
+                VStack(alignment: .leading, spacing: 2) {
+                    title.font(Font.app(13, .regular)).foregroundStyle(Color.textSecondary)
+                    Text(verbatim: value)
+                        .font(Font.app(16, .regular)).foregroundStyle(Color.textPrimary)
+                        .lineLimit(1).minimumScaleFactor(0.7).truncationMode(.middle)
+                }
                 Spacer(minLength: 8)
                 Label(isCopied ? "Copied" : "Copy", systemImage: isCopied ? "checkmark" : "doc.on.doc")
                     .labelStyle(.iconOnly)
@@ -270,7 +413,6 @@ private struct AgentAddressRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("agents.address")
         .task(id: isCopied) {
             guard isCopied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
             isCopied = false
@@ -290,6 +432,8 @@ private struct ProblemText: View {
         case .offline: "Couldn't reach the server. Check your internet connection."
         case .noPlaces: "The test has no free places yet. Try again later."
         case .unknownPasskey: "This passkey doesn't work any more. Turn on access with a new one."
+        case .passkeyWithoutKey: "This passkey can't decrypt your data. Use one saved in Apple's Passwords app."
+        case .tooManyAgents: "Too many agents are connected. Disconnect one first."
         case .journalFull: "There is too much data for the server, so new changes don't get there."
         case .copyFailed:
             "Agents deleted something, but a copy of your data couldn't be saved to iCloud first. Their changes will appear once it can be saved."

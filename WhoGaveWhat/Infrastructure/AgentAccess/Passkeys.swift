@@ -1,4 +1,5 @@
 import AuthenticationServices
+import CryptoKit
 import SwiftUI
 
 enum PasskeyCeremony: String, Encodable {
@@ -23,23 +24,31 @@ struct PasskeyOptions: Decodable, Equatable {
     func request() throws -> ASAuthorizationRequest {
         let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: Passkeys.host)
         let challenge = try Data(base64URL: challenge)
+        let secret = ASAuthorizationPublicKeyCredentialPRFAssertionInput.InputValues(saltInput1: JournalCipher.passkeyInput)
         guard let user else {
             let request = provider.createCredentialAssertionRequest(challenge: challenge)
             request.userVerificationPreference = .required
+            request.prf = .inputValues(secret)
             return request
         }
         let request = provider.createCredentialRegistrationRequest(
             challenge: challenge, name: user.name, userID: try Data(base64URL: user.id))
         request.userVerificationPreference = .required
+        request.prf = .inputValues(secret)
         return request
     }
 }
+
+/// The passkey is kept by an app that cannot give a secret to encrypt with.
+struct PasskeyWithoutSecret: Error {}
 
 /// What the passkey answered. It is sent in the shape of the browser's `PublicKeyCredential.toJSON()`.
 struct PasskeyCredential: Encodable, Equatable {
     let id: Data
     /// The parts of the answer under their browser names.
     let response: [String: Data]
+    /// What the records' key is made from. It never leaves the phone. Nil when a new passkey gives it only once it is used.
+    let secret: SymmetricKey?
 
     private enum CodingKeys: String, CodingKey {
         case id, rawId, type, clientExtensionResults, response
@@ -60,10 +69,13 @@ extension PasskeyCredential {
         switch result {
         case .passkeyRegistration(let passkey):
             guard let attestation = passkey.rawAttestationObject else { throw ASAuthorizationError(.invalidResponse) }
+            guard let prf = passkey.prf, prf.isSupported else { throw PasskeyWithoutSecret() }
             self.init(
                 id: passkey.credentialID,
-                response: ["clientDataJSON": passkey.rawClientDataJSON, "attestationObject": attestation])
+                response: ["clientDataJSON": passkey.rawClientDataJSON, "attestationObject": attestation],
+                secret: prf.first)
         case .passkeyAssertion(let passkey):
+            guard let prf = passkey.prf else { throw PasskeyWithoutSecret() }
             self.init(
                 id: passkey.credentialID,
                 response: [
@@ -71,7 +83,8 @@ extension PasskeyCredential {
                     "authenticatorData": passkey.rawAuthenticatorData,
                     "signature": passkey.signature,
                     "userHandle": passkey.userID
-                ])
+                ],
+                secret: prf.first)
         default:
             throw ASAuthorizationError(.invalidResponse)
         }

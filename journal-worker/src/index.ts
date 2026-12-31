@@ -1,8 +1,18 @@
 import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
-import { deleteAccount, setAgentsEnabled } from "./accounts";
-import { approve, credentialSchema, showAuthorizePage, type AgentProps } from "./authorize";
+import { deleteAccount } from "./accounts";
+import {
+  addAgent,
+  agentKeySchema,
+  listAgents,
+  openAgentKey,
+  recordUse,
+  removeAgent,
+  setAgentsEnabled,
+  type AgentProps,
+} from "./agents";
+import { approve, credentialSchema, showAuthorizePage } from "./authorize";
 import type { Env } from "./env";
 import { HttpError, readBody } from "./http";
 import { sync, syncRequestSchema } from "./journal";
@@ -12,11 +22,15 @@ import { login, loginOptions, register, registrationOptions } from "./passkeys";
 import { endSession, requireSession } from "./tokens";
 
 const DAY = 86_400;
-const MAX_SYNC_BYTES = 1_000_000;
+const MAX_SYNC_BYTES = 1_500_000;
 const MAX_AUTH_BYTES = 32_768;
 
 const optionsSchema = z.object({ ceremony: z.enum(["register", "login"]) });
-const verifySchema = optionsSchema.extend({ response: credentialSchema });
+const keyHash = z.hex().length(64);
+const verifySchema = z.discriminatedUnion("ceremony", [
+  z.object({ ceremony: z.literal("register"), response: credentialSchema, keyHash: keyHash.nullable().default(null) }),
+  z.object({ ceremony: z.literal("login"), response: credentialSchema, keyHash }),
+]);
 const agentsSchema = z.object({ enabled: z.boolean() });
 
 async function route(request: Request, env: Env): Promise<Response> {
@@ -36,18 +50,29 @@ async function route(request: Request, env: Env): Promise<Response> {
       return Response.json(ceremony === "register" ? await registrationOptions(env) : await loginOptions(env, "login"));
     }
     case "POST /auth/verify": {
-      const { ceremony, response } = await readBody(request, verifySchema, MAX_AUTH_BYTES);
+      const answer = await readBody(request, verifySchema, MAX_AUTH_BYTES);
       const token =
-        ceremony === "register"
-          ? await register(env, response as unknown as RegistrationResponseJSON)
-          : await login(env, response as unknown as AuthenticationResponseJSON);
+        answer.ceremony === "register"
+          ? await register(env, answer.response as unknown as RegistrationResponseJSON, answer.keyHash)
+          : await login(env, answer.response as unknown as AuthenticationResponseJSON, answer.keyHash);
       return Response.json({ token });
     }
 
     case "POST /api/sync": {
       const { accountId } = await requireSession(request, env);
-      const page = await sync(env.DB, accountId, await readBody(request, syncRequestSchema, MAX_SYNC_BYTES));
-      return new Response(page, { headers: { "content-type": "application/json" } });
+      return Response.json(await sync(env.DB, accountId, await readBody(request, syncRequestSchema, MAX_SYNC_BYTES)));
+    }
+    case "GET /api/agents":
+      return Response.json(await listAgents(env, (await requireSession(request, env)).accountId));
+    case "POST /api/agents": {
+      const { accountId } = await requireSession(request, env);
+      const id = await addAgent(env, accountId, await readBody(request, agentKeySchema, 4096));
+      return Response.json({ id });
+    }
+    case "DELETE /api/agents": {
+      const { accountId } = await requireSession(request, env);
+      await removeAgent(env, accountId, new URL(request.url).searchParams.get("id") ?? "");
+      return new Response(null, { status: 204 });
     }
     case "PUT /api/agents": {
       const { accountId } = await requireSession(request, env);
@@ -86,8 +111,19 @@ function withSecurityHeaders(response: Response): Response {
 const createProvider = (origin: string) =>
   new OAuthProvider<Env>({
     apiRoute: "/mcp",
-    apiHandler: { fetch: (request, env, ctx) => handleMcp(request, env, ctx.props as AgentProps) },
+    apiHandler: {
+      fetch: (request, env, ctx) => {
+        const agent = ctx.props as AgentProps;
+        ctx.waitUntil(recordUse(env, agent));
+        return handleMcp(request, env, agent);
+      },
+    },
     defaultHandler: { fetch: (request, env) => route(request, env).catch(errorResponse) },
+    // Besides the tokens given out here, an agent can use a key made in the app.
+    resolveExternalToken: async ({ token, env }) => {
+      const props = await openAgentKey(env, token);
+      return props && { props, audience: `${origin}/mcp` };
+    },
     authorizeEndpoint: "/authorize",
     tokenEndpoint: "/oauth/token",
     clientRegistrationEndpoint: "/oauth/register",

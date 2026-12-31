@@ -32,6 +32,8 @@
     <array>
         <string>com.apple.corespotlightitem</string>
     </array>
+    <key>NSFaceIDUsageDescription</key>
+    <string>Confirms it is you before giving an agent access to your gifts.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>Saves the picture of your year in gifts to your photos.</string>
 </dict>

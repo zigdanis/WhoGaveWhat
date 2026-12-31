@@ -11,7 +11,7 @@ import {
   updateGifts,
   updatePeople,
 } from "./edits";
-import type { AgentProps } from "./authorize";
+import type { AgentProps } from "./agents";
 import type { Env } from "./env";
 import { logUnexpected } from "./log";
 import {
@@ -101,20 +101,20 @@ const CHANGES = { ...ADDS, destructiveHint: true };
 /** Deleting again fails, because the IDs are gone. */
 const DELETES = { ...CHANGES, idempotentHint: false };
 
-function createServer(env: Env, { accountId, epoch }: AgentProps): McpServer {
+function createServer(env: Env, agent: AgentProps): McpServer {
   const server = new McpServer(
     { name: "who-gave-what", title: "Who Gave What", version: "1.0.0" },
     // The tools never change while a client is connected, so there is nothing to subscribe to.
     { instructions: INSTRUCTIONS, capabilities: { tools: { listChanged: false } } },
   );
   const read = (answer: (journal: Journal) => Record<string, unknown>) =>
-    respond(async () => answer(await loadJournal(env.DB, accountId, epoch)));
+    respond(async () => answer(await loadJournal(env.DB, agent)));
   const change = (plan: (journal: Journal) => { edits: Edits; result: Record<string, unknown> }) =>
     respond(async () => {
       for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-        const journal = await loadJournal(env.DB, accountId, epoch);
+        const journal = await loadJournal(env.DB, agent);
         const { edits, result } = plan(journal);
-        if (await saveEdits(env.DB, accountId, journal, edits)) return result;
+        if (await saveEdits(env.DB, agent, journal, edits)) return result;
         // A random pause, or edits made at the same moment would keep getting in each other's way.
         await scheduler.wait(Math.random() * 50 * 2 ** attempt);
       }

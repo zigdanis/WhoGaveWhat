@@ -27,8 +27,11 @@ final class AgentAccessService {
         /// The server takes no new accounts.
         case noPlaces
         case unknownPasskey
+        /// The passkey cannot decrypt the server's copy.
+        case passkeyWithoutKey
         /// The journal is larger than the server allows.
         case journalFull
+        case tooManyAgents
         /// The iCloud copy that has to come before agents' deletions could not be written.
         case copyFailed
         case tryLater
@@ -42,6 +45,8 @@ final class AgentAccessService {
     private(set) var isSyncing = false
     /// A sign-in, the switch or the deletion waits for its answer.
     private(set) var isBusy = false
+    /// Nil until the list has loaded.
+    private(set) var agents: [ConnectedAgent]?
 
     /// More than enough for the largest journal the server takes.
     private static let maximumRounds = 150
@@ -95,28 +100,38 @@ final class AgentAccessService {
         _ ceremony: PasskeyCeremony, usePasskey: (PasskeyOptions) async throws -> PasskeyCredential
     ) async {
         await perform("agent_sign_in") {
-            let credential = try await usePasskey(try await server.passkeyOptions(for: ceremony))
-            let token: String
-            do {
-                token = try await server.signIn(ceremony, with: credential)
-            } catch let error as JournalServerError {
-                // The passkey opens nothing: its account is gone, or was refused right after the passkey was made.
-                if error.code == "unknown_passkey" || (ceremony == .register && error.status == 403) {
-                    await reportUnknownPasskey(credential.id)
-                }
-                throw error
-            }
+            let session = try await openSession(ceremony, usePasskey: usePasskey)
             // Agents may have been turned off before the last session ended.
-            if ceremony == .login { try await server.setAgentsEnabled(true, token: token) }
-            try storage.save(AgentSession(token: token, passkeyID: credential.id))
+            if ceremony == .login { try await server.setAgentsEnabled(true, token: session.token) }
+            try storage.save(session)
             // The same account goes on from where its last session ended, with the changes made since.
-            if state.passkeyID != credential.id { state = JournalSync(passkeyID: credential.id) }
+            if state.passkeyID != session.passkeyID { state = JournalSync(passkeyID: session.passkeyID) }
             saveState()
             status = .on
             storage.status = .on
             analytics.track(.agentAccessToggled(isOn: true))
         }
         await syncNow()
+    }
+
+    private func openSession(
+        _ ceremony: PasskeyCeremony, usePasskey: (PasskeyOptions) async throws -> PasskeyCredential
+    ) async throws -> AgentSession {
+        let credential = try await usePasskey(try await server.passkeyOptions(for: ceremony))
+        let cipher = credential.secret.map(JournalCipher.init(passkeySecret:))
+        if cipher == nil, ceremony == .login { throw PasskeyWithoutSecret() }
+        do {
+            let token = try await server.signIn(ceremony, with: credential, keyHash: cipher?.keyHash)
+            if let cipher { return AgentSession(token: token, passkeyID: credential.id, key: cipher.keyData) }
+        } catch let error as JournalServerError {
+            // The passkey opens nothing: its account is gone, or was refused right after the passkey was made.
+            if error.code == "unknown_passkey" || (ceremony == .register && error.status == 403) {
+                await reportUnknownPasskey(credential.id)
+            }
+            throw error
+        }
+        // The new passkey gives its secret only once it is used.
+        return try await openSession(.login, usePasskey: usePasskey)
     }
 
     /// Off keeps agents out and stops syncing. The session, the server's copy and the sync state stay, so turning
@@ -156,6 +171,38 @@ final class AgentAccessService {
         }
     }
 
+    // MARK: - Agents
+
+    func loadAgents() async {
+        guard status == .on, let session = storage.session else { return }
+        do {
+            agents = try await server.agents(token: session.token)
+        } catch {
+            handle(error, operation: "list_agents")
+        }
+    }
+
+    /// A key for one more agent, with that agent's ID. The key is not kept anywhere, so it can be shown only now.
+    func createAgentKey(named name: String) async -> (agentID: ConnectedAgent.ID, key: AgentKey)? {
+        var created: (ConnectedAgent.ID, AgentKey)?
+        await perform("create_agent_key") {
+            guard let session = storage.session else { return endSession(as: .expired) }
+            let key = AgentKey()
+            let id = try await server.add(key.registration(named: name, opening: session.cipher), token: session.token)
+            created = (id, key)
+        }
+        if created != nil { await loadAgents() }
+        return created
+    }
+
+    func disconnect(_ agent: ConnectedAgent) async {
+        await perform("disconnect_agent") {
+            guard let session = storage.session else { return endSession(as: .expired) }
+            try await server.disconnectAgent(agent.id, token: session.token)
+            agents?.removeAll { $0.id == agent.id }
+        }
+    }
+
     /// Runs one action of the person, and only one at a time. Says whether it succeeded.
     @discardableResult
     private func perform(_ operation: String, _ action: () async throws -> Void) async -> Bool {
@@ -186,6 +233,7 @@ final class AgentAccessService {
         }
         lastSyncedAt = nil
         storage.lastSyncedAt = nil
+        agents = nil
     }
 
     // MARK: - Syncing
@@ -219,7 +267,7 @@ final class AgentAccessService {
             for _ in 0..<Self.maximumRounds {
                 guard let before = journal.snapshotForSync().map(note) else { return }
                 let request = state.request(for: before)
-                let response = try await server.sync(request, token: session.token)
+                let response = try await server.sync(request, session: session)
                 guard try await take(response, to: request, before: before, session: session),
                     let after = journal.snapshotForSync().map(note)
                 else { return }
@@ -307,6 +355,8 @@ final class AgentAccessService {
             switch error.code {
             case "accounts_full": problem = .noPlaces
             case "unknown_passkey": problem = .unknownPasskey
+            case "wrong_key": problem = .passkeyWithoutKey
+            case "too_many_agents": problem = .tooManyAgents
             case "journal_full": problem = .journalFull
             case "rate_limited": problem = .tryLater
             default:
@@ -317,6 +367,8 @@ final class AgentAccessService {
             break
         case is CancellationError:
             break
+        case is PasskeyWithoutSecret:
+            problem = .passkeyWithoutKey
         case is URLError:
             problem = .offline
         case let error as CopyFailure:

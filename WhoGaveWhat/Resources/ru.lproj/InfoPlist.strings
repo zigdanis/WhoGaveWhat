@@ -1,3 +1,4 @@
 "CFBundleDisplayName" = "Кто Чё";
 "CFBundleName" = "Кто Чё";
+"NSFaceIDUsageDescription" = "Чтобы убедиться, что доступ агенту даёте именно вы.";
 "NSPhotoLibraryAddUsageDescription" = "Чтобы сохранить картинку с итогами года в ваши фото.";

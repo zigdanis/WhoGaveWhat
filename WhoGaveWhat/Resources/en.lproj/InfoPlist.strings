@@ -1,3 +1,4 @@
 "CFBundleDisplayName" = "Who Gave";
 "CFBundleName" = "Who Gave";
+"NSFaceIDUsageDescription" = "Confirms it is you before giving an agent access to your gifts.";
 "NSPhotoLibraryAddUsageDescription" = "Saves the picture of your year in gifts to your photos.";

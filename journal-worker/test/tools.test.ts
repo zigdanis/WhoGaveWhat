@@ -64,6 +64,13 @@ describe("people", () => {
     ]);
     expect((await run("list_gifts")).total).toBe(0);
   });
+
+  it("take along a gift that arrives after they were deleted", async () => {
+    await run("delete_people", { ids: ["bob"] });
+    await sync(account, cursor, [gift("g2"), gift("g3", { giverId: "g2", recipientId: "ann" })]);
+    expect((await run("list_gifts")).total).toBe(0);
+    expect((await run("update_gifts", { gifts: [{ id: "g2", name: "Book" }] })).error).toContain("g2");
+  });
 });
 
 describe("gifts", () => {

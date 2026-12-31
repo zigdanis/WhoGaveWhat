@@ -2,11 +2,13 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import {
+  approval,
   authorizePath,
   call,
   connectAgent,
   exchange,
   gift,
+  makeAgentKey,
   pageChallenge,
   person,
   readRpc,
@@ -78,11 +80,15 @@ describe("connecting", () => {
     const { path } = await authorizePath();
     const page = async () => pageChallenge(await (await call(path)).text());
     const stranger = await TestPasskey.create();
-    expect((await send("POST", path, await stranger.sign(await page()))).status).toBe(403);
+    expect((await send("POST", path, await approval(stranger, await page()))).status).toBe(403);
     const { challenge } = await (await send("POST", "/auth/options", { ceremony: "login" })).json<any>();
-    expect((await send("POST", path, await account.passkey.sign(challenge))).status).toBe(403);
+    expect((await send("POST", path, await approval(account.passkey, challenge))).status).toBe(403);
     const response = await account.passkey.sign(await page());
-    expect((await send("POST", "/auth/verify", { ceremony: "login", response })).status).toBe(403);
+    const keyHash = await account.passkey.keyHash();
+    expect((await send("POST", "/auth/verify", { ceremony: "login", response, keyHash })).status).toBe(403);
+    // A browser that made another key would leave the agent with a journal it cannot read.
+    const wrongKey = { ...(await approval(account.passkey, await page())), key: stranger.recordsKey.toBase64() };
+    expect(await (await send("POST", path, wrongKey)).json()).toEqual({ error: "wrong_key" });
   });
 
   it("refuses a foreign return address and a request without PKCE", async () => {
@@ -129,44 +135,123 @@ describe("the page", () => {
   });
 });
 
-describe("the switch in the app", () => {
-  it("disconnects every agent when turned off and lets them connect again when turned on", async () => {
-    const agents = [await connectAgent(account), await connectAgent(account)];
-    expect((await setAgents(false)).status).toBe(204);
-    for (const { access_token, refresh_token, client_id } of agents) {
-      expect((await send("POST", "/mcp", {}, access_token)).status).toBe(401);
-      expect((await exchange({ grant_type: "refresh_token", refresh_token, client_id })).status).toBe(400);
+const INPUTS: Record<string, unknown> = {
+  add_people: { names: ["Eve"] },
+  update_people: { people: [{ id: "ann", name: "Eve" }] },
+  delete_people: { ids: ["ann"] },
+  add_gifts: { gifts: [{ name: "Book", giver_id: "ann", recipient_id: "bob", date: "2026-01-01" }] },
+  update_gifts: { gifts: [{ id: "g1", name: "Book" }] },
+  delete_gifts: { ids: ["g1"] },
+};
+async function expectClosed(agentToken: string) {
+  for (const name of TOOLS) {
+    expect((await tool(agentToken, name, INPUTS[name] ?? {})).error).toContain("closed to agents");
+  }
+}
+const listAgents = async () => (await send("GET", "/api/agents", undefined, account.token)).json<any[]>();
+const disconnect = (id: string, overrides?: Partial<Env>) =>
+  send("DELETE", `/api/agents?id=${id}`, undefined, account.token, overrides);
+
+describe("a key made in the app", () => {
+  it("opens the journal without a sign-in", async () => {
+    const { agentKey, response } = await makeAgentKey(account, " T3 Code ");
+    expect(response.status).toBe(200);
+    const { id } = await response.json<{ id: string }>();
+    expect(await listAgents()).toEqual([{ id, name: "T3 Code", createdAt: expect.any(Number), usedAt: null }]);
+
+    expect((await tool(agentKey, "list_people", {})).people).toHaveLength(2);
+    await tool(agentKey, "add_people", { names: ["Eve"] });
+    expect((await sync(account, 0)).changes.map(({ data }) => data.name)).toContain("Eve");
+    expect((await listAgents())[0].usedAt).toBeGreaterThan(Date.now() - 60_000);
+  });
+
+  it("is stored nowhere, and neither is the key to the records", async () => {
+    const { agentKey } = await makeAgentKey(account);
+    await connectAgent(account);
+    const tables = ["accounts", "records", "passkeys", "tokens", "agents"];
+    const rows = await env.DB.batch(tables.map((table) => env.DB.prepare(`SELECT * FROM ${table}`)));
+    const { keys } = await env.OAUTH_KV.list();
+    const values = await Promise.all(keys.map(({ name }) => env.OAUTH_KV.get(name)));
+    const stored = JSON.stringify([rows.map(({ results }) => results), values]);
+    expect(stored).toContain(await account.passkey.keyHash());
+    for (const secret of [agentKey, account.passkey.recordsKey.toBase64(), "Аня", "Гитара", "Birthday"]) {
+      expect(stored).not.toContain(secret);
     }
+  });
+
+  it("opens only the journal it was made for", async () => {
+    const other = await signUp();
+    const { agentKey } = await makeAgentKey(other);
+    expect((await tool(agentKey, "list_people", {})).people).toEqual([]);
+    expect((await send("POST", "/mcp", {}, `${agentKey}0`)).status).toBe(401);
+    expect((await send("POST", "/api/sync", { cursor: 0, changes: [] }, agentKey)).status).toBe(401);
+  });
+
+  it("needs a name and agents to be on, and there can be 20", async () => {
+    expect((await makeAgentKey(account, " ")).response.status).toBe(400);
+    await setAgents(false);
+    expect(await (await makeAgentKey(account)).response.json()).toEqual({ error: "agents_off" });
+    await setAgents(true);
+    for (let index = 0; index < 20; index++) expect((await makeAgentKey(account)).response.status).toBe(200);
+    expect(await (await makeAgentKey(account)).response.json()).toEqual({ error: "too_many_agents" });
+  });
+});
+
+describe("disconnecting one agent", () => {
+  it("leaves the others connected", async () => {
+    const { agentKey } = await makeAgentKey(account, "Key");
+    const [page, other] = [await connectAgent(account), await connectAgent(account)];
+    const agents = await listAgents();
+    expect(agents.map(({ name }) => name).sort()).toEqual(["Key", "Test agent", "Test agent"]);
+    await tool(page.access_token, "list_people", {});
+    const used = (await listAgents()).filter(({ usedAt }) => usedAt !== null);
+    expect(used).toHaveLength(1);
+
+    for (const id of [used[0].id, agents.find(({ name }) => name === "Key").id]) {
+      expect((await disconnect(id)).status).toBe(204);
+    }
+    expect(await listAgents()).toHaveLength(1);
+    expect((await send("POST", "/mcp", {}, agentKey)).status).toBe(401);
+    expect((await send("POST", "/mcp", {}, page.access_token)).status).toBe(401);
+    const { refresh_token, client_id } = page;
+    expect((await exchange({ grant_type: "refresh_token", refresh_token, client_id })).status).toBe(400);
+    expect((await tool(other.access_token, "list_gifts", {})).total).toBe(1);
+  });
+
+  it("stops every tool even while KV still accepts the token", async () => {
+    const { access_token } = await connectAgent(account);
+    const kv = env.OAUTH_KV;
+    const forgetful = { list: kv.list.bind(kv), get: kv.get.bind(kv), delete: async () => {} } as unknown as KVNamespace;
+    expect((await disconnect((await listAgents())[0].id, { OAUTH_KV: forgetful })).status).toBe(204);
+    await expectClosed(access_token);
+    expect((await sync(account, 0)).changes).toHaveLength(3);
+  });
+
+  it("does not reach another account's agent", async () => {
+    const other = await signUp();
+    const { agentKey, response } = await makeAgentKey(other);
+    const { id } = await response.json<{ id: string }>();
+    await disconnect(id);
+    expect((await tool(agentKey, "list_people", {})).people).toEqual([]);
+  });
+});
+
+describe("the switch in the app", () => {
+  it("keeps every agent out until it is on again", async () => {
+    const { agentKey } = await makeAgentKey(account);
+    const { access_token } = await connectAgent(account);
+    expect((await setAgents(false)).status).toBe(204);
+    await expectClosed(agentKey);
+    await expectClosed(access_token);
     const { path } = await authorizePath();
-    const refused = await send("POST", path, await account.passkey.sign(pageChallenge(await (await call(path)).text())));
+    const refused = await send("POST", path, await approval(account.passkey, pageChallenge(await (await call(path)).text())));
     expect(refused.status).toBe(403);
     expect(await refused.json()).toEqual({ error: "agents_off" });
     // The journal itself stays.
     expect((await sync(account, 0)).changes).toHaveLength(3);
 
     await setAgents(true);
-    expect((await tool((await connectAgent(account)).access_token, "list_gifts", {})).total).toBe(1);
-  });
-
-  it("stops every tool even while KV still accepts a token, and for good", async () => {
-    const { access_token } = await connectAgent(account);
-    const kv = env.OAUTH_KV;
-    const forgetful = { list: kv.list.bind(kv), get: kv.get.bind(kv), delete: async () => {} } as unknown as KVNamespace;
-    const inputs: Record<string, unknown> = {
-      add_people: { names: ["Eve"] },
-      update_people: { people: [{ id: "ann", name: "Eve" }] },
-      delete_people: { ids: ["ann"] },
-      add_gifts: { gifts: [{ name: "Book", giver_id: "ann", recipient_id: "bob", date: "2026-01-01" }] },
-      update_gifts: { gifts: [{ id: "g1", name: "Book" }] },
-      delete_gifts: { ids: ["g1"] },
-    };
-    for (const enabled of [false, true]) {
-      expect((await setAgents(enabled, { OAUTH_KV: forgetful })).status).toBe(204);
-      for (const name of TOOLS) {
-        expect((await tool(access_token, name, inputs[name] ?? {})).error).toContain("closed to agents");
-      }
-    }
-    expect((await sync(account, 0)).changes).toHaveLength(3);
+    for (const token of [agentKey, access_token]) expect((await tool(token, "list_gifts", {})).total).toBe(1);
   });
 
   it("stops an edit that has already read the journal", async () => {
@@ -175,7 +260,6 @@ describe("the switch in the app", () => {
     const spy = vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
       const journal = await batch(statements);
       await setAgents(false);
-      await setAgents(true);
       return journal as never;
     });
     expect((await tool(access_token, "delete_gifts", { ids: ["g1"] })).error).toContain("closed to agents");
