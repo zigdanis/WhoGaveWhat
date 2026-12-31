@@ -121,7 +121,8 @@ struct JournalSyncTests {
             &sync, JournalSyncResponse(cursor: 6, changes: [Samples.change("book", .gift(agents), at: 4_000)]), in: noted,
             now: abroad)
         book = try #require(agents.gift(id: "book", emoji: "📚", replacing: book, timeZone: Self.berlin))
-        #expect(!sync.hasChanges(in: sync.note(journal(book, in: Self.berlin), at: date(5_000))))
+        let kept = sync.note(journal(book, in: Self.berlin), at: date(5_000))
+        #expect(!sync.hasChanges(in: kept))
     }
 
     @Test func aTripIsNoEdit() throws {
@@ -142,7 +143,8 @@ struct JournalSyncTests {
             now: abroad)
         #expect(edits.changes.map(\.record) == [.gift(agents)])
         book = try #require(agents.gift(id: "book", emoji: "📚", replacing: book, timeZone: berlin))
-        #expect(!sync.hasChanges(in: sync.note(journal(book, in: berlin), at: date(5_000))))
+        let kept = sync.note(journal(book, in: berlin), at: date(5_000))
+        #expect(!sync.hasChanges(in: kept))
         book.date = try #require(JournalDay.date(from: "2026-12-24", in: berlin))
         #expect(day("book", in: sync.note(journal(book, in: berlin), at: date(6_000))) == "2026-12-24")
         #expect(sync.pending["book"]?.modifiedAt == 6_000)
