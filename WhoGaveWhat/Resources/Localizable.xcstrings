@@ -1358,7 +1358,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Последнее обращение: %@"
+            "value" : "Обращался %@"
           }
         }
       }

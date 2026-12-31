@@ -170,8 +170,13 @@ struct AgentAccessView: View {
         }
         status.padding(.top, 7)
 
-        if access.status == .on { connection.padding(.top, 24) }
-        if let agents = access.agents, !agents.isEmpty { agentList(agents).padding(.top, 24) }
+        // The stacks keep each padding on the whole section, not on every view in it.
+        if access.status == .on {
+            VStack(alignment: .leading, spacing: 0) { connection }.padding(.top, 24)
+        }
+        if let agents = access.agents, !agents.isEmpty {
+            VStack(alignment: .leading, spacing: 0) { agentList(agents) }.padding(.top, 24)
+        }
         if access.status == .on {
             changesNote.padding(.top, 24)
         }
