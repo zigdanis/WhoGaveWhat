@@ -222,12 +222,29 @@ export async function connectAgent({ passkey }: Account): Promise<Tokens> {
   return { client_id, ...(await response.json<Omit<Tokens, "client_id">>()) };
 }
 
-/** The JSON-RPC answer to a request of a client on MCP 2025-11-25 or older. */
-export async function rpc(accessToken: string, method: string, params: unknown): Promise<any> {
-  return readRpc(await send("POST", "/mcp", { jsonrpc: "2.0", id: 1, method, params }, accessToken));
-}
-
-export async function readRpc(response: Response): Promise<any> {
+/** The JSON-RPC answer to an agent's request. */
+export async function rpc(
+  accessToken: string,
+  method: string,
+  params: { name?: string; arguments?: unknown } = {},
+): Promise<any> {
+  const _meta = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+    "io.modelcontextprotocol/clientCapabilities": {},
+  };
+  const response = await call("/mcp", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      accept: "application/json, text/event-stream",
+      "content-type": "application/json",
+      "mcp-protocol-version": "2026-07-28",
+      "mcp-method": method,
+      ...(params.name && { "mcp-name": params.name }),
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: { ...params, _meta } }),
+  });
   const body = await response.text();
   const event = body.split("\n").find((line) => line.startsWith("data:"));
   return JSON.parse(event ? event.slice(5) : body);

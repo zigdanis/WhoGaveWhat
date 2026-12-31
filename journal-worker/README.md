@@ -108,12 +108,13 @@ Response: `{"cursor": 42, "changes": [...], "selfPersonId": "…"}`.
 
 ## Agents
 
-MCP endpoint: `/mcp`, Streamable HTTP without sessions. It speaks MCP 2026-07-28 and still serves clients on
-2025-11-25 and earlier from the same address. Sign-in is OAuth 2.1 with PKCE: the agent opens `/authorize`, the person
-uses the passkey they made in the app and allows access. An agent that cannot open a page, or runs on another computer,
-sends a key made in the app instead: `Authorization: Bearer whogavewhat_…`. Clients identify themselves with a Client ID Metadata
-Document, or with Dynamic Client Registration when they are older. A connection through the page ends after 90 days
-without use, and the agent then leaves the list; a key works until its agent is disconnected in the app.
+MCP endpoint: `/mcp`, Streamable HTTP without sessions. It speaks MCP 2026-07-28 and refuses clients on 2025-11-25 and
+earlier; in Codex 0.180 the version has to be turned on with `codex features enable mcp_2026_07_28`. Sign-in is OAuth
+2.1 with PKCE: the agent opens `/authorize`, the person uses the passkey they made in the app and allows access. An
+agent that cannot open a page, or runs on another computer, sends a key made in the app instead: `Authorization:
+Bearer whogavewhat_…`. Clients identify themselves with a Client ID Metadata Document, or with Dynamic Client
+Registration when they have none. A connection through the page ends after 90 days without use, and the agent then
+leaves the list; a key works until its agent is disconnected in the app.
 
 | Tool | What it does |
 | --- | --- |

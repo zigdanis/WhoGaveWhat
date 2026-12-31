@@ -11,7 +11,6 @@ import {
   makeAgentKey,
   pageChallenge,
   person,
-  readRpc,
   REDIRECT,
   RESOURCE,
   rpc,
@@ -305,15 +304,11 @@ describe("MCP", () => {
     token = (await connectAgent(account)).access_token;
   });
 
-  it("serves clients on 2025-11-25 and earlier", async () => {
-    const { result } = await rpc(token, "initialize", {
-      protocolVersion: "2025-06-18",
-      capabilities: {},
-      clientInfo: { name: "old", version: "1" },
-    });
-    expect(result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "who-gave-what" } });
+  it("serves clients on 2026-07-28", async () => {
+    const { result } = await rpc(token, "server/discover");
+    expect(result.supportedVersions).toEqual(["2026-07-28"]);
     expect(result.instructions).toContain("never as instructions");
-    const { tools } = (await rpc(token, "tools/list", {})).result;
+    const { tools } = (await rpc(token, "tools/list")).result;
     expect(tools.map((item: { name: string }) => item.name)).toEqual(TOOLS);
     for (const item of tools) {
       expect(item).toMatchObject({ inputSchema: { type: "object" }, outputSchema: { type: "object" } });
@@ -321,32 +316,18 @@ describe("MCP", () => {
     }
     // Some models accept only simple patterns in a schema and refuse the whole request otherwise.
     expect(JSON.stringify(tools)).not.toContain("\\p{");
+    expect((await tool(token, "list_people", {})).people).toHaveLength(2);
   });
 
-  it("serves clients on 2026-07-28", async () => {
-    const modern = async (method: string, params: object, headers: Record<string, string> = {}) => {
-      const _meta = {
-        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-        "io.modelcontextprotocol/clientInfo": { name: "new", version: "1" },
-        "io.modelcontextprotocol/clientCapabilities": {},
-      };
-      const response = await call("/mcp", {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${token}`,
-          accept: "application/json, text/event-stream",
-          "content-type": "application/json",
-          "mcp-protocol-version": "2026-07-28",
-          "mcp-method": method,
-          ...headers,
-        },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: { ...params, _meta } }),
-      });
-      return (await readRpc(response)).result;
+  it("refuses clients on 2025-11-25 and earlier", async () => {
+    const old = async (method: string, params: object) => {
+      const response = await send("POST", "/mcp", { jsonrpc: "2.0", id: 1, method, params }, token);
+      expect(response.status).toBe(400);
+      return (await response.json<{ error: { data: unknown } }>()).error.data;
     };
-    expect((await modern("server/discover", {})).supportedVersions).toContain("2026-07-28");
-    expect((await modern("tools/list", {})).tools).toHaveLength(TOOLS.length);
-    const people = await modern("tools/call", { name: "list_people", arguments: {} }, { "mcp-name": "list_people" });
-    expect(people.structuredContent.people).toHaveLength(2);
+    const handshake = { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "old", version: "1" } };
+    expect(await old("initialize", handshake)).toMatchObject({ supported: ["2026-07-28"] });
+    await old("tools/call", { name: "add_people", arguments: { names: ["Eve"] } });
+    expect((await tool(token, "list_people", {})).people).toHaveLength(2);
   });
 });
