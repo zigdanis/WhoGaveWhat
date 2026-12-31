@@ -40,6 +40,8 @@ struct AnalyticsEventCatalogTests {
         .dataExported(peopleCount: 3, giftsCount: 6),
         .dataRestored(source: .iCloud, peopleAdded: 2, giftsAdded: 5, intoEmptyJournal: true),
         .iCloudBackupToggled(isOn: true),
+        .agentAccessToggled(isOn: true),
+        .agentChangesApplied(added: 2, changed: 1, deleted: 3),
         .reviewPromptRequested(activeDays: 3, daysSinceFirstLaunch: 4, giftsCount: 6, peopleCount: 3, requestNumber: 1)
     ]
 

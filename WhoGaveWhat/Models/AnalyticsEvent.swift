@@ -168,6 +168,9 @@ enum AnalyticsEvent: Equatable {
     /// A backup from iCloud or a file was added to the journal; counts only, nothing about the records.
     case dataRestored(source: DataRestoreSource, peopleAdded: Int, giftsAdded: Int, intoEmptyJournal: Bool)
     case iCloudBackupToggled(isOn: Bool)
+    case agentAccessToggled(isOn: Bool)
+    /// A sync changed the journal here: people and gifts together, counts only.
+    case agentChangesApplied(added: Int, changed: Int, deleted: Int)
     /// The app asked the system for an App Store rating; whether the sheet appeared is not known.
     case reviewPromptRequested(
         activeDays: Int, daysSinceFirstLaunch: Int, giftsCount: Int, peopleCount: Int, requestNumber: Int)
@@ -204,6 +207,8 @@ enum AnalyticsEvent: Equatable {
         case .dataExported: "data_exported"
         case .dataRestored: "data_restored"
         case .iCloudBackupToggled: "icloud_backup_toggled"
+        case .agentAccessToggled: "agent_access_toggled"
+        case .agentChangesApplied: "agent_changes_applied"
         case .reviewPromptRequested: "review_prompt_requested"
         }
     }
@@ -277,8 +282,10 @@ enum AnalyticsEvent: Equatable {
                 "gifts_added": .int(giftsAdded),
                 "into_empty_journal": .bool(intoEmptyJournal)
             ]
-        case .iCloudBackupToggled(let isOn):
+        case .iCloudBackupToggled(let isOn), .agentAccessToggled(let isOn):
             ["is_on": .bool(isOn)]
+        case .agentChangesApplied(let added, let changed, let deleted):
+            ["added": .int(added), "changed": .int(changed), "deleted": .int(deleted)]
         case .reviewPromptRequested(let activeDays, let daysSinceFirstLaunch, let giftsCount, let peopleCount, let requestNumber):
             [
                 "active_days": .int(activeDays),

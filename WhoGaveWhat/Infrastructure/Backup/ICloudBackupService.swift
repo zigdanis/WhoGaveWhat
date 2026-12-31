@@ -22,6 +22,7 @@ final class ICloudBackupService {
 
     private(set) var availability: Availability = .checking
     private(set) var isEnabled: Bool
+    var canBackUp: Bool { isEnabled && availability != .unavailable }
     private(set) var isBackingUp = false
     var lastBackupAt: Date? { record.date }
     private(set) var uploadState: BackupUploadState?
@@ -119,23 +120,13 @@ final class ICloudBackupService {
 
     /// A change was saved: back up once the changes stop for a moment.
     func journalChanged() {
-        guard isEnabled, availability != .unavailable else { return }
+        guard canBackUp else { return }
         schedule.writeAfterPause()
     }
 
     /// The app is going to the background: write a waiting backup now instead of after the pause.
     func flushPendingBackup() {
-        guard schedule.cancelPending() else { return }
-        let application = UIApplication.shared
-        var taskID = UIBackgroundTaskIdentifier.invalid
-        taskID = application.beginBackgroundTask(withName: "iCloud backup") {
-            application.endBackgroundTask(taskID)
-            taskID = .invalid
-        }
-        Task {
-            await backUpNow()
-            if taskID != .invalid { application.endBackgroundTask(taskID) }
-        }
+        schedule.flushInBackground(taskName: "iCloud backup")
     }
 
     /// Writes the backup now; it ends up with the journal as it was when the last call came in.
@@ -250,7 +241,13 @@ final class ICloudBackupService {
             await refreshCandidates()
             return
         }
-        candidateList = BackupCandidateList(found)
+        let setAside = settings.setAsideFolders
+        candidateList = BackupCandidateList(
+            found.map { candidate in
+                var candidate = candidate
+                candidate.isBeforeAgentDeletions = setAside.contains(candidate.folderName)
+                return candidate
+            })
     }
 
     /// Loads a backup with its photos. When the latest copy cannot be loaded, its complete previous copy
@@ -281,12 +278,37 @@ final class ICloudBackupService {
             try store.delete(folder: candidate.folderName, previousCopyOnly: candidate.isPreviousCopy)
         }.value
         candidateList.remove(candidate)
+        settings.setAsideFolders.removeAll { $0 == candidate.folderName }
         if candidate.isThisDevice && !candidate.isPreviousCopy {
             // The next change writes a complete backup again.
             record.forget()
             uploadState = nil
         }
     }
+
+    // MARK: - Copies set aside before agents' deletions
+
+    /// Puts `backup` in a folder of its own, next to this install's backup, and keeps the newest few such copies. Does
+    /// nothing while the backup is off or without iCloud.
+    func setAside(_ backup: DataBackup) async throws {
+        guard isEnabled else { return }
+        if store == nil { await resolveStore() }
+        guard let store else { return }
+        let folder = UUID().uuidString
+        let folders = [folder] + settings.setAsideFolders
+        try await Task.detached(priority: .userInitiated) {
+            do {
+                try store.write(backup, writerID: folder)
+            } catch {
+                try? store.delete(folder: folder)
+                throw error
+            }
+            for old in folders.dropFirst(Self.maximumSetAsideCopies) { try? store.delete(folder: old) }
+        }.value
+        settings.setAsideFolders = Array(folders.prefix(Self.maximumSetAsideCopies))
+    }
+
+    nonisolated static let maximumSetAsideCopies = 5
 
     // MARK: - iCloud account
 
@@ -389,6 +411,12 @@ final class BackupSettings {
     var accountIdentity: Data? {
         get { defaults.data(forKey: prefix + "accountIdentity") }
         set { defaults.set(newValue, forKey: prefix + "accountIdentity") }
+    }
+
+    /// The folders of the copies made before agents' deletions, newest first.
+    var setAsideFolders: [String] {
+        get { defaults.stringArray(forKey: prefix + "setAsideFolders") ?? [] }
+        set { defaults.set(newValue, forKey: prefix + "setAsideFolders") }
     }
 
     var isRestoreOfferDismissed: Bool {

@@ -791,6 +791,80 @@ struct ICloudBackupServiceTests {
         #expect(try await service.loadBackup(offered) == earlier)
     }
 
+    @Test func aCopySetAsideIsListedAsSuchAndIsNeverThisInstallsBackup() async throws {
+        let root = try makeTemporaryDirectory().appending(path: "Application Support", directoryHint: .isDirectory)
+        let (settings, defaults, suite) = makeSettings()
+        defer {
+            try? FileManager.default.removeItem(at: root.deletingLastPathComponent())
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let service = makeService(root: root, settings: settings)
+        // The folder has not been located yet, as right after a launch.
+        try await service.setAside(BackupSamples.backup())
+        #expect(service.lastBackupAt == nil)
+        #expect(!BackupFolderStore(root: root, usesFileCoordination: false).hasBackup(writerID: settings.writerID))
+
+        await service.refreshCandidates()
+        let copy = try #require(service.candidates.first)
+        #expect(service.candidates.count == 1)
+        #expect(copy.isBeforeAgentDeletions && !copy.isThisDevice)
+        #expect(UUID(uuidString: copy.folderName) != nil)
+        #expect(service.restoreOffer == nil)
+        #expect(try await service.loadBackup(copy) == BackupSamples.backup())
+
+        try await service.deleteBackup(copy)
+        #expect(settings.setAsideFolders.isEmpty)
+    }
+
+    @Test func onlyTheNewestCopiesSetAsideStay() async throws {
+        let root = try makeTemporaryDirectory().appending(path: "Application Support", directoryHint: .isDirectory)
+        let (settings, defaults, suite) = makeSettings()
+        defer {
+            try? FileManager.default.removeItem(at: root.deletingLastPathComponent())
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let service = makeService(root: root, settings: settings)
+        let otherInstall = UUID().uuidString
+        try BackupFolderStore(root: root, usesFileCoordination: false).write(BackupSamples.backup(), writerID: otherInstall)
+        for second in 1...7 {
+            try await service.setAside(BackupSamples.backup(createdAt: Date(timeIntervalSince1970: Double(second))))
+        }
+        await service.refreshCandidates()
+        let copies = service.candidates.filter(\.isBeforeAgentDeletions)
+        #expect(copies.map(\.summary.createdAt.timeIntervalSince1970) == [7, 6, 5, 4, 3])
+        #expect(service.candidates.contains { $0.folderName == otherInstall })
+    }
+
+    @Test func nothingIsSetAsideWhileTheBackupIsOffOrWithoutICloud() async throws {
+        let root = try makeTemporaryDirectory().appending(path: "Application Support", directoryHint: .isDirectory)
+        let (settings, defaults, suite) = makeSettings()
+        defer {
+            try? FileManager.default.removeItem(at: root.deletingLastPathComponent())
+            defaults.removePersistentDomain(forName: suite)
+        }
+        try await makeService(root: nil, settings: settings).setAside(BackupSamples.backup())
+        let service = makeService(root: root, settings: settings)
+        service.setEnabled(false)
+        try await service.setAside(BackupSamples.backup())
+        #expect(settings.setAsideFolders.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+    }
+
+    @Test func aCopyThatCannotBeWrittenFailsAndLeavesNothing() async throws {
+        let folder = try makeTemporaryDirectory()
+        let (settings, defaults, suite) = makeSettings()
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+            defaults.removePersistentDomain(forName: suite)
+        }
+        // A file where the backup folder should be.
+        let root = folder.appending(path: "Backups")
+        try Data().write(to: root)
+        let service = makeService(root: root, settings: settings)
+        await #expect(throws: (any Error).self) { try await service.setAside(BackupSamples.backup()) }
+        #expect(settings.setAsideFolders.isEmpty)
+    }
+
     @Test func deletingThisInstallsBackupWritesAFullOneNextTime() async throws {
         let root = try makeTemporaryDirectory().appending(path: "Application Support", directoryHint: .isDirectory)
         let (settings, defaults, suite) = makeSettings()

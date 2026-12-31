@@ -22,6 +22,11 @@ final class AppComposition {
     let journalArchive: JournalArchiveGateway?
     /// The automatic backup in the user's iCloud; nil in tests and verification launches.
     let iCloudBackup: ICloudBackupService?
+    /// Where agents' changes are stored; nil only in tests that build the app from bare gateways.
+    let journalUpdates: JournalUpdateGateway?
+    /// The sync with the server that the person's agents work with; nil in App Store builds, tests and most
+    /// verification launches.
+    let agentAccess: AgentAccessService?
 
     let saveGiftUseCase: SaveGiftUseCase
     let suggestGift: SuggestGiftUseCase
@@ -73,7 +78,9 @@ final class AppComposition {
             analytics: analytics,
             haptics: haptics,
             journalArchive: Self.makeJournalArchive(for: store),
-            iCloudBackup: iCloudBackup
+            iCloudBackup: iCloudBackup,
+            journalUpdates: SwiftDataJournalUpdateGateway(context: store.context),
+            agentAccess: Self.makeAgentAccess(environment: environment, arguments: arguments, analytics: analytics)
         )
     }
 
@@ -87,7 +94,8 @@ final class AppComposition {
         giftGateway: GiftGateway? = nil,
         peopleGateway: PeopleGateway? = nil,
         journalArchive: JournalArchiveGateway? = nil,
-        iCloudBackup: ICloudBackupService? = nil
+        iCloudBackup: ICloudBackupService? = nil,
+        agentAccess: AgentAccessService? = nil
     ) {
         self.init(
             giftGateway: giftGateway ?? Self.giftGateway(for: store, analytics: analytics),
@@ -98,7 +106,9 @@ final class AppComposition {
             analytics: analytics,
             haptics: haptics,
             journalArchive: journalArchive ?? Self.makeJournalArchive(for: store),
-            iCloudBackup: iCloudBackup
+            iCloudBackup: iCloudBackup,
+            journalUpdates: SwiftDataJournalUpdateGateway(context: store.context),
+            agentAccess: agentAccess
         )
     }
 
@@ -125,7 +135,9 @@ final class AppComposition {
         analytics: AnalyticsGateway = NoopAnalyticsGateway(),
         haptics: HapticsGateway = NoopHapticsGateway(),
         journalArchive: JournalArchiveGateway? = nil,
-        iCloudBackup: ICloudBackupService? = nil
+        iCloudBackup: ICloudBackupService? = nil,
+        journalUpdates: JournalUpdateGateway? = nil,
+        agentAccess: AgentAccessService? = nil
     ) {
         let (giftGateway, peopleGateway) = Self.applyingWriteFailures(
             gifts: giftGateway, people: peopleGateway, launchEnvironment: launchEnvironment)
@@ -139,6 +151,8 @@ final class AppComposition {
         self.peopleGateway = peopleGateway
         self.journalArchive = journalArchive
         self.iCloudBackup = iCloudBackup
+        self.journalUpdates = journalUpdates
+        self.agentAccess = agentAccess
         defaultCurrency = preferences.defaultCurrency
         router = AppRouter(launchEnvironment: launchEnvironment, analytics: analytics)
         reviewPrompt = Self.makeReviewPrompt(
@@ -155,6 +169,7 @@ final class AppComposition {
         data.setSelfPerson(preferences.selfPersonID)
         reloadData()
         startICloudBackup()
+        agentAccess?.start(journal: self)
     }
 
     /// Debug verification launches can make writes fail on purpose (`KS_FAIL_SAVE`, `KS_FAIL_DELETE`) to show
@@ -215,8 +230,13 @@ final class AppComposition {
         }
         publishAnalyticsContext()
         iCloudBackup?.journalChanged()
-        // A journal that only now loaded may be an empty reinstall with a backup to offer.
-        if wasLoadFailing { lookForBackupToRestore() }
+        agentAccess?.journalChanged()
+        // A journal that only now loaded may be an empty reinstall with a backup to offer, and has missed the
+        // agents' changes.
+        if wasLoadFailing {
+            lookForBackupToRestore()
+            syncAgentChanges()
+        }
         return true
     }
 
@@ -300,7 +320,7 @@ final class AppComposition {
 
     /// Stores the late icon on the gift unless the gift moved on meanwhile. Like any change, it is not
     /// written over records that could not be reloaded; the gift then keeps the icon it was saved with.
-    private func lateIconArrived(_ result: GiftIntelligenceResult?, for request: GiftIconRequest, giftID: String) {
+    func lateIconArrived(_ result: GiftIntelligenceResult?, for request: GiftIconRequest, giftID: String) {
         analytics.track(
             .giftSuggestionCompleted(
                 provider: result?.provider ?? .cloud,
@@ -326,6 +346,7 @@ final class AppComposition {
         refreshToday()
         reviewPrompt.appBecameActive()
         lookForBackupToRestore()
+        syncAgentChanges()
     }
 
     func refreshToday(now: Date = Date()) {
@@ -342,6 +363,7 @@ final class AppComposition {
         isSceneActive = false
         reviewPrompt.appEnteredBackground()
         iCloudBackup?.flushPendingBackup()
+        agentAccess?.flushPendingChanges()
     }
 
     /// Asks for an App Store rating a moment after a new gift lands on Home, unless the user has
@@ -565,6 +587,7 @@ final class AppComposition {
         preferences.setSelfPersonID(id)
         data.setSelfPerson(id)
         iCloudBackup?.journalChanged()
+        agentAccess?.journalChanged()
     }
 
     /// A restore into an empty journal brings back the backup's default currency and viewpoint, without

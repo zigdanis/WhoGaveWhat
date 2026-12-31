@@ -109,6 +109,9 @@ struct ICloudBackupsView: View {
     private func subtitle(_ candidate: BackupCandidate) -> String {
         let contents = RestoreMessages.contents(
             giftsCount: candidate.summary.giftsCount, peopleCount: candidate.summary.peopleCount)
+        if candidate.isBeforeAgentDeletions {
+            return [String(localized: "Before agents' deletions"), contents].joined(separator: " · ")
+        }
         var parts: [String] = []
         let device = candidate.isThisDevice ? String(localized: "This device") : candidate.summary.deviceModel
         if !device.isEmpty { parts.append(device) }

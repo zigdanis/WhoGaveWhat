@@ -59,7 +59,7 @@ struct DataBackupSettingsSection: View {
                     SettingsFootnote(text: Text(verbatim: BackupStatusText.describe(backup)))
                         .accessibilityIdentifier("settings.backup.status")
                     // The promise only holds while the backup is on and iCloud can take it.
-                    if backup.isEnabled && backup.availability != .unavailable {
+                    if backup.canBackUp {
                         SettingsFootnote(text: Text("settings.backup.footnote"))
                     } else {
                         SettingsFootnote(text: Text("settings.backup.export-footnote"))

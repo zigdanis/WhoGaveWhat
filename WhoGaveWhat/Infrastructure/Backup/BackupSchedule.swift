@@ -1,7 +1,7 @@
-import Foundation
+import UIKit
 
 /// When the iCloud backup is written: once changes stop for a moment, or right away, and never twice at once.
-/// `write` makes one pass over the journal as it is at that moment.
+/// `write` makes one pass over the journal as it is at that moment. Agent access paces its syncs the same way.
 @MainActor
 final class BackupSchedule {
     private let debounce: Duration
@@ -40,6 +40,21 @@ final class BackupSchedule {
         pending.cancel()
         self.pending = nil
         return true
+    }
+
+    /// The app is going to the background: writes what waits for its pause now, with time from the system to finish.
+    func flushInBackground(taskName: String) {
+        guard cancelPending() else { return }
+        let application = UIApplication.shared
+        var taskID = UIBackgroundTaskIdentifier.invalid
+        taskID = application.beginBackgroundTask(withName: taskName) {
+            application.endBackgroundTask(taskID)
+            taskID = .invalid
+        }
+        Task {
+            await writeNow()
+            if taskID != .invalid { application.endBackgroundTask(taskID) }
+        }
     }
 
     /// Writes now. A call while a write runs waits for it and one more pass, so the backup always ends up
