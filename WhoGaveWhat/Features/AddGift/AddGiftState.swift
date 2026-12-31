@@ -66,6 +66,12 @@ final class AddGiftState {
         analytics.track(.giftPeopleSwapped)
     }
 
+    /// Clears a chosen giver or recipient who is no longer in the journal: an agent can delete them while the sheet is open.
+    func keepPeople(in ids: [String]) {
+        if let fromID = draft.fromID, !ids.contains(fromID) { draft.fromID = nil }
+        if let toID = draft.toID, !ids.contains(toID) { draft.toID = nil }
+    }
+
     var input: SaveGiftInput {
         SaveGiftInput(
             editingGiftID: editingGiftID,

@@ -22,6 +22,7 @@ final class ICloudBackupService {
 
     private(set) var availability: Availability = .checking
     private(set) var isEnabled: Bool
+    var canBackUp: Bool { isEnabled && availability != .unavailable }
     private(set) var isBackingUp = false
     var lastBackupAt: Date? { record.date }
     private(set) var uploadState: BackupUploadState?
@@ -119,23 +120,13 @@ final class ICloudBackupService {
 
     /// A change was saved: back up once the changes stop for a moment.
     func journalChanged() {
-        guard isEnabled, availability != .unavailable else { return }
+        guard canBackUp else { return }
         schedule.writeAfterPause()
     }
 
     /// The app is going to the background: write a waiting backup now instead of after the pause.
     func flushPendingBackup() {
-        guard schedule.cancelPending() else { return }
-        let application = UIApplication.shared
-        var taskID = UIBackgroundTaskIdentifier.invalid
-        taskID = application.beginBackgroundTask(withName: "iCloud backup") {
-            application.endBackgroundTask(taskID)
-            taskID = .invalid
-        }
-        Task {
-            await backUpNow()
-            if taskID != .invalid { application.endBackgroundTask(taskID) }
-        }
+        schedule.flushInBackground(taskName: "iCloud backup")
     }
 
     /// Writes the backup now; it ends up with the journal as it was when the last call came in.
@@ -286,6 +277,17 @@ final class ICloudBackupService {
             record.forget()
             uploadState = nil
         }
+    }
+
+    // MARK: - Copies set aside before agents' deletions
+
+    /// Puts `backup` in a folder of its own, next to this install's backup, and keeps the newest few such copies. Does
+    /// nothing while the backup is off or without iCloud.
+    func setAside(_ backup: DataBackup) async throws {
+        guard isEnabled else { return }
+        if store == nil { await resolveStore() }
+        guard let store else { return }
+        try await Task.detached(priority: .userInitiated) { try store.setAside(backup) }.value
     }
 
     // MARK: - iCloud account

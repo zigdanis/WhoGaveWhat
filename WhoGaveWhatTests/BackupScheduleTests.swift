@@ -48,6 +48,18 @@ struct BackupScheduleTests {
         #expect(log.writes == 1)
     }
 
+    @Test func goingToTheBackgroundLetsARunningWriteEndWithoutAnother() async {
+        let log = Log()
+        let schedule = makeSchedule(log)
+        log.duringWrite = { pass in
+            guard pass == 1 else { return }
+            schedule.flushInBackground(taskName: "Test")
+            for _ in 0..<10 { await Task.yield() }
+        }
+        await schedule.writeNow()
+        #expect(log.writes == 1 && log.finishes == 1)
+    }
+
     @Test func aCancelledWriteNeverRuns() async throws {
         let log = Log()
         let schedule = makeSchedule(log, debounce: .milliseconds(20))

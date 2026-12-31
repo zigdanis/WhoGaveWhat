@@ -160,6 +160,7 @@ struct AddGiftSheet: View {
         } message: {
             Text("Everything you entered is still here. Tap Save to try again.")
         }
+        .onChange(of: composition.data.people.map(\.id)) { _, ids in state.keepPeople(in: ids) }
         .onChange(of: state.picker) { _, picker in
             if picker == nil || !isKeyboardUp { popoverPicker = picker }
         }

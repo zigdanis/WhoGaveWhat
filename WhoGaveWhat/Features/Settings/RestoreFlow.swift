@@ -34,6 +34,12 @@ enum RestoreMessages {
             } else {
                 String(localized: "Nothing was added.")
             }
+        if summary.photosAdded > 0 {
+            result += " "
+            result += String(
+                localized: "Photos added: \(summary.photosAdded).",
+                comment: "After a restore: how many people already in the app got their photo back.")
+        }
         if summary.giftsWithoutPlace > 0 {
             result += " "
             result += String(

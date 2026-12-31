@@ -227,6 +227,16 @@
     "0" : {
 
     },
+    "A copy of your gifts and people, without photos, is kept on the app's server. Agents get access only after you approve it with your passkey." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копия подарков и людей без фото хранится на сервере приложения. Агенты получат доступ, только если вы подтвердите его ключом входа."
+          }
+        }
+      }
+    },
     "A person with this name already exists." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -267,6 +277,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Добавить подарок"
+          }
+        }
+      }
+    },
+    "Add it to your agent as a connector or MCP server, then approve access with your passkey." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте его в своего агента как коннектор или MCP-сервер и подтвердите доступ ключом входа."
           }
         }
       }
@@ -322,6 +342,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Добавить себя"
+          }
+        }
+      }
+    },
+    "Address for agents" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес для агентов"
+          }
+        }
+      }
+    },
+    "Agent access" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ для агентов"
+          }
+        }
+      }
+    },
+    "Agents can't see your gifts and people. The copy on the server stays until you delete it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агенты не видят подарки и людей. Копия на сервере останется, пока вы её не удалите."
+          }
+        }
+      }
+    },
+    "Agents deleted something, but a copy of your data couldn't be saved to iCloud first. Their changes will appear once it can be saved." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агенты что-то удалили, но сохранить перед этим копию данных в iCloud не удалось. Изменения появятся здесь, когда она сохранится."
+          }
+        }
+      }
+    },
+    "Agents will lose access. Your gifts and people in the app stay as they are." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агенты потеряют доступ. Подарки и люди в приложении останутся."
+          }
+        }
+      }
+    },
+    "Agents' changes appear when you open the app." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения агентов появляются, когда вы открываете приложение."
+          }
+        }
+      }
+    },
+    "Agents' changes appear when you open the app. If they delete people or gifts, you can bring them back with Restore from iCloud." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения агентов появляются, когда вы открываете приложение. Если они удалят людей или подарки, их можно вернуть через «Восстановить из iCloud»."
           }
         }
       }
@@ -466,6 +556,16 @@
         }
       }
     },
+    "Before agents' deletions" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До удаления агентами"
+          }
+        }
+      }
+    },
     "Birthday" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -596,6 +696,16 @@
         }
       }
     },
+    "Claude, ChatGPT and other agents will be able to view, add, change and delete gifts and people, even when the app is closed." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude, ChatGPT и другие агенты смогут смотреть, добавлять, менять и удалять подарки и людей, даже когда приложение закрыто."
+          }
+        }
+      }
+    },
     "Close" : {
       "localizations" : {
         "ru" : {
@@ -624,6 +734,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Билеты на концерт"
+          }
+        }
+      }
+    },
+    "Copied" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировано"
+          }
+        }
+      }
+    },
+    "Copy" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировать"
           }
         }
       }
@@ -745,6 +875,16 @@
         }
       }
     },
+    "Couldn't reach the server. Check your internet connection." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось связаться с сервером. Проверьте подключение к интернету."
+          }
+        }
+      }
+    },
     "Couldn't read the backup. Check your internet connection and try again." : {
       "localizations" : {
         "ru" : {
@@ -781,6 +921,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не удалось выгрузить копию в iCloud. Проверьте, не заполнено ли хранилище iCloud."
+          }
+        }
+      }
+    },
+    "Create a new passkey" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать новый ключ входа"
           }
         }
       }
@@ -846,6 +996,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Удалить копию"
+          }
+        }
+      }
+    },
+    "Delete data from the server" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить данные с сервера"
+          }
+        }
+      }
+    },
+    "Delete from Server" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить с сервера"
           }
         }
       }
@@ -918,6 +1088,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Удалить этот подарок?"
+          }
+        }
+      }
+    },
+    "Delete your data from the server?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить данные с сервера?"
           }
         }
       }
@@ -1058,6 +1238,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "От"
+          }
+        }
+      }
+    },
+    "Photos added: %lld." : {
+      "comment" : "After a restore: how many people already in the app got their photo back.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавлено фото: %lld."
+          }
+        }
+      }
+    },
+    "Sign-in needed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужен вход"
           }
         }
       }
@@ -1217,6 +1418,16 @@
         }
       }
     },
+    "I already have a passkey" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У меня уже есть ключ входа"
+          }
+        }
+      }
+    },
     "Icon" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1289,6 +1500,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Последняя копия: %@. Выгрузка в iCloud…"
+          }
+        }
+      }
+    },
+    "Last synced %@." : {
+      "comment" : "Relative time, e.g. 2 minutes ago.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя синхронизация: %@."
           }
         }
       }
@@ -1562,6 +1784,16 @@
         }
       }
     },
+    "Off" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выкл."
+          }
+        }
+      }
+    },
     "Olga" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1569,6 +1801,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ольга"
+          }
+        }
+      }
+    },
+    "On" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вкл."
           }
         }
       }
@@ -1886,6 +2128,16 @@
         }
       }
     },
+    "Sign in with a passkey" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Войти с ключом входа"
+          }
+        }
+      }
+    },
     "Silver necklace" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1904,6 +2156,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "София"
+          }
+        }
+      }
+    },
+    "Something went wrong. Try again a little later." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что-то пошло не так. Попробуйте чуть позже."
           }
         }
       }
@@ -1941,6 +2203,16 @@
         }
       }
     },
+    "Syncing…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация…"
+          }
+        }
+      }
+    },
     "Teddy bear" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1958,6 +2230,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "На картинке нет имён и сумм."
+          }
+        }
+      }
+    },
+    "The test has no free places yet. Try again later." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В тесте пока нет свободных мест. Попробуйте позже."
+          }
+        }
+      }
+    },
+    "There is no iCloud backup now, so people and gifts that agents delete can't be brought back." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копия в iCloud сейчас не сохраняется, поэтому вернуть людей и подарки, удалённые агентами, не получится."
+          }
+        }
+      }
+    },
+    "There is too much data for the server, so new changes don't get there." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Данных слишком много для сервера, поэтому новые изменения туда не попадают."
           }
         }
       }
@@ -2021,6 +2323,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Это я"
+          }
+        }
+      }
+    },
+    "This passkey doesn't work any more. Turn on access with a new one." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот ключ входа больше не работает. Включите доступ с новым ключом."
           }
         }
       }
@@ -2128,6 +2440,16 @@
         }
       }
     },
+    "Turn on with a passkey" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить с ключом входа"
+          }
+        }
+      }
+    },
     "Use photo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2135,6 +2457,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Использовать фото"
+          }
+        }
+      }
+    },
+    "Waiting for the server…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ждём ответа сервера…"
           }
         }
       }
@@ -2212,6 +2544,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Я"
+          }
+        }
+      }
+    },
+    "You were signed out. Sign in with your passkey again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сеанс завершён. Войдите снова с ключом входа."
           }
         }
       }

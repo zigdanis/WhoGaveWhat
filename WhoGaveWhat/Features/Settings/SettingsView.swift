@@ -32,6 +32,11 @@ struct SettingsView: View {
                 DataBackupSettingsSection(composition: composition)
                     .padding(.top, 24)
 
+                if let access = composition.agentAccess {
+                    Card { AgentAccessSettingsRow(composition: composition, access: access) }
+                        .padding(.top, 24)
+                }
+
                 SectionHeader(text: "About").padding(.top, 24).padding(.bottom, 7)
                 Card {
                     VStack(spacing: 0) {
@@ -90,7 +95,7 @@ struct SettingsFootnote: View {
     }
 }
 
-private struct SettingsValueRow: View {
+struct SettingsValueRow: View {
     let icon: String
     let label: LocalizedStringResource
     let value: String
@@ -143,6 +148,7 @@ struct SettingsIconTile: View {
             .foregroundColor(Color.onFill)
             .frame(width: 30, height: 30)
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.brandFill))
+            .accessibilityHidden(true)
     }
 }
 

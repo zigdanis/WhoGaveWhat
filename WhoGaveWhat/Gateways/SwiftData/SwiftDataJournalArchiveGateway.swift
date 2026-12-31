@@ -48,14 +48,19 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
         // Names identify people in the app (see `PersonRoster`), so a backup person with the name
         // of someone already here is that person, whatever id each install gave them.
         var peopleByName = Dictionary(
-            storedPeople.map { (Self.nameKey($0.name), $0) }, uniquingKeysWith: { first, _ in first })
+            storedPeople.map { (PersonRoster.nameKey($0.name), $0) }, uniquingKeysWith: { first, _ in first })
         var nextSortIndex = (storedPeople.map(\.sortIndex).max() ?? -1) + 1
         var restoredPeople: [String: StoredPerson] = [:]
 
         // Backup order decides, but places are renumbered from here, so no stored sort index comes from the file.
         for person in backup.people.sorted(by: { $0.sortIndex < $1.sortIndex }) {
-            if let existing = peopleByID[person.id] ?? peopleByName[Self.nameKey(person.name)] {
+            if let existing = peopleByID[person.id] ?? peopleByName[PersonRoster.nameKey(person.name)] {
                 restoredPeople[person.id] = existing
+                // Someone who came from the agent access server has no photo until now.
+                if existing.imageData == nil, let photo = person.photo {
+                    existing.imageData = photo
+                    summary.photosAdded += 1
+                }
                 continue
             }
             let sortIndex = nextSortIndex
@@ -65,7 +70,7 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
                 sortIndex: sortIndex, imageData: person.photo)
             context.insert(stored)
             peopleByID[person.id] = stored
-            peopleByName[Self.nameKey(person.name)] = stored
+            peopleByName[PersonRoster.nameKey(person.name)] = stored
             restoredPeople[person.id] = stored
             summary.peopleAdded += 1
         }
@@ -94,9 +99,5 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
         guard summary.addedAnything else { return summary }
         try context.saveOrRollBack(save)
         return summary
-    }
-
-    private static func nameKey(_ name: String) -> String {
-        name.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive], locale: nil)
     }
 }

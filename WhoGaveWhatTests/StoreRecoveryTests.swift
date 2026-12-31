@@ -103,6 +103,8 @@ struct DataLoadRecoveryTests {
         #expect(composition.data.people.isEmpty)
         #expect(!composition.data.hasLoadedSnapshot)
         #expect(composition.data.isLoadFailing)
+        // To agent access this must not look like a journal with everything deleted.
+        #expect(composition.snapshotForSync() == nil)
         #expect(!composition.data.showsGiftsWelcome)
         #expect(composition.data.selfPersonID == "me")
     }
@@ -131,6 +133,7 @@ struct DataLoadRecoveryTests {
         #expect(analytics.failures.map(\.operation) == ["load_people"])
         #expect(analytics.failures.first?.details["has_snapshot"] == .bool(true))
         #expect(analytics.contexts.last?.giftsCount == 1)
+        #expect(composition.snapshotForSync() == nil)
     }
 
     @Test func retryAfterTheCauseIsFixedPublishesTheRecords() {
@@ -147,6 +150,7 @@ struct DataLoadRecoveryTests {
         #expect(composition.data.hasLoadedSnapshot)
         #expect(!composition.data.isLoadFailing)
         #expect(composition.data.selfPersonID == "me")
+        #expect(composition.snapshotForSync()?.records.count == 3)
     }
 
     @Test func anEmptySnapshotThatFailedToRefreshIsNotAnEmptyJournal() {

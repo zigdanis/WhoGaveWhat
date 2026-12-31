@@ -291,6 +291,24 @@ struct JournalArchiveGatewayTests {
         #expect(archive.gifts == backup.gifts)
     }
 
+    @Test func someoneWithoutAPhotoGetsItBackAndNobodysPhotoIsReplaced() throws {
+        let store = try SwiftDataStore(inMemory: true)
+        let gateway = SwiftDataJournalArchiveGateway(context: store.context)
+        let people = SwiftDataPeopleGateway(context: store.context)
+        let backup = BackupSamples.backup()
+        try gateway.restore(backup)
+        // As after a sign-in on a new phone: the server brought the people and the gifts, but it has no photos.
+        try people.updatePerson(id: "p-anna", name: "Anna", imageData: nil)
+        let summary = try gateway.restore(backup)
+        #expect(summary.photosAdded == 1 && summary.addedAnything)
+        #expect(!store.context.hasChanges)
+        #expect(try gateway.loadArchive().people == backup.people)
+
+        try people.updatePerson(id: "p-anna", name: "Anna", imageData: BackupSamples.otherPhoto)
+        #expect(try !gateway.restore(backup).addedAnything)
+        #expect(try gateway.loadArchive().people.first { $0.id == "p-anna" }?.photo == BackupSamples.otherPhoto)
+    }
+
     @Test func aGiftBetweenTwoBackupPeopleWhoAreOnePersonHereIsSkipped() throws {
         let store = try SwiftDataStore(inMemory: true)
         try SwiftDataPeopleGateway(context: store.context).createPerson(
@@ -789,6 +807,95 @@ struct ICloudBackupServiceTests {
         await #expect(throws: (any Error).self) { try await service.loadBackup(service.candidates[0]) }
         let offered = try #require(service.candidates.first { $0.isPreviousCopy })
         #expect(try await service.loadBackup(offered) == earlier)
+    }
+
+    @Test func aCopySetAsideIsListedAsSuchAndIsNeverThisInstallsBackup() async throws {
+        let root = try makeTemporaryDirectory().appending(path: "Application Support", directoryHint: .isDirectory)
+        let (settings, defaults, suite) = makeSettings()
+        defer {
+            try? FileManager.default.removeItem(at: root.deletingLastPathComponent())
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let service = makeService(root: root, settings: settings)
+        // The folder has not been located yet, as right after a launch.
+        try await service.setAside(BackupSamples.backup())
+        #expect(service.lastBackupAt == nil)
+        #expect(!BackupFolderStore(root: root, usesFileCoordination: false).hasBackup(writerID: settings.writerID))
+
+        await service.refreshCandidates()
+        let copy = try #require(service.candidates.first)
+        #expect(service.candidates.count == 1)
+        #expect(copy.isBeforeAgentDeletions && !copy.isThisDevice)
+        // Versions of the app that don't know such copies take only UUIDs for backups.
+        #expect(UUID(uuidString: copy.folderName) == nil)
+        #expect(service.restoreOffer == nil)
+        #expect(try await service.loadBackup(copy) == BackupSamples.backup())
+
+        // A reinstalled app knows it as well.
+        let (newSettings, newDefaults, newSuite) = makeSettings()
+        defer { newDefaults.removePersistentDomain(forName: newSuite) }
+        let reinstalled = makeService(root: root, settings: newSettings)
+        await reinstalled.refreshCandidates()
+        #expect(reinstalled.candidates.map(\.isBeforeAgentDeletions) == [true] && reinstalled.restoreOffer == nil)
+
+        try await service.deleteBackup(copy)
+        await service.refreshCandidates()
+        #expect(service.candidates.isEmpty)
+    }
+
+    @Test func onlyTheNewestCopiesSetAsideStay() async throws {
+        let root = try makeTemporaryDirectory().appending(path: "Application Support", directoryHint: .isDirectory)
+        let (settings, defaults, suite) = makeSettings()
+        defer {
+            try? FileManager.default.removeItem(at: root.deletingLastPathComponent())
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let service = makeService(root: root, settings: settings)
+        let otherInstall = UUID().uuidString
+        try BackupFolderStore(root: root, usesFileCoordination: false).write(BackupSamples.backup(), writerID: otherInstall)
+        for second in 1...7 {
+            try await service.setAside(BackupSamples.backup(createdAt: Date(timeIntervalSince1970: Double(second))))
+        }
+        await service.refreshCandidates()
+        let copies = service.candidates.filter(\.isBeforeAgentDeletions)
+        #expect(copies.map(\.summary.createdAt.timeIntervalSince1970) == [7, 6, 5, 4, 3])
+        #expect(service.candidates.contains { $0.folderName == otherInstall })
+
+        // The clock was set back: the copy made now is the one that is needed.
+        try await service.setAside(BackupSamples.backup(createdAt: Date(timeIntervalSince1970: 1)))
+        await service.refreshCandidates()
+        #expect(
+            service.candidates.filter(\.isBeforeAgentDeletions).map(\.summary.createdAt.timeIntervalSince1970) == [7, 6, 5, 4, 1])
+    }
+
+    @Test func nothingIsSetAsideWhileTheBackupIsOffOrWithoutICloud() async throws {
+        let root = try makeTemporaryDirectory().appending(path: "Application Support", directoryHint: .isDirectory)
+        let (settings, defaults, suite) = makeSettings()
+        defer {
+            try? FileManager.default.removeItem(at: root.deletingLastPathComponent())
+            defaults.removePersistentDomain(forName: suite)
+        }
+        try await makeService(root: nil, settings: settings).setAside(BackupSamples.backup())
+        let service = makeService(root: root, settings: settings)
+        service.setEnabled(false)
+        try await service.setAside(BackupSamples.backup())
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+    }
+
+    @Test func aCopyThatCannotBeWrittenFailsAndLeavesNothing() async throws {
+        let folder = try makeTemporaryDirectory()
+        let (settings, defaults, suite) = makeSettings()
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+            defaults.removePersistentDomain(forName: suite)
+        }
+        // A file where the backup folder should be.
+        let root = folder.appending(path: "Backups")
+        try Data().write(to: root)
+        let service = makeService(root: root, settings: settings)
+        await #expect(throws: (any Error).self) { try await service.setAside(BackupSamples.backup()) }
+        await service.refreshCandidates()
+        #expect(service.candidates.isEmpty)
     }
 
     @Test func deletingThisInstallsBackupWritesAFullOneNextTime() async throws {
