@@ -29,8 +29,8 @@ struct GiftIcon: Equatable {
 
     var isPicked: Bool { picked != nil }
 
-    /// True while an edited gift leaves its icon to the stored one. Saving then keeps whatever icon the
-    /// stored gift has by then, including a **Late icon** (`keepingStored(from:)`).
+    /// True while an edited gift leaves its icon to the stored one. Saving then keeps the inferred
+    /// icon the stored gift has by then, including a **Late icon** (`keepingStored(from:)`).
     var keepsStored: Bool { !isPicked && inheritsStored }
 
     /// The emoji the sheet shows and the gift is saved with. `fallback` is the keyword guess for the name.

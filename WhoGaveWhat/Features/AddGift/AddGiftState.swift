@@ -182,7 +182,8 @@ final class AddGiftState {
                 latencyMilliseconds: Int(Date().timeIntervalSince(request.startedAt) * 1_000)))
         aiLoading = false
         iconCycle.answer(result, for: request.name)
-        if let emoji = result?.emoji { draft.icon.answered(emoji) }
+        // Checked here too, so an answer the pick makes useless does not touch the observed draft.
+        if let emoji = result?.emoji, !draft.icon.isPicked { draft.icon.answered(emoji) }
         if let tapped = iconCycle.takeWaitingTap() { showIcon(after: tapped) }
         // The user's own value always wins; an answer without a price clears an earlier estimate.
         // A price for a currency the user has since switched away from is dropped; the switch asked again.
