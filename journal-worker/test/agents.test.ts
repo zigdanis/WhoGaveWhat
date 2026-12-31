@@ -202,8 +202,11 @@ describe("a key made in the app", () => {
     await setAgents(false);
     expect(await (await makeAgentKey(account)).response.json()).toEqual({ error: "agents_off" });
     await setAgents(true);
-    for (let index = 0; index < 20; index++) expect((await makeAgentKey(account)).response.status).toBe(200);
-    expect(await (await makeAgentKey(account)).response.json()).toEqual({ error: "too_many_agents" });
+    const added = await Promise.all(Array.from({ length: 25 }, () => makeAgentKey(account)));
+    const refused = added.filter(({ response }) => response.status !== 200);
+    expect(refused).toHaveLength(5);
+    for (const { response } of refused) expect(await response.json()).toEqual({ error: "too_many_agents" });
+    expect(await listAgents()).toHaveLength(20);
   });
 });
 
@@ -226,6 +229,13 @@ describe("disconnecting one agent", () => {
     const { refresh_token, client_id } = page;
     expect((await exchange({ grant_type: "refresh_token", refresh_token, client_id })).status).toBe(400);
     expect((await tool(other.access_token, "list_gifts", {})).total).toBe(1);
+  });
+
+  it("needs to know which one", async () => {
+    const { access_token } = await connectAgent(account);
+    expect((await disconnect("")).status).toBe(400);
+    expect((await send("DELETE", "/api/agents", undefined, account.token)).status).toBe(400);
+    expect((await tool(access_token, "list_gifts", {})).total).toBe(1);
   });
 
   it("stops every tool even while KV still accepts the token", async () => {

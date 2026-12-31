@@ -85,7 +85,12 @@ describe("the key the records are encrypted with", () => {
 describe("sign-in", () => {
   it("refuses strangers, forged keys, other sites, other accounts and replays", async () => {
     const { passkey } = await signUp();
-    const refused = async (response: unknown) => expect((await verify(response)).status).toBe(403);
+    // With the right key, so that only the passkey's answer can be what is refused.
+    const refused = async (response: unknown) => {
+      const answer = await verify(response, "login", await passkey.keyHash());
+      expect(answer.status).toBe(403);
+      expect(await answer.json()).not.toEqual({ error: "wrong_key" });
+    };
     await refused(await (await TestPasskey.create()).sign(await challenge()));
     await refused(await (await passkey.forge()).sign(await challenge()));
     await refused(await passkey.sign(await challenge(), { origin: "https://evil.test" }));

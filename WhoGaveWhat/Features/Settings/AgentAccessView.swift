@@ -258,8 +258,7 @@ struct AgentAccessView: View {
     }
 
     private func createKey() {
-        let typed = String(agentName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
-        let name = typed.isEmpty ? String(localized: "Agent") : typed
+        let name = ConnectedAgent.name(typed: agentName)
         Task {
             guard await DeviceOwner.confirm(String(localized: "Give an agent access to your gifts")),
                 let created = await access.createAgentKey(named: name)

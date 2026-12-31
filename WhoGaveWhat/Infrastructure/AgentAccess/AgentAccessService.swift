@@ -208,7 +208,8 @@ final class AgentAccessService {
             guard let session = storage.session else { return endSession(as: .expired) }
             let key = AgentKey()
             let id = try await server.add(key.registration(named: name, opening: session.cipher), token: session.token)
-            created = (id, key)
+            // The key of a session that has ended meanwhile must not appear in the next one.
+            if storage.session == session { created = (id, key) }
         }
         return created
     }

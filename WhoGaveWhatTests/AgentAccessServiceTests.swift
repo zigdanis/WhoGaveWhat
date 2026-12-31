@@ -43,6 +43,8 @@ private final class FakeJournalServer {
     var agents: [Agent] = []
     /// Runs while the list of agents is on its way.
     var whileListing: (@MainActor () async -> Void)?
+    /// Runs while the answer about a new agent is on its way.
+    var whileAdding: (@MainActor () async -> Void)?
     /// Refuses requests to a path.
     var refusals: [String: Refusal] = [:]
     var isOffline = false
@@ -91,6 +93,7 @@ private final class FakeJournalServer {
                 #expect(key["hash"]?.count == 64 && key["sealedKey"]?.count == 80)
                 let agent = Agent(id: "agent-\(agents.count)", name: key["name"] ?? "")
                 agents.append(agent)
+                await whileAdding?()
                 return answer(#"{"id":"\#(agent.id)"}"#, url: url)
             case "DELETE":
                 agents.removeAll { url.query() == "id=\($0.id)" }
@@ -420,6 +423,24 @@ struct AgentAccessServiceTests {
         server.refusals["api/agents"] = .init(status: 401, code: "unauthorized")
         await service.loadAgents()
         #expect(service.status == .expired && service.agents == nil)
+    }
+
+    @Test func aKeyOfAnEndedSessionIsDropped() async {
+        let service = await makeSignedInService()
+        server.whileAdding = { [server] in
+            server.refusals["api/agents"] = .init(status: 401, code: "unauthorized")
+            await service.loadAgents()
+        }
+        #expect(await service.createAgentKey(named: "T3 Code") == nil)
+        #expect(service.status == .expired && server.agents.count == 1)
+    }
+
+    @Test func anAgentsNameFitsTheServersLimit() {
+        #expect(ConnectedAgent.name(typed: "  T3 Code\n") == "T3 Code")
+        #expect(ConnectedAgent.name(typed: String(repeating: "a", count: 100)).count == 80)
+        // 11 UTF-16 units each.
+        #expect(ConnectedAgent.name(typed: String(repeating: "👨‍👩‍👧‍👦", count: 8)) == String(repeating: "👨‍👩‍👧‍👦", count: 7))
+        #expect(!ConnectedAgent.name(typed: "  ").isEmpty)
     }
 
     @Test func aLateListIsNotTakenForTheLatest() async throws {

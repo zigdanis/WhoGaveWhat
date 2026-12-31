@@ -72,7 +72,9 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
     case "DELETE /api/agents": {
       const { accountId } = await requireSession(request, env);
-      await removeAgent(env, accountId, new URL(request.url).searchParams.get("id") ?? "");
+      const id = new URL(request.url).searchParams.get("id");
+      if (!id) throw new HttpError(400, "invalid_request");
+      await removeAgent(env, accountId, id);
       return new Response(null, { status: 204 });
     }
     case "PUT /api/agents": {

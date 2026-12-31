@@ -41,22 +41,18 @@ export async function addAgent(
   accountId: string,
   { name, hash = null, sealedKey = null }: { name: string; hash?: string | null; sealedKey?: string | null },
 ): Promise<string> {
-  const [, accounts] = await env.DB.batch<{ enabled: number; count: number }>([
+  const id = crypto.randomUUID();
+  // The conditions are part of the insertion, so that agents added at the same moment can't get past the limit.
+  const [, added, accounts] = await env.DB.batch<{ enabled: number }>([
     removeExpired(env, accountId),
     env.DB.prepare(
-      `SELECT agents_enabled AS enabled, (SELECT count(*) FROM agents WHERE account_id = ?1) AS count
-       FROM accounts WHERE id = ?1`,
-    ).bind(accountId),
+      `INSERT INTO agents (id, account_id, name, key_hash, sealed_key, created_at)
+       SELECT ?1, id, ?3, ?4, ?5, ?6 FROM accounts
+       WHERE id = ?2 AND agents_enabled AND (SELECT count(*) FROM agents WHERE account_id = ?2) < ?7`,
+    ).bind(id, accountId, name, hash, sealedKey, Date.now(), MAX_AGENTS),
+    env.DB.prepare("SELECT agents_enabled AS enabled FROM accounts WHERE id = ?").bind(accountId),
   ]);
-  const account = accounts.results.at(0);
-  if (!account?.enabled) throw new HttpError(403, "agents_off");
-  if (account.count >= MAX_AGENTS) throw new HttpError(403, "too_many_agents");
-  const id = crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO agents (id, account_id, name, key_hash, sealed_key, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-  )
-    .bind(id, accountId, name, hash, sealedKey, Date.now())
-    .run();
+  if (!added.meta.changes) throw new HttpError(403, accounts.results.at(0)?.enabled ? "too_many_agents" : "agents_off");
   return id;
 }
 
@@ -102,7 +98,7 @@ export async function revokeGrants(env: Env, accountId: string, agentId?: string
   let cursor: string | undefined;
   do {
     const page = await env.OAUTH_PROVIDER.listUserGrants(accountId, { cursor });
-    const grants = page.items.filter(({ metadata }) => !agentId || (metadata as GrantMetadata).agentId === agentId);
+    const grants = page.items.filter(({ metadata }) => agentId === undefined || (metadata as GrantMetadata).agentId === agentId);
     await Promise.all(grants.map((grant) => env.OAUTH_PROVIDER.revokeGrant(grant.id, accountId)));
     cursor = page.cursor;
   } while (cursor);

@@ -17,6 +17,13 @@ struct ConnectedAgent: Decodable, Equatable, Identifiable {
     let usedAt: Int64?
 
     var lastUsed: Date? { usedAt.map(Date.init(milliseconds:)) }
+
+    /// What the person typed, cut to what the server takes: 80 UTF-16 units.
+    static func name(typed: String) -> String {
+        var name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        while name.utf16.count > 80 { name.removeLast() }
+        return name.isEmpty ? String(localized: "Agent") : name
+    }
 }
 
 /// The server that keeps an encrypted copy of the journal for the person's agents (`journal-worker/README.md`).
