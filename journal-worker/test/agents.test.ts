@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import {
   authorizePath,
@@ -167,6 +167,20 @@ describe("the switch in the app", () => {
       }
     }
     expect((await sync(account, 0)).changes).toHaveLength(3);
+  });
+
+  it("stops an edit that has already read the journal", async () => {
+    const { access_token } = await connectAgent(account);
+    const batch = env.DB.batch.bind(env.DB);
+    const spy = vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
+      const journal = await batch(statements);
+      await setAgents(false);
+      await setAgents(true);
+      return journal as never;
+    });
+    expect((await tool(access_token, "delete_gifts", { ids: ["g1"] })).error).toContain("closed to agents");
+    spy.mockRestore();
+    expect((await sync(account, 0)).changes.find(({ id }) => id === "g1")?.data).not.toBeNull();
   });
 });
 
