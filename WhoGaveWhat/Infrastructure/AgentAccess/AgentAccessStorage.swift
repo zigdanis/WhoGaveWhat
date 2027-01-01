@@ -9,7 +9,7 @@ enum AgentAccessStatus: String {
     case off
     case on
 
-    /// Whether there is a session, whether agents are let in or not.
+    /// Signed in as far as the status says, whether agents are let in or not. The session itself may still be unreadable.
     var isSignedIn: Bool { self == .on || self == .off }
 }
 

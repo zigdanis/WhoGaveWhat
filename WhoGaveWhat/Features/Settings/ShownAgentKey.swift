@@ -1,7 +1,7 @@
 import Observation
 
 /// The one new agent key on the agent access screen: created only after the device owner confirms, shown once, and
-/// forgotten when the session ends or when its agent is really disconnected. The key is stored nowhere, so what this
+/// forgotten when the session ends or when its agent is gone after a disconnection. The key is stored nowhere, so what this
 /// forgets cannot be shown again.
 @MainActor
 @Observable
@@ -30,7 +30,7 @@ final class ShownAgentKey {
         await access.loadAgents()
     }
 
-    /// Forgets the key only when its own agent is gone; a disconnection that failed leaves the agent in the list.
+    /// Afterwards forgets the key if it is this agent's and the agent is no longer in the list.
     func disconnect(_ agent: ConnectedAgent) async {
         await access.disconnect(agent)
         if agent.id == value?.agentID, access.agents?.contains(where: { $0.id == agent.id }) != true {
