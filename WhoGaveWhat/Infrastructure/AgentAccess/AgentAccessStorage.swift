@@ -8,6 +8,9 @@ enum AgentAccessStatus: String {
     /// Signed in, but agents are kept out and nothing is synced.
     case off
     case on
+
+    /// Whether there is a session, whether agents are let in or not.
+    var isSignedIn: Bool { self == .on || self == .off }
 }
 
 struct AgentSession: Codable, Equatable {
