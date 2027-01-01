@@ -482,6 +482,67 @@ struct AgentAccessServiceTests {
         #expect(service.status == .off && storage.status == .off && analytics.failures.isEmpty)
     }
 
+    // MARK: - The shown key
+
+    @Test func aConfirmedKeyIsShownWithTheCleanedNameAndTheListIsLoaded() async throws {
+        let service = await makeSignedInService()
+        let shown = ShownAgentKey(access: service)
+        // The owner confirms before the key reaches the server.
+        await shown.create(typedName: "  T3 Code\n") { [server] in
+            !server.requests.contains("POST api/agents")
+        }
+        let value = try #require(shown.value)
+        #expect(value.agentName == "T3 Code" && value.key.text.hasPrefix("whogavewhat_"))
+        #expect(service.agents?.map(\.name) == ["T3 Code"])
+    }
+
+    @Test func aRefusedConfirmationSendsNothingAndShowsNothing() async {
+        let service = await makeSignedInService()
+        let shown = ShownAgentKey(access: service)
+        await shown.create(typedName: "T3 Code") { false }
+        #expect(shown.value == nil && server.agents.isEmpty && service.agents == nil)
+    }
+
+    @Test func aFailedCreationShowsNothing() async {
+        let service = await makeSignedInService()
+        let shown = ShownAgentKey(access: service)
+        server.refusals["api/agents"] = .init(status: 403, code: "too_many_agents")
+        await shown.create(typedName: "T3 Code") { true }
+        #expect(shown.value == nil && !server.requests.contains("GET api/agents"))
+    }
+
+    @Test func theKeyStaysUntilItsOwnAgentIsReallyDisconnected() async throws {
+        let service = await makeSignedInService()
+        let shown = ShownAgentKey(access: service)
+        _ = await service.createAgentKey(named: "Claude")
+        await shown.create(typedName: "T3 Code") { true }
+        let agents = try #require(service.agents)
+        await shown.disconnect(agents[0])
+        #expect(shown.value != nil)
+
+        server.isOffline = true
+        await shown.disconnect(agents[1])
+        #expect(service.problem == .offline && shown.value != nil)
+
+        server.isOffline = false
+        await shown.disconnect(agents[1])
+        #expect(shown.value == nil && server.agents.isEmpty)
+    }
+
+    @Test func theKeyOutlivesTurningAccessOffButNotTheSession() async {
+        let service = await makeSignedInService()
+        let shown = ShownAgentKey(access: service)
+        await shown.create(typedName: "T3 Code") { true }
+        await service.setEnabled(false)
+        shown.sessionChanged()
+        #expect(shown.value != nil)
+
+        server.refusals["api/agents"] = .init(status: 401, code: "unauthorized")
+        await service.loadAgents()
+        shown.sessionChanged()
+        #expect(service.status == .expired && shown.value == nil)
+    }
+
     // MARK: - Syncing
 
     @Test func aLargeJournalTakesSeveralRequests() async {

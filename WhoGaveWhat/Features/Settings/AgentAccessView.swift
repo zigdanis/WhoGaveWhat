@@ -38,13 +38,13 @@ struct AgentAccessView: View {
     @State private var isNamingAgent = false
     @State private var agentName = ""
     /// Shown until the person leaves the screen.
-    @State private var newKey: NewKey?
+    @State private var shownKey: ShownAgentKey
     @State private var disconnecting: ConnectedAgent?
 
-    private struct NewKey {
-        let agentID: ConnectedAgent.ID
-        let agentName: String
-        let key: AgentKey
+    init(composition: AppComposition, access: AgentAccessService) {
+        self.composition = composition
+        self.access = access
+        _shownKey = State(initialValue: ShownAgentKey(access: access))
     }
 
     var body: some View {
@@ -67,10 +67,10 @@ struct AgentAccessView: View {
         .task(id: [isSignedIn, scenePhase == .active]) {
             if scenePhase == .active { await access.loadAgents() }
         }
-        .onChange(of: isSignedIn) { if !isSignedIn { newKey = nil } }
+        .onChange(of: isSignedIn) { shownKey.sessionChanged() }
     }
 
-    private var isSignedIn: Bool { access.status == .on || access.status == .off }
+    private var isSignedIn: Bool { access.status.isSignedIn }
 
     // MARK: - Signed out
 
@@ -218,8 +218,8 @@ struct AgentAccessView: View {
                 CopyRow(title: Text("Server address"), value: JournalServer.agentAddress)
                     .accessibilityIdentifier("agents.address")
                 RowDivider().padding(.leading, 14)
-                if let newKey {
-                    CopyRow(title: Text("Key for \(newKey.agentName)"), value: newKey.key.text, isSecret: true)
+                if let shown = shownKey.value {
+                    CopyRow(title: Text("Key for \(shown.agentName)"), value: shown.key.text, isSecret: true)
                         .accessibilityIdentifier("agents.key")
                 } else {
                     Button {
@@ -246,7 +246,7 @@ struct AgentAccessView: View {
             Text("Name the agent that will use it.")
         }
         SettingsFootnote(
-            text: newKey == nil
+            text: shownKey.value == nil
                 ? Text(
                     "Give your agent this address as a connector or MCP server, then approve access with your passkey. If the agent can't open a sign-in page, create a key for it."
                 )
@@ -258,13 +258,11 @@ struct AgentAccessView: View {
     }
 
     private func createKey() {
-        let name = ConnectedAgent.name(typed: agentName)
+        let typedName = agentName
         Task {
-            guard await DeviceOwner.confirm(String(localized: "Give an agent access to your gifts")),
-                let created = await access.createAgentKey(named: name)
-            else { return }
-            newKey = NewKey(agentID: created.agentID, agentName: name, key: created.key)
-            await access.loadAgents()
+            await shownKey.create(typedName: typedName) {
+                await DeviceOwner.confirm(String(localized: "Give an agent access to your gifts"))
+            }
         }
     }
 
@@ -285,12 +283,7 @@ struct AgentAccessView: View {
             presenting: disconnecting
         ) { agent in
             Button("Disconnect", role: .destructive) {
-                Task {
-                    await access.disconnect(agent)
-                    if agent.id == newKey?.agentID, access.agents?.contains(where: { $0.id == agent.id }) != true {
-                        newKey = nil
-                    }
-                }
+                Task { await shownKey.disconnect(agent) }
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in

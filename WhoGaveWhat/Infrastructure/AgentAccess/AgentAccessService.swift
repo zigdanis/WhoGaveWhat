@@ -188,7 +188,7 @@ final class AgentAccessService {
 
     /// Without a connection the list stays as it was.
     func loadAgents() async {
-        guard status == .on || status == .off, let session = storage.session else { return }
+        guard status.isSignedIn, let session = storage.session else { return }
         agentListVersion += 1
         let version = agentListVersion
         func isLatest() -> Bool { storage.session == session && version == agentListVersion }
