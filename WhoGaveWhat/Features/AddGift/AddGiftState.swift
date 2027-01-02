@@ -180,8 +180,7 @@ final class AddGiftState {
         // Checked here too, so an answer the pick makes useless does not touch the observed draft.
         if let emoji = result?.emoji, !draft.icon.isPicked { draft.icon.answered(emoji) }
         if let tapped = iconCycle.takeWaitingTap() { showIcon(after: tapped) }
-        // Checked here too, like the icon. A price for a currency the user has since switched away from is
-        // dropped; the switch asked again.
+        // Checked here too, so an answer the price ignores does not touch the observed draft.
         if draft.price.accepts(answerIn: request.currency) {
             draft.price.answered(result?.value, in: request.currency)
         }

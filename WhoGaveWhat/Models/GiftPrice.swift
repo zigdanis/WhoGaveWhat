@@ -87,8 +87,9 @@ struct GiftPrice: Equatable {
     }
 
     /// An entered number keeps its digits and now means the new currency; an estimate was for the old one,
-    /// so it is dropped.
+    /// so it is dropped. Switching to the same currency changes nothing.
     mutating func switchCurrency(to currency: SupportedCurrency) {
+        guard currency != self.currency else { return }
         clearEstimate()
         self.currency = currency
     }

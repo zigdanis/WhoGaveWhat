@@ -121,6 +121,8 @@ struct GiftPriceTests {
         #expect(typed == entered("70", over: GiftPrice(currency: .rub)))
 
         var price = estimated(30)
+        price.switchCurrency(to: .usd)
+        #expect(price == estimated(30))
         price.switchCurrency(to: .rub)
         #expect(price == GiftPrice(currency: .rub))
         #expect(price.accepts(answerIn: .rub))
