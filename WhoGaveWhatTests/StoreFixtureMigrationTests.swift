@@ -23,6 +23,7 @@ enum StoreFixtures {
             let colorHex: Int64
             let sortIndex: Int
             let imageBase64: String?
+            let birthday: String?
         }
 
         struct Gift: Decodable {
@@ -91,7 +92,8 @@ enum StoreFixtures {
             Person(
                 id: person.id, name: person.name, colorHex: UInt(person.colorHex),
                 imageData: fixture.features.contains("imageData")
-                    ? person.imageBase64.flatMap { Data(base64Encoded: $0) } : nil)
+                    ? person.imageBase64.flatMap { Data(base64Encoded: $0) } : nil,
+                birthday: fixture.features.contains("birthday") ? person.birthday.flatMap(Birthday.init(code:)) : nil)
         }
     }
 

@@ -30,6 +30,12 @@
       "commit": "b9430cb",
       "builds": "Per-gift currency (issue #87), the first build after App Store 1.2.0",
       "features": ["imageData", "emojiPickedByUser", "lastSavedAt", "currencyCode"]
+    },
+    {
+      "file": "StoreFixture-1.2.11.store",
+      "commit": "4b174d5",
+      "builds": "Birthdays, the first build after TestFlight 1.2.10",
+      "features": ["imageData", "emojiPickedByUser", "lastSavedAt", "currencyCode", "birthday"]
     }
   ],
   "dataset": {
@@ -40,6 +46,7 @@
         "colorHex": 1212508,
         "sortIndex": 0,
         "role": "household",
+        "birthday": "02-29",
         "imageBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR42mMQaoj5etSJAUIBACaCBdVArhIfAAAAAElFTkSuQmCC"
       },
       {

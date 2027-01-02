@@ -34,6 +34,7 @@ FEATURE_FLAGS = {
     "emojiPickedByUser": "HAS_EMOJI_PICKED_BY_USER",
     "lastSavedAt": "HAS_LAST_SAVED_AT",
     "currencyCode": "HAS_CURRENCY_CODE",
+    "birthday": "HAS_BIRTHDAY",
 }
 
 

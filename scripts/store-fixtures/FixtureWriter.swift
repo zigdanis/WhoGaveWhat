@@ -2,8 +2,8 @@
 //
 // generate.py compiles this file together with that build's `SwiftDataModels.swift`, taken
 // unchanged from Git, and sets one `-D` flag for every attribute the build's schema had:
-// HAS_ROLE, HAS_IMAGE_DATA, HAS_EMOJI_PICKED_BY_USER, HAS_LAST_SAVED_AT, HAS_CURRENCY_CODE. A later schema
-// version adds its own flag here and in generate.py.
+// HAS_ROLE, HAS_IMAGE_DATA, HAS_EMOJI_PICKED_BY_USER, HAS_LAST_SAVED_AT, HAS_CURRENCY_CODE,
+// HAS_BIRTHDAY. A later schema version adds its own flag here and in generate.py.
 //
 // Usage: FixtureWriter MANIFEST.json OUTPUT.store
 
@@ -18,6 +18,7 @@ struct FixtureDataset: Decodable {
         let sortIndex: Int
         let role: String?
         let imageBase64: String?
+        let birthday: String?
     }
 
     struct Gift: Decodable {
@@ -81,6 +82,9 @@ struct FixtureWriter {
             #endif
             #if HAS_IMAGE_DATA
                 stored.imageData = person.imageBase64.flatMap { Data(base64Encoded: $0) }
+            #endif
+            #if HAS_BIRTHDAY
+                stored.birthday = person.birthday
             #endif
             context.insert(stored)
             people[person.id] = stored
