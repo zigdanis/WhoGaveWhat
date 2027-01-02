@@ -18,7 +18,8 @@ struct PersonAddGiftTests {
         let analytics = RecordingAnalyticsGateway()
         let composition = try makeTestComposition(analytics: analytics)
 
-        composition.router.visiblePersonID = "maria"
+        let screen = UUID()
+        composition.router.personScreenAppeared(screen, personID: "maria")
         composition.router.presentNewGift(from: .floatingButton)
 
         #expect(composition.router.giftSheet == .createWithPerson(personID: "maria"))
@@ -26,7 +27,13 @@ struct PersonAddGiftTests {
         #expect(analytics.events.last == .giftSheetOpened(mode: .create, source: .personDetail))
         #expect(analytics.events.last?.properties["source"] == .string("person_detail"))
 
-        composition.router.visiblePersonID = nil
+        // The same person open in another tab: its screen leaves after this one appeared.
+        let next = UUID()
+        composition.router.personScreenAppeared(next, personID: "maria")
+        composition.router.personScreenDisappeared(screen)
+        #expect(composition.router.visiblePersonID == "maria")
+
+        composition.router.personScreenDisappeared(next)
         composition.router.presentNewGift(from: .floatingButton)
         #expect(composition.router.giftSheet == .create)
         #expect(analytics.events.last == .giftSheetOpened(mode: .create, source: .floatingButton))
@@ -71,7 +78,7 @@ struct PersonAddGiftTests {
     @Test func aGiftSavedFromThePersonScreenStaysThere() throws {
         let composition = try makeTestComposition(selfPersonID: "anton")
         composition.router.tab = .people
-        composition.router.visiblePersonID = "maria"
+        composition.router.personScreenAppeared(UUID(), personID: "maria")
         composition.router.presentNewGift(from: .floatingButton)
         let state = sheetState(for: "maria", in: composition)
         state.name = "Silk scarf"

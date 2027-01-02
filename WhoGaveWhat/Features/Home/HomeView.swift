@@ -61,7 +61,7 @@ struct HomeView: View {
         .navigationDestination(isPresented: $showsSettings) {
             SettingsView(composition: composition)
         }
-        // The welcome card carries the only "Add a gift" action until the first gift.
+        // The welcome card has the action until the first gift.
         .addGiftToolbarAction(router: composition.router, isVisible: !composition.data.gifts.isEmpty)
         // The first saved gift and the last deleted one swap the welcome, timeline and button smoothly.
         .animation(.default, value: composition.data.gifts.isEmpty)

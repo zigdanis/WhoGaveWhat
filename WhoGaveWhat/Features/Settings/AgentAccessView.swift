@@ -83,7 +83,7 @@ struct AgentAccessView: View {
                 )
                 .foregroundStyle(Color.textPrimary)
                 Text(
-                    "An encrypted copy of your gifts and people, without photos, is kept on the app's server. Only your passkey and the agents you let in can open it."
+                    "An encrypted copy of your gifts and people, without photos and birthdays, is kept on the app's server. Only your passkey and the agents you let in can open it."
                 )
                 .foregroundStyle(Color.textSecondary)
             }

@@ -488,12 +488,12 @@
         }
       }
     },
-    "An encrypted copy of your gifts and people, without photos, is kept on the app's server. Only your passkey and the agents you let in can open it." : {
+    "An encrypted copy of your gifts and people, without photos and birthdays, is kept on the app's server. Only your passkey and the agents you let in can open it." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "На сервере приложения хранится зашифрованная копия подарков и людей, без фото. Открыть её могут только ваш ключ входа и агенты, которых вы подключите."
+            "value" : "На сервере приложения хранится зашифрованная копия подарков и людей, без фото и дней рождения. Открыть её могут только ваш ключ входа и агенты, которых вы подключите."
           }
         }
       }

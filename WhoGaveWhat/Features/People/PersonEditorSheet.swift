@@ -270,7 +270,7 @@ private struct BirthdayRow: View {
 
     private var monthWheel: some View {
         Picker("Month", selection: part(\.month)) {
-            ForEach(Array(Calendar.current.standaloneMonthSymbols.enumerated()), id: \.offset) { index, name in
+            ForEach(Array(Birthday.monthNames().enumerated()), id: \.offset) { index, name in
                 Text(verbatim: name).tag(index + 1)
             }
         }

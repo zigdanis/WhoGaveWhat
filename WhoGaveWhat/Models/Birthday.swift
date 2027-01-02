@@ -4,7 +4,7 @@ struct Birthday: Hashable, Sendable {
     let month: Int
     let day: Int
 
-    private static let calendar = Calendar(identifier: .gregorian)
+    private static var calendar: Calendar { Calendar(identifier: .gregorian) }
 
     init?(month: Int, day: Int) {
         guard (1...12).contains(month), (1...Self.days(inMonth: month)).contains(day) else { return nil }
@@ -47,7 +47,15 @@ struct Birthday: Hashable, Sendable {
 
     func label(locale: Locale = .current) -> String {
         let date = Self.calendar.date(from: DateComponents(year: 2000, month: month, day: day, hour: 12)) ?? Date()
-        return date.formatted(.dateTime.day().month(.wide).locale(locale))
+        var style = Date.FormatStyle(locale: locale, calendar: Self.calendar, timeZone: Self.calendar.timeZone)
+        style = style.day().month(.wide)
+        return date.formatted(style)
+    }
+
+    static func monthNames(locale: Locale = .current) -> [String] {
+        var calendar = Self.calendar
+        calendar.locale = locale
+        return calendar.standaloneMonthSymbols
     }
 
     func countdown(from today: Date, locale: Locale = .current) -> String {

@@ -23,13 +23,13 @@ on save, and drops light ticks that follow another haptic within 0.12 s (`Haptic
 | Year review: the gift box shakes before it opens | selection, one per shake | `YearReviewGiftBox` |
 | Year review: a firework or a confetti burst goes off | heavy impact | `YearReviewCelebrationView` |
 | Year review: a page without fireworks or confetti comes forward, or any page with Reduce Motion | soft impact (0.5) | `YearReviewStory` |
-| Gift form: the button that swaps From and To | selection | `GiftSwapButton` |
+| Gift form: a face in From or To | selection | `GiftFacesCard` |
 
 ## Silent by design
 
 System toggles (iOS plays its own switch haptic), swipe actions, successful deletes and
-confirmation dialogs, the Add Gift From, To, occasion, icon and date picks and quick-date pills, typing, AI icon
-and price suggestions arriving, the Details disclosure, the Settings
+confirmation dialogs, the Add Gift person picker, occasion, icon and date picks and quick-date pills, typing, AI icon
+and price suggestions arriving, the Settings
 currency list, the Insights year menu, the photo picker, crop and Use photo, tab switches,
 navigation, sheet present and dismiss, `onAppear`, `onChange` and reloads.
 

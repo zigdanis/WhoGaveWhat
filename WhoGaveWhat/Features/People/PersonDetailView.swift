@@ -5,6 +5,7 @@ struct PersonDetailView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let entityId: String
     let composition: AppComposition
+    @State private var screenID = UUID()
     @State private var section = Section.gifts
     @State private var isEditing = false
     /// Set once this screen is on its way out, so it pops only once.
@@ -62,10 +63,8 @@ struct PersonDetailView: View {
         // The avatar and name below say it; the title still names the back button's menu.
         .toolbar(removing: .title)
         .addGiftToolbarAction(router: composition.router)
-        .onAppear { composition.router.visiblePersonID = entityId }
-        .onDisappear {
-            if composition.router.visiblePersonID == entityId { composition.router.visiblePersonID = nil }
-        }
+        .onAppear { composition.router.personScreenAppeared(screenID, personID: entityId) }
+        .onDisappear { composition.router.personScreenDisappeared(screenID) }
         .onAppear { composition.analytics.track(.personDetailViewed(isSelf: isSelf, giftsCount: history.all.count)) }
         // The person was deleted elsewhere, for example from People while this screen sat in Home's stack.
         // Only a current snapshot can say so; after a failed load the screen stays with its retry card.

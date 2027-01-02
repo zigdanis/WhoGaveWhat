@@ -89,7 +89,7 @@ struct PriceEstimateStateTests {
         #expect(state.draft.price.estimate == 10_000)
         #expect(state.showsEstimate)
         #expect(state.valueText == "10000")
-        #expect(state.effectiveValue == 10_000)
+        #expect(state.draft.price.shownValue == 10_000)
         // Inference never touches the user's own value.
         #expect(state.draft.price.isEntered == false)
     }
@@ -109,7 +109,7 @@ struct PriceEstimateStateTests {
         #expect(state.draft.price.estimate == nil)
         #expect(state.showsEstimate == false)
         #expect(state.valueText == "777")
-        #expect(state.effectiveValue == 777)
+        #expect(state.draft.price.shownValue == 777)
         // The icon is still applied.
         #expect(state.draft.icon.inferred == "🎸")
     }
@@ -131,7 +131,7 @@ struct PriceEstimateStateTests {
         state.setName("гитара классическая")
         await state.suggestionTask?.value
         #expect(state.valueText == "1200")
-        #expect(state.effectiveValue == 1_200)
+        #expect(state.draft.price.shownValue == 1_200)
     }
 
     @Test func anAmountTooLongForTheEditorAndBackupsIsCutTo15Digits() throws {
@@ -150,7 +150,7 @@ struct PriceEstimateStateTests {
         state.valueText = ""
 
         #expect(state.valueText.isEmpty)
-        #expect(state.effectiveValue == nil)
+        #expect(state.draft.price.shownValue == nil)
         #expect(state.input.price.isEntered)
     }
 
@@ -234,7 +234,7 @@ struct PriceEstimateStateTests {
 
         #expect(state.suggestionTask == nil)
         #expect(gateway.requests.isEmpty)
-        #expect(state.effectiveValue == 3_000)
+        #expect(state.draft.price.shownValue == 3_000)
     }
 
     @Test func shorteningTheNameBelowTwoCharactersClearsTheEstimate() async throws {

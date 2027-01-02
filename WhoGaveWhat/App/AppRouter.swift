@@ -44,7 +44,8 @@ enum GiftSheetRoute: Identifiable, Equatable {
 final class AppRouter {
     var tab: AppTab = .home
     var giftSheet: GiftSheetRoute?
-    var visiblePersonID: String?
+    private(set) var visiblePersonID: String?
+    private var visiblePersonScreen: UUID?
     /// The year review story on screen, built from the journal as it was when it opened.
     private(set) var yearReview: YearReview?
     private let analytics: AnalyticsGateway
@@ -77,6 +78,18 @@ final class AppRouter {
     func presentNewGift(from source: GiftSheetSource) {
         giftSheet = visiblePersonID.map { .createWithPerson(personID: $0) } ?? .create
         analytics.track(.giftSheetOpened(mode: .create, source: visiblePersonID == nil ? source : .personDetail))
+    }
+
+    func personScreenAppeared(_ screen: UUID, personID: String) {
+        visiblePersonScreen = screen
+        visiblePersonID = personID
+    }
+
+    /// The next screen appears before the previous one disappears, and both may show the same person.
+    func personScreenDisappeared(_ screen: UUID) {
+        guard visiblePersonScreen == screen else { return }
+        visiblePersonScreen = nil
+        visiblePersonID = nil
     }
 
     func presentEditGift(id: String) {

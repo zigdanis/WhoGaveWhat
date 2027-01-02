@@ -43,6 +43,8 @@ struct BirthdayTests {
         let birthday = try #require(Birthday(month: 5, day: 12))
         let russian = Locale(identifier: "ru_RU")
         #expect(birthday.label(locale: russian) == "12 мая")
+        #expect(birthday.label(locale: Locale(identifier: "en_US@calendar=islamic")) == "May 12")
+        #expect(Birthday.monthNames(locale: Locale(identifier: "en_US@calendar=hebrew")).first == "January")
         #expect(birthday.countdown(from: day(2026, 5, 12), locale: russian) == "сегодня")
         #expect(birthday.countdown(from: day(2026, 5, 11), locale: russian) == "завтра")
         #expect(birthday.countdown(from: day(2026, 5, 8), locale: russian) == "через 4 дня")

@@ -24,20 +24,6 @@ extension View {
         }
     }
 
-    /// Interactive Liquid Glass in `shape` on iOS 26+; a regular-material `shape`
-    /// filled with `tint` (when set) on iOS 18.
-    @ViewBuilder
-    func glassSurface(in shape: some Shape, tint: Color? = nil) -> some View {
-        if #available(iOS 26.0, *) {
-            glassEffect(.regular.tint(tint).interactive(), in: shape)
-        } else {
-            background {
-                shape.fill(.regularMaterial)
-                if let tint { shape.fill(tint) }
-            }
-        }
-    }
-
     /// Soft bottom scroll-edge effect on iOS 26+; no-op on iOS 18.
     @ViewBuilder
     func softBottomScrollEdge() -> some View {

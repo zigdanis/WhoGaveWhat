@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Home before the first gift: a card with the app mark and the only "Add a gift" action,
+/// Home before the first gift: a card with the app mark and "Add a gift",
 /// then two tiles on what the app does for you. It follows the data, so the first saved
 /// gift replaces it with the timeline.
 struct HomeWelcome: View {

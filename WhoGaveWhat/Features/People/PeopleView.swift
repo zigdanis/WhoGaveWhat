@@ -187,7 +187,8 @@ struct ExchangeRow: View {
     var isSelf = false
     var received = CurrencyAmounts()
     var given = CurrencyAmounts()
-    /// Whether the amounts are between the person and you, rather than everything they received and gave.
+    /// Whether the amounts are between the person and you. Otherwise they are what the list is about: everything
+    /// this person received and gave, or on a person's page what the page's person received from them and gave.
     var isWithYou = false
     var isEmpty = false
     let preferredCurrency: SupportedCurrency
