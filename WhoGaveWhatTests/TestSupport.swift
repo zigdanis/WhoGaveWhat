@@ -112,12 +112,18 @@ func makeGiftInput(
     paidByYou: Bool = false,
     currency: SupportedCurrency = .usd
 ) -> SaveGiftInput {
-    SaveGiftInput(
-        editingGiftID: nil, name: name, icon: GiftIcon(),
-        value: value, valueTouched: valueTouched, currency: currency,
+    var price = GiftPrice(currency: currency)
+    if valueTouched { price.enter(value.map(String.init) ?? "") }
+    return SaveGiftInput(
+        editingGiftID: nil, name: name, icon: GiftIcon(), price: price,
         fromID: fromID, toID: toID, paidByYou: paidByYou,
         occasion: nil, date: AppDate.today, createdAt: nil
     )
+}
+
+extension GiftPrice {
+    /// The estimate the sheet shows, if it shows one.
+    var estimate: Int? { showsEstimate ? shownValue : nil }
 }
 
 /// The error a failing fake throws. Like a sanitized store error, it carries no user data.

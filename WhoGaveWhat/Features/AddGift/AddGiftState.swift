@@ -77,11 +77,7 @@ final class AddGiftState {
             editingGiftID: editingGiftID,
             name: draft.name,
             icon: draft.icon,
-            value: draft.value,
-            valueTouched: draft.valueTouched,
-            estimatedValue: draft.estimatedValue,
-            estimatedCurrency: draft.estimatedCurrency,
-            currency: draft.currency,
+            price: draft.price,
             fromID: draft.fromID,
             toID: draft.toID,
             paidByYou: draft.paidByYou,
@@ -102,7 +98,7 @@ final class AddGiftState {
 
     /// The currency of this gift's value; setting it goes through `selectCurrency`.
     var currency: SupportedCurrency {
-        get { draft.currency }
+        get { draft.price.currency }
         set { selectCurrency(newValue) }
     }
 
@@ -113,21 +109,14 @@ final class AddGiftState {
     var effectiveValue: Int? { draft.price.shownValue }
 
     var valueText: String {
-        get {
-            if showsEstimate { return draft.estimatedValue.map(String.init) ?? "" }
-            guard draft.valueTouched else { return "" }
-            return draft.value.map(String.init) ?? ""
-        }
+        get { draft.price.text }
         set {
-            // 15 digits always fit `Int`, a `Double` without rounding, and `DataBackup.maximumValue`.
-            let digits = newValue.filter(\.isNumber).prefix(15)
             // The first edit in this sheet says whether the user overrode an estimate or a stored value.
             if !hasEditedPrice {
                 hasEditedPrice = true
                 analytics.track(.giftPriceEdited(hadEstimate: showsEstimate))
             }
-            draft.value = digits.isEmpty ? nil : Int(digits)
-            draft.valueTouched = true
+            draft.price.enter(newValue)
             // With a hand-picked emoji too, nothing an answer brings could still be used, unless a tap on the
             // icon waits for its alternatives.
             if draft.icon.isPicked, !iconCycle.isWaiting { cancelSuggestion() }
@@ -149,7 +138,7 @@ final class AddGiftState {
         guard name != draft.name else { return }
         // An estimate and suggested icons belong to the name they were made for; a hand-picked icon stays.
         if GiftInferenceName(name) != GiftInferenceName(draft.name) {
-            clearEstimate()
+            draft.price.clearEstimate()
             iconCycle.reset()
         }
         draft.name = name
@@ -162,16 +151,16 @@ final class AddGiftState {
         let name = GiftInferenceName(draft.name)
         // A hand-picked emoji still leaves the price to estimate while the user hasn't entered one,
         // and a tap on the icon still wants the alternatives.
-        let wantsAnswer = !draft.icon.isPicked || !draft.valueTouched || iconCycle.isWaiting
+        let wantsAnswer = !draft.icon.isPicked || !draft.price.isEntered || iconCycle.isWaiting
         guard wantsAnswer, name.isLongEnough, suggestGift.isIntelligenceAvailable else {
             // No answer is coming for this name, so an estimate for an earlier one would be stale.
-            clearEstimate()
+            draft.price.clearEstimate()
             return
         }
         inference.start(
             name, after: delay,
             // The price comes back in the currency it was asked for, which the gift keeps if saved with it.
-            currency: { self.draft.currency },
+            currency: { self.draft.price.currency },
             // The spinner belongs to the icon, so it stays hidden over a hand-picked emoji unless a tap waits.
             onSend: { self.aiLoading = !self.draft.icon.isPicked || self.iconCycle.isWaiting },
             onAnswer: { self.suggestionArrived($0, for: $1) })
@@ -191,11 +180,9 @@ final class AddGiftState {
         // Checked here too, so an answer the pick makes useless does not touch the observed draft.
         if let emoji = result?.emoji, !draft.icon.isPicked { draft.icon.answered(emoji) }
         if let tapped = iconCycle.takeWaitingTap() { showIcon(after: tapped) }
-        // The user's own value always wins; an answer without a price clears an earlier estimate.
-        // A price for a currency the user has since switched away from is dropped; the switch asked again.
-        if !draft.valueTouched, draft.currency == request.currency {
-            draft.estimatedValue = result?.value
-            draft.estimatedCurrency = result?.value == nil ? nil : request.currency
+        // Checked here too, so an answer the price ignores does not touch the observed draft.
+        if draft.price.accepts(answerIn: request.currency) {
+            draft.price.answered(result?.value, in: request.currency)
         }
     }
 
@@ -209,18 +196,12 @@ final class AddGiftState {
     /// answered for the saved name yet. It reuses the request already sent, if any.
     var pendingIconRequest: GiftIconRequest? { draft.icon.isPicked ? nil : inference.request }
 
-    private func clearEstimate() {
-        draft.estimatedValue = nil
-        draft.estimatedCurrency = nil
-    }
-
-    /// Sets the currency of this gift's value. A number the user entered keeps its digits and now
-    /// means the new currency; an estimate was for the old one, so it is dropped and asked for again.
+    /// Sets the currency of this gift's value (`GiftPrice.switchCurrency(to:)`) and, unless the user
+    /// entered the value, asks for an estimate in the new one.
     func selectCurrency(_ currency: SupportedCurrency) {
-        guard currency != draft.currency else { return }
-        draft.currency = currency
-        guard !draft.valueTouched else { return }
-        clearEstimate()
+        guard currency != draft.price.currency else { return }
+        draft.price.switchCurrency(to: currency)
+        guard !draft.price.isEntered else { return }
         scheduleSuggestion(after: .zero)
     }
 
@@ -247,7 +228,7 @@ final class AddGiftState {
     func selectEmoji(_ emoji: String) {
         draft.icon.pick(emoji)
         // An answer still on its way can bring the price; it never replaces the picked emoji.
-        if draft.valueTouched { cancelSuggestion() }
+        if draft.price.isEntered { cancelSuggestion() }
         aiLoading = false
     }
     func selectDate(_ date: Date) { draft.date = date; picker = nil }

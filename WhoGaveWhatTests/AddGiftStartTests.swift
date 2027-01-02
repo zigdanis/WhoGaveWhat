@@ -25,7 +25,7 @@ struct AddGiftStartTests {
     @Test func aNewGiftStartsBlankInTheDefaultCurrency() {
         let draft = AddGiftStart.blank(defaultCurrency: .rub)
         var expected = AddGiftDraft()
-        expected.currency = .rub
+        expected.price = GiftPrice(currency: .rub)
         expected.date = draft.date
 
         #expect(draft == expected)
@@ -35,9 +35,9 @@ struct AddGiftStartTests {
         let draft = AddGiftStart.editing(gift(emojiPickedByUser: true))
 
         #expect(draft.name == "Scarf")
-        #expect(draft.value == 12)
-        #expect(draft.valueTouched)
-        #expect(draft.currency == .rub)
+        #expect(draft.price.shownValue == 12)
+        #expect(draft.price.isEntered)
+        #expect(draft.price.currency == .rub)
         #expect(draft.fromID == "maria")
         #expect(draft.toID == "anton")
         #expect(draft.paidByYou)
@@ -49,7 +49,7 @@ struct AddGiftStartTests {
     @Test(arguments: [9_100_000_000_000_000_000, Double(Int.max)])
     func aHugeStoredAmountOpensAndIsSavedUnchanged(value: Double) throws {
         let draft = AddGiftStart.editing(gift(emojiPickedByUser: true, value: value))
-        #expect(Double(try #require(draft.value)) == value)
+        #expect(Double(try #require(draft.price.shownValue)) == value)
     }
 
     @Test func aPickedEmojiStaysTheDraftsOwn() {
@@ -73,7 +73,7 @@ struct AddGiftStartTests {
 
         #expect(draft.fromID == "maria")
         #expect(draft.toID == "anton")
-        #expect(draft.currency == .rub)
+        #expect(draft.price.currency == .rub)
     }
 
     @Test func theViewpointsOwnScreenMakesThemTheRecipient() {
@@ -94,6 +94,6 @@ struct AddGiftStartTests {
 
         #expect(draft.fromID == nil)
         #expect(draft.toID == nil)
-        #expect(draft.currency == .rub)
+        #expect(draft.price.currency == .rub)
     }
 }

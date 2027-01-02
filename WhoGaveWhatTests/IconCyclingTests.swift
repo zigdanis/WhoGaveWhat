@@ -267,7 +267,7 @@ struct IconCyclingTests {
         state.selectCurrency(.rub)
         await state.suggestionTask?.value
         #expect(state.iconAlternatives == ["🎸", "🎻", "🎹"])
-        #expect(state.draft.estimatedValue == 9_000)
+        #expect(state.draft.price.estimate == 9_000)
 
         // A new ranking replaces the old one.
         gateway.results["гитара"] = GiftIntelligenceResult(emoji: "🎸", value: 150, alternatives: ["🎸", "🪕"])
