@@ -1,78 +1,80 @@
 import PhotosUI
 import SwiftUI
 
+/// Adds or edits a person: photo, name, birthday and whether they are the user.
 struct PersonEditorSheet: View {
     let title: LocalizedStringResource
     let initialName: String
-    let showsPhoto: Bool
     let deleteConfirmationMessage: String?
     let onCancel: () -> Void
-    let onSave: (String, Data?) throws -> Void
+    let onSave: (PersonDraft) throws -> Void
     /// Runs after the user confirms Delete; on `failed` the sheet stays open and says nothing was deleted.
     let onDelete: (() -> DeletionResult)?
 
-    /// On a short window the hero photo would push Delete under the keyboard, so the photo card shrinks.
+    /// On a short window the hero photo would push the fields under the keyboard, so it shrinks.
     @Environment(\.compactVerticalSpace) private var isCompact
     @Environment(\.adaptiveLayout) private var layout
     @Environment(\.analytics) private var analytics
     @Environment(\.haptics) private var haptics
-    @State private var name: String
-    @State private var imageData: Data?
+    @State private var draft: PersonDraft
     @State private var photoImport = PersonPhotoImport<PhotosPickerItem>()
     @State private var isPhotoPickerPresented = false
     @State private var errorMessage: String?
     /// The alert title for `errorMessage`: a photo or name problem unless deleting failed.
     @State private var errorTitle: LocalizedStringResource = "Photo and name"
-    @State private var headerHeight: CGFloat = 0
-    @State private var formHeight: CGFloat = 0
     @FocusState private var nameIsFocused: Bool
 
     init(
         title: LocalizedStringResource,
-        initialName: String,
-        initialImageData: Data? = nil,
-        showsPhoto: Bool = true,
+        initialDraft: PersonDraft,
         deleteConfirmationMessage: String? = nil,
         onCancel: @escaping () -> Void,
-        onSave: @escaping (String, Data?) throws -> Void,
+        onSave: @escaping (PersonDraft) throws -> Void,
         onDelete: (() -> DeletionResult)? = nil
     ) {
         self.title = title
-        self.initialName = initialName
-        self.showsPhoto = showsPhoto
+        initialName = initialDraft.name
         self.deleteConfirmationMessage = deleteConfirmationMessage
         self.onCancel = onCancel
         self.onSave = onSave
         self.onDelete = onDelete
-        _name = State(initialValue: initialName)
-        _imageData = State(initialValue: initialImageData)
+        _draft = State(initialValue: initialDraft)
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            PersonEditorHeader(
-                title: title,
-                name: name,
-                canSave: canSave,
-                onCancel: onCancel,
-                onSave: save
-            )
-            .onGeometryChange(for: CGFloat.self) { geometry in
-                geometry.size.height
-            } action: { height in
-                headerHeight = height
-            }
+        let savesFromHeader = layout.usesFormSheets
+        IntrinsicModalScaffold(
+            title: title,
+            leadingActionTitle: "Cancel",
+            onLeadingAction: onCancel,
+            trailingActionTitle: savesFromHeader ? "Save" : nil,
+            onTrailingAction: savesFromHeader ? save : nil,
+            trailingActionIsEnabled: canSave,
+            trailingActionAccessibilityIdentifier: "person-editor.save",
+            titleAccessibilityIdentifier: "person-editor.title"
+        ) {
             ScrollView {
-                VStack(spacing: isCompact ? 16 : 20) {
-                    PersonEditorNameField(name: $name, isFocused: $nameIsFocused, onReturn: submitFromKeyboard)
-                    if showsPhoto {
-                        PersonEditorPhotoControl(
-                            imageData: imageData,
-                            isLoading: photoImport.isLoading,
-                            isCompact: isCompact,
-                            isPickerPresented: $isPhotoPickerPresented,
-                            onRemove: removePhoto
-                        )
+                VStack(spacing: isCompact ? 16 : 24) {
+                    PersonEditorPhotoControl(
+                        imageData: draft.imageData,
+                        isLoading: photoImport.isLoading,
+                        isCompact: isCompact,
+                        isPickerPresented: $isPhotoPickerPresented,
+                        onRemove: removePhoto
+                    )
+                    Card {
+                        VStack(spacing: 0) {
+                            nameRow
+                            RowDivider().padding(.leading, 14)
+                            BirthdayRow(birthday: $draft.birthday) { nameIsFocused = false }
+                            RowDivider().padding(.leading, 14)
+                            Toggle("This is me", isOn: $draft.isSelf)
+                                .tint(Color.brandFill)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 52)
+                                .accessibilityIdentifier("person-editor.is-me")
+                        }
+                        .font(Font.app(16, .regular)).foregroundStyle(Color.textPrimary)
                     }
                     if onDelete != nil {
                         PersonEditorDeleteAction(
@@ -83,33 +85,26 @@ struct PersonEditorSheet: View {
                         )
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 24)
-                .padding(.bottom, 28)
-                .frame(maxWidth: .infinity)
-                .onGeometryChange(for: CGFloat.self) { geometry in
-                    geometry.size.height
-                } action: { height in
-                    formHeight = height
-                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
-            // A sheet sized to its content has nothing to scroll, so it should not rubber-band either.
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("person-editor.scroll")
+            .safeAreaInset(edge: .bottom) {
+                if !savesFromHeader {
+                    SheetSaveButton(isEnabled: canSave, identifier: "person-editor.save", action: save)
+                }
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color.appBackground)
-        // One detent at a time, so the sheet follows the measured height as the form changes.
-        .presentationDetents([detent], selection: .constant(detent))
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Color.appBackground)
         .interactiveDismissDisabled(photoImport.isLoading)
         .onAppear {
-            if sizesToContent {
-                nameIsFocused = true
-            }
+            if onDelete == nil { nameIsFocused = true }
         }
         .photosPicker(
             isPresented: $isPhotoPickerPresented,
@@ -124,7 +119,7 @@ struct PersonEditorSheet: View {
                 image: session.image,
                 onCancel: { photoImport.finishCrop() },
                 onConfirm: { data in
-                    imageData = data
+                    draft.imageData = data
                     photoImport.finishCrop()
                 }
             )
@@ -142,46 +137,34 @@ struct PersonEditorSheet: View {
         }
     }
 
-    /// Add person (no photo, no Delete) is one field, so on every width the sheet is as tall as its header and
-    /// form: on an iPhone it rises just above the keyboard with the field and Save in reach. A regular-width window
-    /// shows any editor as a centered form sized to its content. Only the edit sheet on a compact window, with its
-    /// photo card and Delete, keeps the full-height sheet.
-    /// Until the first layout measures it, an estimate keeps the sheet from opening tall and snapping down: Add
-    /// person is about 180 pt (70 header with its top padding, 24 + 58 + 28 form) at the default text size.
-    private var detent: PresentationDetent {
-        guard layout.usesFormSheets || sizesToContent else { return .large }
-        guard headerHeight > 0, formHeight > 0 else { return .height(showsPhoto ? 480 : 180) }
-        return .height(headerHeight + formHeight)
-    }
-
-    private var sizesToContent: Bool {
-        !showsPhoto && onDelete == nil
+    private var nameRow: some View {
+        HStack(spacing: 12) {
+            Text("Name")
+                .fixedSize()
+                .accessibilityHidden(true)
+            TextField("Required", text: $draft.name)
+                .fontWeight(.semibold)
+                .multilineTextAlignment(.trailing)
+                .textInputAutocapitalization(.words)
+                .focused($nameIsFocused)
+                .submitLabel(.done)
+                .accessibilityLabel(Text("Name"))
+                .accessibilityIdentifier("person-editor.name")
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
+        .onTapGesture { nameIsFocused = true }
     }
 
     private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty && !photoImport.isLoading
-    }
-
-    /// In Add person, Return saves like the checkmark; with nothing to save yet, such as an empty name, the
-    /// keyboard comes straight back so typing can go on. The edit sheet has more below the name, so there
-    /// Return only hides the keyboard.
-    private func submitFromKeyboard() {
-        guard sizesToContent else {
-            nameIsFocused = false
-            return
-        }
-        guard canSave else {
-            // The field gives up focus once the submit finishes, so the focus returns on the next turn.
-            Task { @MainActor in nameIsFocused = true }
-            return
-        }
-        save()
+        !draft.name.trimmingCharacters(in: .whitespaces).isEmpty && !photoImport.isLoading
     }
 
     private func save() {
         guard canSave else { return }
         do {
-            try onSave(name, imageData)
+            try onSave(draft)
         } catch PersonUpdateError.duplicateName {
             showError(NSLocalizedString("A person with this name already exists.", comment: ""))
             haptics.play(.warning)
@@ -204,7 +187,7 @@ struct PersonEditorSheet: View {
 
     private func removePhoto() {
         photoImport.discard()
-        imageData = nil
+        draft.imageData = nil
     }
 
     private func loadPhoto(_ item: PhotosPickerItem?) {
@@ -217,73 +200,93 @@ struct PersonEditorSheet: View {
     }
 }
 
-private struct PersonEditorHeader: View {
-    let title: LocalizedStringResource
-    let name: String
-    let canSave: Bool
-    let onCancel: () -> Void
-    let onSave: () -> Void
+/// The birthday and, once tapped, the day and month wheels under it.
+private struct BirthdayRow: View {
+    @Binding var birthday: Birthday?
+    let onExpand: () -> Void
+    @State private var isExpanded = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button(action: onCancel) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Color.textPrimary)
-                    .frame(width: 44, height: 44)
-                    .glassSurface(in: Circle())
+        VStack(spacing: 0) {
+            Button {
+                onExpand()
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isExpanded.toggle()
+                    if isExpanded, birthday == nil { birthday = Birthday.on(Date()) }
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    Text("Birthday")
+                    Text(birthday?.label() ?? String(localized: "Not set"))
+                        .fontWeight(birthday == nil ? .regular : .semibold)
+                        .foregroundStyle(birthday == nil ? Color.textTertiary : Color.textPrimary)
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    Chevron().rotationEffect(.degrees(isExpanded ? 90 : 0))
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 52)
+                .contentShape(Rectangle())
             }
-            .accessibilityLabel(Text("Cancel"))
-            .accessibilityIdentifier("person-editor.cancel")
-
-            Spacer(minLength: 0)
-            (name.isEmpty ? Text(title) : Text(verbatim: name))
-                .accessibilityIdentifier("person-editor.title")
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-
-            Button(action: onSave) {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(canSave ? Color.onFill : Color.textSecondary)
-                    .frame(width: 44, height: 44)
-                    .glassSurface(in: Circle(), tint: canSave ? Color.brandFill : nil)
+            .buttonStyle(.plain)
+            .accessibilityValue(birthday?.label() ?? String(localized: "Not set"))
+            .accessibilityIdentifier("person-editor.birthday")
+            if isExpanded {
+                wheels
+                Button("Remove birthday", role: .destructive) {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        birthday = nil
+                        isExpanded = false
+                    }
+                }
+                .foregroundStyle(Color.destructive)
+                .padding(.bottom, 14)
+                .accessibilityIdentifier("person-editor.birthday.remove")
             }
-            .disabled(!canSave)
-            .accessibilityLabel(Text("Save"))
-            .accessibilityIdentifier("person-editor.save")
         }
-        .font(.headline)
-        .foregroundStyle(Color.textPrimary)
-        .multilineTextAlignment(.center)
-        .lineLimit(2)
-        .minimumScaleFactor(0.75)
-        .frame(minHeight: 58)
-        .padding(.horizontal, 18)
-        .padding(.top, 12)
     }
-}
 
-private struct PersonEditorNameField: View {
-    @Binding var name: String
-    @FocusState.Binding var isFocused: Bool
-    let onReturn: () -> Void
+    private var wheels: some View {
+        HStack(spacing: 0) {
+            if Self.startsWithDay {
+                dayWheel
+                monthWheel
+            } else {
+                monthWheel
+                dayWheel
+            }
+        }
+        .pickerStyle(.wheel)
+        .frame(height: 160)
+        .clipped()
+    }
 
-    var body: some View {
-        TextField("Name", text: $name)
-            .font(.title3)
-            .multilineTextAlignment(.center)
-            .focused($isFocused)
-            .submitLabel(.done)
-            .onSubmit(onReturn)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .frame(minHeight: 58)
-            .background(
-                Color.surface,
-                in: RoundedRectangle(cornerRadius: DesignMetrics.radiusXLarge, style: .continuous)
-            )
-            .accessibilityIdentifier("person-editor.name")
+    private static let startsWithDay =
+        DateFormatter.dateFormat(fromTemplate: "dMMMM", options: 0, locale: .current)?.hasPrefix("d") ?? false
+
+    private var dayWheel: some View {
+        Picker("Day", selection: part(\.day)) {
+            ForEach(1...Birthday.days(inMonth: birthday?.month ?? 1), id: \.self) { Text(verbatim: "\($0)") }
+        }
+    }
+
+    private var monthWheel: some View {
+        Picker("Month", selection: part(\.month)) {
+            ForEach(Array(Calendar.current.standaloneMonthSymbols.enumerated()), id: \.offset) { index, name in
+                Text(verbatim: name).tag(index + 1)
+            }
+        }
+    }
+
+    private func part(_ part: KeyPath<Birthday, Int>) -> Binding<Int> {
+        Binding(
+            get: { birthday?[keyPath: part] ?? 1 },
+            set: { value in
+                guard let birthday else { return }
+                let month = part == \.month ? value : birthday.month
+                let day = part == \.day ? value : birthday.day
+                self.birthday = Birthday(month: month, day: min(day, Birthday.days(inMonth: month)))
+            })
     }
 }
 
@@ -296,24 +299,10 @@ private struct PersonEditorPhotoControl: View {
     @State private var isShowingOptions = false
 
     var body: some View {
-        VStack(spacing: 10) {
-            avatarButton
-            if !isCompact {
-                Text("Photo")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(Color.textSecondary)
-                    .accessibilityHidden(true)
+        avatarButton
+            .onChange(of: imageData == nil) { _, isEmpty in
+                if isEmpty { isShowingOptions = false }
             }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, isCompact ? 14 : 20)
-        .background(
-            Color.surface,
-            in: RoundedRectangle(cornerRadius: DesignMetrics.radiusXLarge, style: .continuous)
-        )
-        .onChange(of: imageData == nil) { _, isEmpty in
-            if isEmpty { isShowingOptions = false }
-        }
     }
 
     private var avatarButton: some View {
@@ -331,7 +320,7 @@ private struct PersonEditorPhotoControl: View {
                     .foregroundStyle(Color.onFill)
                     .frame(width: 28, height: 28)
                     .background(Color.brandFill, in: Circle())
-                    .overlay(Circle().stroke(Color.surface, lineWidth: 2))
+                    .overlay(Circle().stroke(Color.appBackground, lineWidth: 2))
             }
             .contentShape(Rectangle())
         }
@@ -368,9 +357,9 @@ private struct PersonEditorDeleteAction: View {
                 .frame(minHeight: 58)
                 .background(
                     Color.surface,
-                    in: RoundedRectangle(cornerRadius: DesignMetrics.radiusXLarge, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: DesignMetrics.radiusLarge, style: .continuous)
                 )
-                .contentShape(RoundedRectangle(cornerRadius: DesignMetrics.radiusXLarge, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: DesignMetrics.radiusLarge, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(isDisabled)

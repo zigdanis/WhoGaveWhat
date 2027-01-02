@@ -11,11 +11,7 @@ struct PersonBalance: Identifiable, Equatable {
     let givenCount: Int
 
     var id: String { person.id }
-    /// Per currency, positive when the viewpoint person received more than they gave.
-    var net: CurrencyAmounts { receivedValue - givenValue }
-    /// Gift count balance, oriented like `net`: positive when the viewpoint person received
-    /// more gifts from `person` than they gave them.
-    var countNet: Int { receivedCount - givenCount }
+    var giftCount: Int { receivedCount + givenCount }
 }
 
 /// Gifts exchanged between two people, in both directions. Values are kept per currency.
@@ -29,29 +25,15 @@ struct PersonComparison: Equatable {
 
     /// From A's side, per currency: positive when A received more from B than A gave to B.
     var net: CurrencyAmounts { bToAValue - aToBValue }
-
-    /// Both directions' values as plain numbers, for setting them against each other. Nil when
-    /// non-zero amounts are in more than one currency: they are never converted, so they cannot be compared.
-    var comparableValues: (aToB: Double, bToA: Double)? {
-        let currencies = Set(aToBValue.nonZeroCurrencies + bToAValue.nonZeroCurrencies)
-        guard currencies.count <= 1 else { return nil }
-        guard let currency = currencies.first else { return (0, 0) }
-        return (aToBValue[currency], bToAValue[currency])
-    }
 }
 
-/// Totals for one year, one per currency. Received and given are relative to the viewpoint person
-/// and stay empty without one.
-struct YearSummary: Equatable {
-    let year: Int
-    let circulatedValue: CurrencyAmounts
+/// Two people who exchanged gifts.
+struct GiftPair: Identifiable, Equatable {
+    let a: Person
+    let b: Person
     let giftCount: Int
-    let receivedValue: CurrencyAmounts
-    let receivedCount: Int
-    let givenValue: CurrencyAmounts
-    let givenCount: Int
 
-    var net: CurrencyAmounts { receivedValue - givenValue }
+    var id: String { "\(a.id)|\(b.id)" }
 }
 
 struct BuildInsightsUseCase {
@@ -68,42 +50,39 @@ struct BuildInsightsUseCase {
         Set(gifts.map { calendar.component(.year, from: $0.date) }).sorted(by: >)
     }
 
-    /// The selected year when the data still has it; otherwise the current year,
-    /// or the latest year with gifts when the current year has none.
-    func resolvedYear(selected: Int?, gifts: [Gift], now: Date = Date()) -> Int {
-        let years = availableYears(gifts: gifts)
-        if let selected, years.contains(selected) { return selected }
-        let current = calendar.component(.year, from: now)
-        if years.isEmpty || years.contains(current) { return current }
-        return years[0]
-    }
-
     /// Gifts dated in `year`, or all gifts when `year` is nil.
     func gifts(_ gifts: [Gift], in year: Int?) -> [Gift] {
         guard let year else { return gifts }
         return gifts.filter { calendar.component(.year, from: $0.date) == year }
     }
 
-    // MARK: Totals
+    // MARK: Exchanges
 
-    func summary(gifts: [Gift], relativeTo selfPersonID: String?, year: Int) -> YearSummary {
-        let yearGifts = self.gifts(gifts, in: year)
-        let received = yearGifts.filter { $0.direction(relativeTo: selfPersonID) == .received }
-        let given = yearGifts.filter { $0.direction(relativeTo: selfPersonID) == .given }
-        return YearSummary(
-            year: year,
-            circulatedValue: yearGifts.totals,
-            giftCount: yearGifts.count,
-            receivedValue: received.totals,
-            receivedCount: received.count,
-            givenValue: given.totals,
-            givenCount: given.count
-        )
+    /// Every two people with gifts between them: the viewpoint's pairs first, then the pairs with the most gifts,
+    /// then by name. The viewpoint stands first in a pair; otherwise the names are in alphabetical order.
+    func pairs(gifts: [Gift], people: [Person], selfPersonID: String?, year: Int?) -> [GiftPair] {
+        let counts = self.gifts(gifts, in: year).reduce(into: [Set<String>: Int]()) { counts, gift in
+            counts[[gift.giverID, gift.recipientID], default: 0] += 1
+        }
+        let ordered = alphabetical(people)
+        let ranked = ordered.filter { $0.id == selfPersonID } + ordered.filter { $0.id != selfPersonID }
+        var pairs: [GiftPair] = []
+        for (index, a) in ranked.enumerated() {
+            for b in ranked[(index + 1)...] {
+                if let count = counts[[a.id, b.id]] { pairs.append(GiftPair(a: a, b: b, giftCount: count)) }
+            }
+        }
+        return pairs.enumerated().sorted { lhs, rhs in
+            let isSelf = (lhs.element.a.id == selfPersonID, rhs.element.a.id == selfPersonID)
+            if isSelf.0 != isSelf.1 { return isSelf.0 }
+            if lhs.element.giftCount != rhs.element.giftCount { return lhs.element.giftCount > rhs.element.giftCount }
+            return lhs.offset < rhs.offset
+        }
+        .map(\.element)
     }
 
-    /// One entry per person the viewpoint person exchanged gifts with, largest absolute
-    /// count balance first, then largest absolute money net (compared currency by currency, never
-    /// converted), then by name. People without a shared gift are left out.
+    /// One entry per person the viewpoint person exchanged gifts with, the most gifts first, then by name.
+    /// People without a shared gift are left out.
     func balances(
         gifts: [Gift],
         people: [Person],
@@ -131,8 +110,7 @@ struct BuildInsightsUseCase {
                 )
             }
             .sorted { lhs, rhs in
-                if abs(lhs.countNet) != abs(rhs.countNet) { return abs(lhs.countNet) > abs(rhs.countNet) }
-                if let larger = CurrencyAmounts.largerMagnitude(lhs.net, rhs.net) { return larger }
+                if lhs.giftCount != rhs.giftCount { return lhs.giftCount > rhs.giftCount }
                 return lhs.person.name.localizedStandardCompare(rhs.person.name) == .orderedAscending
             }
     }
@@ -159,7 +137,7 @@ struct BuildInsightsUseCase {
         return alphabetical(people).first
     }
 
-    /// The counterpart with the largest balance for `person` (see `balances`), or the first
+    /// The counterpart `person` exchanged the most gifts with, or the first
     /// other person alphabetically when they have no shared gifts that year.
     func defaultCounterpart(
         gifts: [Gift],

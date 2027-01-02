@@ -66,15 +66,13 @@ struct CurrencyAmounts: Equatable {
         return result
     }
 
-    /// Orders by size without converting: the absolute rounded amounts are compared currency by
-    /// currency in `SupportedCurrency.allCases` order. Nil when they are equal.
-    static func largerMagnitude(_ lhs: CurrencyAmounts, _ rhs: CurrencyAmounts) -> Bool? {
-        for currency in SupportedCurrency.allCases {
-            let left = abs(lhs[currency].rounded())
-            let right = abs(rhs[currency].rounded())
-            if left != right { return left > right }
-        }
-        return nil
+    /// Two amounts as plain numbers, for setting them against each other. Nil when non-zero amounts are in more
+    /// than one currency: they are never converted, so they cannot be compared.
+    static func comparable(_ first: CurrencyAmounts, _ second: CurrencyAmounts) -> (Double, Double)? {
+        let currencies = Set(first.nonZeroCurrencies + second.nonZeroCurrencies)
+        guard currencies.count <= 1 else { return nil }
+        guard let currency = currencies.first else { return (0, 0) }
+        return (first[currency], second[currency])
     }
 }
 

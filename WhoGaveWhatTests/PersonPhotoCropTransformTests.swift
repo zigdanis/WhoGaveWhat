@@ -1,6 +1,5 @@
 import CoreGraphics
 import Testing
-
 @testable import WhoGaveWhat
 
 /// With the default layout the zoom bottoms out at 0.5, and the offset can reach 25 points

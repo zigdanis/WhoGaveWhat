@@ -30,7 +30,8 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
             people.map { person in
                 DataBackup.Person(
                     id: person.id, name: person.name, colorHex: UInt(bitPattern: Int(person.colorHex)),
-                    sortIndex: person.sortIndex, photo: person.imageData)
+                    sortIndex: person.sortIndex, photo: person.imageData,
+                    birthday: person.birthday.flatMap(Birthday.init(code:)))
             },
             try gifts.map { try Gift($0, legacyCurrency: legacyGiftCurrency) }
         )
@@ -56,10 +57,14 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
         for person in backup.people.sorted(by: { $0.sortIndex < $1.sortIndex }) {
             if let existing = peopleByID[person.id] ?? peopleByName[PersonRoster.nameKey(person.name)] {
                 restoredPeople[person.id] = existing
-                // Someone who came from the agent access server has no photo until now.
+                // Someone who came from the agent access server has no photo or birthday until now.
                 if existing.imageData == nil, let photo = person.photo {
                     existing.imageData = photo
                     summary.photosAdded += 1
+                }
+                if existing.birthday == nil, let birthday = person.birthday {
+                    existing.birthday = birthday.code
+                    summary.birthdaysAdded += 1
                 }
                 continue
             }
@@ -67,7 +72,7 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
             nextSortIndex += 1
             let stored = StoredPerson(
                 id: person.id, name: person.name, colorHex: Int64(Int(bitPattern: person.colorHex)),
-                sortIndex: sortIndex, imageData: person.photo)
+                sortIndex: sortIndex, imageData: person.photo, birthday: person.birthday?.code)
             context.insert(stored)
             peopleByID[person.id] = stored
             peopleByName[PersonRoster.nameKey(person.name)] = stored

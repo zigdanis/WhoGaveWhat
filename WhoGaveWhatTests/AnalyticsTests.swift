@@ -1,7 +1,6 @@
 import CoreSpotlight
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
 @MainActor
@@ -159,10 +158,10 @@ struct CompositionAnalyticsTests {
         let id = try #require(composition.createPerson(name: "Dana", source: .peopleTab))
         #expect(analytics.events.last == .personCreated(source: .peopleTab, peopleCount: composition.data.people.count))
 
-        try composition.updatePerson(id: id, name: "Dana", imageData: Data([1, 2, 3]))
+        try composition.updatePerson(id: id, PersonDraft(name: "Dana", imageData: Data([1, 2, 3])))
         #expect(analytics.events.last == .personUpdated(nameChanged: false, photo: .added))
 
-        try composition.updatePerson(id: id, name: "Dana K", imageData: Data([1, 2, 3]))
+        try composition.updatePerson(id: id, PersonDraft(name: "Dana K", imageData: Data([1, 2, 3])))
         #expect(analytics.events.last == .personUpdated(nameChanged: true, photo: .unchanged))
 
         composition.deletePerson(id: id, source: .personEditor)
@@ -178,7 +177,7 @@ struct CompositionAnalyticsTests {
         let second = try #require(people.dropFirst().first)
 
         #expect(throws: PersonUpdateError.self) {
-            try composition.updatePerson(id: first.id, name: second.name, imageData: nil)
+            try composition.updatePerson(id: first.id, PersonDraft(name: second.name))
         }
 
         #expect(analytics.failures.isEmpty)

@@ -5,7 +5,8 @@ enum AppTab: String, Equatable {
     case home
     case people
     case insights
-    case settings
+    /// The round button beside the tabs. It opens the gift sheet and is never the selected tab.
+    case addGift
 }
 
 enum GiftSheetRoute: Identifiable, Equatable {
@@ -43,6 +44,8 @@ enum GiftSheetRoute: Identifiable, Equatable {
 final class AppRouter {
     var tab: AppTab = .home
     var giftSheet: GiftSheetRoute?
+    /// The person whose screen is in front, so a gift added from there starts with them.
+    var visiblePersonID: String?
     /// The year review story on screen, built from the journal as it was when it opened.
     private(set) var yearReview: YearReview?
     private let analytics: AnalyticsGateway
@@ -67,10 +70,15 @@ final class AppRouter {
         analytics.track(.tabSelected(tab: tab.rawValue))
     }
 
-    /// Opens a new gift; from a person's screen `personID` puts that person in the sheet up front.
-    func presentNewGift(from source: GiftSheetSource, personID: String? = nil) {
-        giftSheet = personID.map { .createWithPerson(personID: $0) } ?? .create
-        analytics.track(.giftSheetOpened(mode: .create, source: source))
+    /// Settings is a screen of the Home tab; it keeps the event it had as a tab of its own.
+    func noteSettingsOpened() {
+        analytics.track(.tabSelected(tab: "settings"))
+    }
+
+    /// Opens a new gift; from a person's screen it starts with that person and reports that screen as its source.
+    func presentNewGift(from source: GiftSheetSource) {
+        giftSheet = visiblePersonID.map { .createWithPerson(personID: $0) } ?? .create
+        analytics.track(.giftSheetOpened(mode: .create, source: visiblePersonID == nil ? source : .personDetail))
     }
 
     func presentEditGift(id: String) {

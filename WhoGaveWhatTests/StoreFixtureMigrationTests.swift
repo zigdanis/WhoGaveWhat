@@ -1,7 +1,6 @@
 import Foundation
 import SwiftData
 import Testing
-
 @testable import WhoGaveWhat
 
 /// The store files earlier builds wrote, described by `Fixtures/StoreFixtures/store-fixtures.json` and

@@ -1,6 +1,5 @@
 import SwiftUI
 import Testing
-
 @testable import WhoGaveWhat
 
 struct AdaptiveLayoutTests {

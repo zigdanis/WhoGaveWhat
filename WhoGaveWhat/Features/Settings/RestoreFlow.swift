@@ -40,6 +40,12 @@ enum RestoreMessages {
                 localized: "Photos added: \(summary.photosAdded).",
                 comment: "After a restore: how many people already in the app got their photo back.")
         }
+        if summary.birthdaysAdded > 0 {
+            result += " "
+            result += String(
+                localized: "Birthdays added: \(summary.birthdaysAdded).",
+                comment: "After a restore: how many people already in the app got their birthday back.")
+        }
         if summary.giftsWithoutPlace > 0 {
             result += " "
             result += String(

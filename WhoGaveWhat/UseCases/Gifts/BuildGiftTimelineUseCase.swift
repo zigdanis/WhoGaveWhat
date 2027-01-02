@@ -27,3 +27,29 @@ struct BuildGiftTimelineUseCase {
         }
     }
 }
+
+/// The gifts of one day for one occasion.
+struct GiftDay: Identifiable, Equatable {
+    let date: Date
+    let occasion: String
+    /// Whether this is the day's first occasion, the one that shows the date.
+    let startsDate: Bool
+    private(set) var gifts: [Gift]
+
+    var id: String { "\(date.timeIntervalSinceReferenceDate)-\(occasion)" }
+
+    /// Groups gifts sorted newest first; a day's occasions keep the order of their newest gifts.
+    static func days(of gifts: [Gift], calendar: Calendar = .current) -> [GiftDay] {
+        var days: [GiftDay] = []
+        for gift in gifts {
+            let date = calendar.startOfDay(for: gift.date)
+            if let index = days.lastIndex(where: { $0.date == date && $0.occasion == gift.occasion }) {
+                days[index].gifts.append(gift)
+            } else {
+                days.append(
+                    GiftDay(date: date, occasion: gift.occasion, startsDate: days.last?.date != date, gifts: [gift]))
+            }
+        }
+        return days
+    }
+}

@@ -1,18 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// Native sheet for adding or editing a gift. Both sides of the relationship are
-/// explicit, while less frequent fields remain behind the Details disclosure.
+/// Native sheet for adding or editing a gift: its name, the faces to choose the giver and the recipient from, and
+/// the occasion, date and price.
 struct AddGiftSheet: View {
     let composition: AppComposition
     @Environment(\.compactVerticalSpace) private var compactVerticalSpace
     @Environment(\.adaptiveLayout) private var layout
     @State private var state: AddGiftState
-    @State private var showsDetails: Bool
-    @State private var sheetHeight: CGFloat = 420
-    @State private var headerHeight: CGFloat = 56
-    @State private var lastContentHeight: CGFloat = 0
-    @State private var selectedDetent: PresentationDetent
     @FocusState private var focus: AddGiftField?
     /// The picker shown as a popover. It follows `state.picker` once the software keyboard is down and the sheet
     /// has settled: a popover presented while the form moves is sized for the whole window and stretches.
@@ -29,19 +24,6 @@ struct AddGiftSheet: View {
                 preferences: composition.preferences,
                 analytics: composition.analytics
             ))
-        let startsExpanded = route.editingGiftID != nil
-        _showsDetails = State(initialValue: startsExpanded)
-        _selectedDetent = State(initialValue: .height(420))
-    }
-
-    /// The value the gift would be saved with, shown while Details is collapsed so an
-    /// estimate is never saved unseen. Nil when there is no positive value.
-    private var valueSummary: GiftDetailsValueSummary? {
-        guard let value = state.effectiveValue, value > 0 else { return nil }
-        return GiftDetailsValueSummary(
-            amount: formattedCurrency(Double(value), code: state.currency.code),
-            isEstimate: state.showsEstimate
-        )
     }
 
     var body: some View {
@@ -51,7 +33,7 @@ struct AddGiftSheet: View {
         // so Save moves to the header, which always stays above the keyboard.
         let savesFromHeader = layout.usesFormSheets
         IntrinsicModalScaffold(
-            title: state.editingGiftID == nil ? "Add a gift" : "Edit gift",
+            title: state.editingGiftID == nil ? "New gift" : "Edit gift",
             leadingActionTitle: "Cancel",
             onLeadingAction: { composition.router.dismissGiftSheet() },
             trailingActionTitle: savesFromHeader ? "Save" : nil,
@@ -61,65 +43,34 @@ struct AddGiftSheet: View {
             titleAccessibilityIdentifier: "add-gift.title"
         ) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    GiftBasicsSection(
+                VStack(spacing: compactVerticalSpace ? 8 : 12) {
+                    GiftNameRow(
                         name: $state.name,
                         emoji: state.effectiveEmoji,
                         isInferringEmoji: state.aiLoading,
                         onCycleEmoji: { state.cycleIcon() },
                         focus: $focus,
-                        fromName: state.draft.fromID.map(composition.data.entityName),
-                        toName: state.draft.toID.map(composition.data.entityName),
+                        accent: fm.main
+                    )
+                    facesCard(.from, role: .giver, title: "From", selectedID: state.draft.fromID)
+                    facesCard(.to, role: .recipient, title: "To", selectedID: state.draft.toID)
+                    GiftDetailsSection(
+                        dateLabel: state.draft.date.giftInputLabel(),
+                        occasionLabel: state.draft.occasion.map(composition.data.localizedOccasion),
+                        value: $state.valueText,
+                        currency: $state.currency,
+                        focus: $focus,
                         accent: fm.main,
                         tint: fm.tint,
-                        onSelectFrom: { state.open(.from) },
-                        onSelectTo: { state.open(.to) },
-                        canSwapPeople: state.canSwapPeople,
-                        onSwapPeople: {
-                            withAnimation(.easeOut(duration: 0.18)) { state.swapPeople() }
-                        },
+                        showsEstimate: state.showsEstimate,
+                        onSelectDate: { state.open(.date) },
+                        onSelectOccasion: { state.open(.occasion) },
                         pickerPopover: pickerPopover
                     )
-                    GiftDetailsDisclosure(
-                        isExpanded: $showsDetails,
-                        valueSummary: showsDetails ? nil : valueSummary
-                    ) {
-                        focus = nil
-                    }
-                    .padding(.top, compactVerticalSpace ? 8 : 16)
-                    if showsDetails {
-                        GiftDetailsSection(
-                            dateLabel: state.draft.date.giftInputLabel(),
-                            occasionLabel: state.draft.occasion.map(composition.data.localizedOccasion),
-                            value: $state.valueText,
-                            currency: $state.currency,
-                            focus: $focus,
-                            accent: fm.main,
-                            tint: fm.tint,
-                            showsEstimate: state.showsEstimate,
-                            onSelectDate: { state.open(.date) },
-                            onSelectOccasion: { state.open(.occasion) },
-                            pickerPopover: pickerPopover
-                        )
-                        .padding(.top, 10)
-                    }
-                    if !savesFromHeader {
-                        GiftSaveButton(
-                            isEnabled: state.input.canSave,
-                            onSave: { state.save(using: composition) }
-                        )
-                        .padding(.top, compactVerticalSpace ? 12 : 24)
-                    }
                 }
-                // A short window tightens only the vertical gaps, so Save stays above the keyboard.
                 .padding(.horizontal, 16)
                 .padding(.top, compactVerticalSpace ? 2 : 6)
-                .padding(.bottom, compactVerticalSpace ? 8 : 16)
-                .onGeometryChange(for: CGFloat.self) { geometry in
-                    geometry.size.height
-                } action: { contentHeight in
-                    updateSheetHeight(for: contentHeight)
-                }
+                .padding(.bottom, 16)
                 // Taps on any non-interactive part of the form (card padding,
                 // section headers, gaps) drop keyboard focus. Buttons and text
                 // fields consume their own taps first, so this only fires on the
@@ -130,6 +81,13 @@ struct AddGiftSheet: View {
             .scrollIndicators(.hidden)
             .accessibilityIdentifier("add-gift.scroll")
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) {
+                if !savesFromHeader {
+                    SheetSaveButton(isEnabled: state.input.canSave, identifier: "add-gift.save") {
+                        state.save(using: composition)
+                    }
+                }
+            }
             // Empty scroll area below the content also dismisses the keyboard.
             .background(Color.appBackground.contentShape(Rectangle()).onTapGesture { focus = nil })
             // Opening a picker must drop keyboard focus so it doesn't bounce back
@@ -140,14 +98,7 @@ struct AddGiftSheet: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { focus = .name }
             }
         }
-        .onPreferenceChange(IntrinsicModalHeaderHeightKey.self) { height in
-            headerHeight = height
-            updateSheetHeight(for: lastContentHeight)
-        }
-        .presentationDetents([.height(sheetHeight)], selection: $selectedDetent)
-        // No presentationSizing: with fitted sizing a regular iPhone never settled once a nested
-        // picker raised the keyboard. The measured height detent already fits the content, and
-        // regular width gets a form-sized sheet by default.
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Color.appBackground)
         // Compact windows stack the picker as a second sheet; regular-width ones use `pickerPopover`.
@@ -190,13 +141,20 @@ struct AddGiftSheet: View {
             isPresented: layout.usesFormSheets && popoverPicker == kind)
     }
 
-    private func updateSheetHeight(for contentHeight: CGFloat) {
-        lastContentHeight = contentHeight
-        guard contentHeight > 0 else { return }
-        let measuredHeight = contentHeight + headerHeight
-        guard abs(measuredHeight - sheetHeight) > 1 else { return }
-        sheetHeight = measuredHeight
-        selectedDetent = .height(measuredHeight)
+    private func facesCard(
+        _ kind: AddGiftPicker, role: PersonPickerRole, title: LocalizedStringKey, selectedID: String?
+    ) -> some View {
+        GiftFacesCard(
+            title: title,
+            people: composition.rankedPeople(for: role),
+            selectedID: selectedID,
+            identifier: role == .giver ? "add-gift.from" : "add-gift.to",
+            onSelect: { id in
+                withAnimation(.easeOut(duration: 0.18)) { state.selectFace(id, for: role) }
+            },
+            onShowAll: { state.open(kind) },
+            pickerPopover: pickerPopover(kind)
+        )
     }
 
     /// Tint follows the derived direction for the form's controls.
@@ -211,93 +169,18 @@ private enum AddGiftField: Hashable {
     case value
 }
 
-private struct GiftSaveButton: View {
-    let isEnabled: Bool
-    let onSave: () -> Void
-
-    var body: some View {
-        Button(action: onSave) {
-            Text("Save")
-                .font(Font.app(17, .semibold))
-                .foregroundStyle(isEnabled ? Color.onFill : Color.textSecondary)
-                .frame(maxWidth: .infinity).padding(.vertical, 8)
-        }
-        .prominentCapsuleButton()
-        .disabled(!isEnabled)
-        .accessibilityIdentifier("add-gift.save")
-    }
-}
-
-private struct GiftBasicsSection: View {
+private struct GiftNameRow: View {
     @Binding var name: String
     let emoji: String
     let isInferringEmoji: Bool
     let onCycleEmoji: () -> Void
     @FocusState.Binding var focus: AddGiftField?
-    let fromName: String?
-    let toName: String?
     let accent: Color
-    let tint: Color
-    let onSelectFrom: () -> Void
-    let onSelectTo: () -> Void
-    let canSwapPeople: Bool
-    let onSwapPeople: () -> Void
-    let pickerPopover: (AddGiftPicker) -> AddGiftPickerPopover
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 10) {
-                emojiSlot
-                nameField
-            }
-
-            // The swap button sits beside the two rows, as in Maps directions, so it never covers a name.
-            // Accessibility text sizes need that width for the names, so there the pickers alone remain.
-            HStack(spacing: 8) {
-                peopleCard
-                if !dynamicTypeSize.isAccessibilitySize {
-                    GiftSwapButton(isEnabled: canSwapPeople, accent: accent, action: onSwapPeople)
-                }
-            }
-        }
-    }
-
-    private var peopleCard: some View {
-        Card {
-            VStack(spacing: 0) {
-                GiftEntryRow(
-                    icon: .asset("ArrowRightFromLine"),
-                    label: "From",
-                    value: fromName,
-                    accent: accent,
-                    tint: tint,
-                    accessibilityIdentifier: "add-gift.from",
-                    onTap: onSelectFrom
-                )
-                .modifier(pickerPopover(.from))
-                .accessibilityActions { swapAction }
-                RowDivider().padding(.leading, 58)
-                GiftEntryRow(
-                    icon: .asset("ArrowRightToLine"),
-                    label: "To",
-                    value: toName,
-                    accent: accent,
-                    tint: tint,
-                    accessibilityIdentifier: "add-gift.to",
-                    onTap: onSelectTo
-                )
-                .modifier(pickerPopover(.to))
-                .accessibilityActions { swapAction }
-            }
-        }
-    }
-
-    /// VoiceOver can swap from either row, including at accessibility text sizes, where the button is hidden.
-    @ViewBuilder
-    private var swapAction: some View {
-        if canSwapPeople {
-            Button("Swap From and To", action: onSwapPeople)
+        HStack(spacing: 10) {
+            emojiSlot
+            nameField
         }
     }
 
@@ -343,81 +226,123 @@ private struct GiftBasicsSection: View {
     }
 }
 
-/// Turns the gift around: whoever is in From moves to To and back.
-private struct GiftSwapButton: View {
-    let isEnabled: Bool
-    let accent: Color
-    let action: () -> Void
+/// The people used last on this side of a gift, one tap each, and the full picker behind the last circle.
+private struct GiftFacesCard: View {
+    private static let maximumFaces = 5
+
+    let title: LocalizedStringKey
+    let people: [Person]
+    let selectedID: String?
+    let identifier: String
+    let onSelect: (String) -> Void
+    let onShowAll: () -> Void
+    let pickerPopover: AddGiftPickerPopover
     @Environment(\.haptics) private var haptics
 
     var body: some View {
-        Button {
-            haptics.play(.selection)
-            action()
-        } label: {
-            Image(systemName: "arrow.up.arrow.down")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(isEnabled ? accent : Color.textTertiary)
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(Color.surface))
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(title)
+                        .font(Font.app(16, .regular))
+                        .fixedSize()
+                    Text(selected?.name ?? "")
+                        .font(Font.app(16, .semibold))
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .foregroundStyle(Color.textPrimary)
+                .accessibilityHidden(true)
+                HStack(alignment: .top, spacing: 4) {
+                    ForEach(faces) { person in
+                        face(person)
+                    }
+                    showAllButton
+                    // Few people keep the width they would have in a full row.
+                    ForEach(faces.count..<Self.maximumFaces, id: \.self) { _ in
+                        Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                    }
+                }
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        .accessibilityLabel("Swap From and To")
-        .accessibilityIdentifier("add-gift.swap")
     }
-}
 
-private struct GiftDetailsValueSummary {
-    let amount: String
-    let isEstimate: Bool
+    private var selected: Person? { people.first { $0.id == selectedID } }
 
-    /// "≈ 5 000 ₽" for an estimate, "5 000 ₽" for a value the user entered.
-    var text: String { isEstimate ? "≈ \(amount)" : amount }
-}
+    /// A choice made in the full picker takes the last place when it is not among the recent people.
+    private var faces: [Person] {
+        let recent = Array(people.prefix(Self.maximumFaces))
+        guard let selected, !recent.contains(where: { $0.id == selected.id }) else { return recent }
+        return recent.dropLast() + [selected]
+    }
 
-private struct GiftDetailsDisclosure: View {
-    @Binding var isExpanded: Bool
-    /// Shown before the chevron while collapsed.
-    let valueSummary: GiftDetailsValueSummary?
-    let onCollapse: () -> Void
-
-    var body: some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                isExpanded.toggle()
-                if !isExpanded { onCollapse() }
-            }
+    private func face(_ person: Person) -> some View {
+        let isSelected = person.id == selectedID
+        return Button {
+            if !isSelected { haptics.play(.selection) }
+            onSelect(person.id)
         } label: {
-            HStack(spacing: 8) {
-                Text("Details")
-                    .font(Font.app(16, .semibold))
-                    .foregroundColor(Color.textPrimary)
-                Spacer(minLength: 8)
-                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(Color.textSecondary)
+            VStack(spacing: 6) {
+                AvatarView(person: person, size: .regular)
+                    .overlay {
+                        if isSelected { Circle().strokeBorder(Color.brand, lineWidth: 2.5).padding(-4.5) }
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if isSelected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 18, weight: .semibold))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(Color.onFill, Color.brandFill)
+                                .background(Circle().fill(Color.surface).padding(-1.5))
+                                .offset(x: 5, y: 5)
+                        }
+                    }
+                caption(Text(verbatim: person.name))
+                    // One long word shrinks to fit instead of breaking in the middle.
+                    .lineLimit(person.name.contains(" ") ? 2 : 1)
+                    .fontWeight(isSelected ? .semibold : .regular)
+                    .foregroundStyle(isSelected ? Color.brand : Color.textPrimary)
             }
-            .padding(.horizontal, 4)
+            .padding(.top, 5)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityValue(isExpanded ? "Shown" : "Hidden")
-        .accessibilityIdentifier("add-gift.details")
-        // An overlay, not part of the button's label, so the amount stays its own accessibility
-        // element and the button keeps its identifier and value. It sits before the chevron.
-        .overlay(alignment: .trailing) {
-            if let valueSummary {
-                Text(verbatim: valueSummary.text)
-                    .font(Font.app(15, .semibold))
-                    .foregroundColor(valueSummary.isEstimate ? Color.textSecondary : Color.textPrimary)
-                    .padding(.trailing, 4 + 14 + 8)
-                    .allowsHitTesting(false)
-                    .accessibilityIdentifier("add-gift.details.value")
+        .accessibilityLabel(Text("\(Text(title)): \(person.name)"))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("\(identifier).face.\(person.id)")
+    }
+
+    private var showAllButton: some View {
+        Button(action: onShowAll) {
+            VStack(spacing: 6) {
+                Image(systemName: people.isEmpty ? "plus" : "person.2.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.brand)
+                    .frame(width: AvatarSize.regular.points, height: AvatarSize.regular.points)
+                    .background(Circle().fill(Color.fillTrack))
+                    .accessibilityHidden(true)
+                caption(people.isEmpty ? Text("Add") : Text("All"))
+                    .foregroundStyle(Color.textPrimary)
             }
+            .padding(.top, 5)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .modifier(pickerPopover)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(selected?.name ?? String(localized: "Choose"))
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func caption(_ text: Text) -> some View {
+        text
+            .font(Font.app(12, .regular))
+            .multilineTextAlignment(.center)
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity)
     }
 }
 
@@ -438,17 +363,6 @@ private struct GiftDetailsSection: View {
         Card {
             VStack(spacing: 0) {
                 GiftEntryRow(
-                    icon: .system("calendar"),
-                    label: "Date",
-                    value: dateLabel,
-                    accent: accent,
-                    tint: tint,
-                    accessibilityIdentifier: "add-gift.date",
-                    onTap: onSelectDate
-                )
-                .modifier(pickerPopover(.date))
-                RowDivider().padding(.leading, 58)
-                GiftEntryRow(
                     icon: .system("party.popper.fill"),
                     label: "Occasion",
                     value: occasionLabel,
@@ -459,7 +373,18 @@ private struct GiftDetailsSection: View {
                 )
                 .modifier(pickerPopover(.occasion))
                 RowDivider().padding(.leading, 58)
-                ApproximateValueRow(
+                GiftEntryRow(
+                    icon: .system("calendar"),
+                    label: "Date",
+                    value: dateLabel,
+                    accent: accent,
+                    tint: tint,
+                    accessibilityIdentifier: "add-gift.date",
+                    onTap: onSelectDate
+                )
+                .modifier(pickerPopover(.date))
+                RowDivider().padding(.leading, 58)
+                GiftPriceRow(
                     value: $value,
                     currency: $currency,
                     focus: $focus,
@@ -503,7 +428,7 @@ private struct GiftEntryRow: View {
     }
 }
 
-private struct ApproximateValueRow: View {
+private struct GiftPriceRow: View {
     @Binding var value: String
     @Binding var currency: SupportedCurrency
     @FocusState.Binding var focus: AddGiftField?
@@ -520,7 +445,7 @@ private struct ApproximateValueRow: View {
                 .frame(width: 34, height: 34)
                 .background(RoundedRectangle(cornerRadius: DesignMetrics.radiusSmall, style: .continuous).fill(tint))
             VStack(alignment: .leading, spacing: 1) {
-                Text("Approx. value").font(Font.app(16, .regular)).foregroundColor(Color.textPrimary)
+                Text("Price").font(Font.app(16, .regular)).foregroundColor(Color.textPrimary)
                 if showsEstimate {
                     // The "≈" marks the number as an estimate until the user edits it.
                     HStack(spacing: 3) {
@@ -532,13 +457,13 @@ private struct ApproximateValueRow: View {
                 }
             }
             Spacer(minLength: 8)
-            TextField("0", text: $value)
+            TextField("Not set", text: $value)
                 .font(Font.app(16, .semibold)).foregroundColor(Color.textPrimary)
                 .keyboardType(.numberPad)
                 .tint(accent)
                 .focused($focus, equals: .value)
                 .multilineTextAlignment(.trailing)
-                .frame(minWidth: 60, maxWidth: 110)
+                .frame(minWidth: 60, maxWidth: 140)
                 .accessibilityValue(showsEstimate ? String(localized: "Estimated \(value)") : value)
                 .accessibilityIdentifier("add-gift.value")
             GiftCurrencyMenu(currency: $currency, accent: accent)

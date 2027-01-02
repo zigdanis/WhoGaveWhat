@@ -3,7 +3,6 @@ import ImageIO
 import Testing
 import UIKit
 import UniformTypeIdentifiers
-
 @testable import WhoGaveWhat
 
 struct PersonPhotoCropLayoutTests {

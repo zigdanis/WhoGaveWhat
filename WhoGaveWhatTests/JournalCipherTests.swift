@@ -1,7 +1,6 @@
 import CryptoKit
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
 /// `journal-worker/test/cipher.test.ts` has the same key and values, so the phone and the server cannot drift apart.

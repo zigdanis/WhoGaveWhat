@@ -1,7 +1,6 @@
 import Foundation
 import SwiftData
 import Testing
-
 @testable import WhoGaveWhat
 
 /// The store App Store 1.0-1.2.0 wrote, from `Fixtures/StoreFixtures` (see `StoreFixtureMigrationTests`).
@@ -230,18 +229,14 @@ struct PerGiftCurrencyTests {
         #expect(composition.data.gifts.totals == both)
 
         let year = Calendar.current.component(.year, from: try gift(named: "Cake", in: composition).date)
-        let summary = composition.buildInsights.summary(gifts: composition.data.gifts, relativeTo: "me", year: year)
-        #expect(summary.circulatedValue == both)
-        #expect(summary.receivedValue == both)
-        #expect(summary.net == both)
         let balance = try #require(
             composition.buildInsights.balances(
                 gifts: composition.data.gifts, people: composition.data.people, relativeTo: "me", year: year
             ).first)
-        #expect(balance.net == both)
+        #expect(balance.receivedValue == both)
         let comparison = composition.buildInsights.comparison(
             gifts: composition.data.gifts, a: composition.data.people[0], b: composition.data.people[1], year: year)
-        #expect(comparison.comparableValues == nil)
+        #expect(CurrencyAmounts.comparable(comparison.aToBValue, comparison.bToAValue) == nil)
         let month = try #require(composition.buildTimeline.execute(gifts: composition.data.gifts).first)
         #expect(month.total == both)
 
@@ -573,53 +568,15 @@ struct CurrencyAmountsTests {
         )
     }
 
-    @Test func magnitudeIsComparedWithinEachCurrency() {
-        #expect(CurrencyAmounts.largerMagnitude(CurrencyAmounts([.usd: -90]), CurrencyAmounts([.usd: 60])) == true)
-        #expect(CurrencyAmounts.largerMagnitude(CurrencyAmounts([.usd: 60]), CurrencyAmounts([.usd: -60])) == nil)
-        // Rubles come first in `allCases`, so any ruble difference decides before dollars do.
-        #expect(
-            CurrencyAmounts.largerMagnitude(CurrencyAmounts([.rub: 10, .usd: 1]), CurrencyAmounts([.usd: 1_000]))
-                == true)
-    }
-
-    @Test func comparisonBarsNeedOneCurrency() {
-        let a = Person(id: "a", name: "A", colorHex: 0)
-        let b = Person(id: "b", name: "B", colorHex: 0)
-        func comparison(_ aToB: CurrencyAmounts, _ bToA: CurrencyAmounts) -> PersonComparison {
-            PersonComparison(a: a, b: b, aToBValue: aToB, aToBCount: 1, bToAValue: bToA, bToACount: 1)
+    @Test func onlyAmountsInOneCurrencyAreComparable() {
+        func compared(_ first: CurrencyAmounts, _ second: CurrencyAmounts) -> [Double]? {
+            CurrencyAmounts.comparable(first, second).map { [$0.0, $0.1] }
         }
 
-        #expect(comparison(CurrencyAmounts(), CurrencyAmounts()).comparableValues.map { [$0.aToB, $0.bToA] } == [0, 0])
-        #expect(
-            comparison(CurrencyAmounts([.rub: 300]), CurrencyAmounts([.rub: 100])).comparableValues.map {
-                [$0.aToB, $0.bToA]
-            } == [300, 100])
-        #expect(comparison(CurrencyAmounts([.usd: 3]), CurrencyAmounts([.rub: 100])).comparableValues == nil)
-        // A zero in another currency has nothing to convert, so the bar still shows.
-        #expect(
-            comparison(CurrencyAmounts([.usd: 100]), CurrencyAmounts([.rub: 0])).comparableValues.map {
-                [$0.aToB, $0.bToA]
-            } == [100, 0])
-    }
-
-    @Test func balancesWithSeveralCurrenciesSortWithoutConverting() {
-        func gift(_ id: String, from: String, to: String, _ value: Double, _ currency: SupportedCurrency) -> Gift {
-            Gift(
-                id: id, emoji: "🎁", name: id, giverID: from, recipientID: to, paidByYou: false, occasion: "",
-                date: AppDate.today, value: value, currency: currency, createdAt: AppDate.today)
-        }
-        let people = [
-            Person(id: "me", name: "Me", colorHex: 0), Person(id: "ann", name: "Ann", colorHex: 0),
-            Person(id: "bo", name: "Bo", colorHex: 0)
-        ]
-        let gifts = [
-            gift("1", from: "ann", to: "me", 100, .usd),
-            gift("2", from: "bo", to: "me", 1_000, .rub)
-        ]
-
-        let balances = BuildInsightsUseCase().balances(gifts: gifts, people: people, relativeTo: "me", year: nil)
-
-        #expect(balances.map(\.person.id) == ["bo", "ann"])
-        #expect(balances.map(\.net) == [CurrencyAmounts([.rub: 1_000]), CurrencyAmounts([.usd: 100])])
+        #expect(compared(CurrencyAmounts(), CurrencyAmounts()) == [0, 0])
+        #expect(compared(CurrencyAmounts([.rub: 300]), CurrencyAmounts([.rub: 100])) == [300, 100])
+        #expect(compared(CurrencyAmounts([.usd: 3]), CurrencyAmounts([.rub: 100])) == nil)
+        // A zero in another currency has nothing to convert.
+        #expect(compared(CurrencyAmounts([.usd: 100]), CurrencyAmounts([.rub: 0])) == [100, 0])
     }
 }

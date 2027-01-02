@@ -56,13 +56,20 @@ final class AddGiftState {
         }
     }
 
-    /// True when at least one side is chosen, so swapping would change something.
-    var canSwapPeople: Bool { draft.fromID != nil || draft.toID != nil }
-
-    /// Turns the gift around: the giver becomes the recipient and back.
-    func swapPeople() {
-        guard canSwapPeople else { return }
-        (draft.fromID, draft.toID) = (draft.toID, draft.fromID)
+    /// A tap on a face. Choosing the person on the other side turns the gift around.
+    func selectFace(_ id: String, for role: PersonPickerRole) {
+        let (current, other) = role == .giver ? (draft.fromID, draft.toID) : (draft.toID, draft.fromID)
+        guard id != current else { return }
+        let isSwap = id == other
+        switch role {
+        case .giver: draft.fromID = id
+        case .recipient: draft.toID = id
+        }
+        guard isSwap else { return }
+        switch role {
+        case .giver: draft.toID = current
+        case .recipient: draft.fromID = current
+        }
         analytics.track(.giftPeopleSwapped)
     }
 

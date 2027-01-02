@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
 struct InsightsPeopleSelectionTests {
@@ -27,48 +26,48 @@ struct InsightsPeopleSelectionTests {
     }
 
     private func shown(_ selection: InsightsPeopleSelection, in context: InsightsPeopleSelection.Context) -> [String?] {
-        [.subject, .compareA, .compareB].map { selection.person(for: $0, in: context)?.id }
+        [.compareA, .compareB].map { selection.person(for: $0, in: context)?.id }
     }
 
     @Test func defaultsWithoutViewpointStartFromTheFirstPersonAlphabetically() {
-        #expect(shown(InsightsPeopleSelection(), in: context()) == ["alice", "alice", "carol"])
+        #expect(shown(InsightsPeopleSelection(), in: context()) == ["alice", "carol"])
     }
 
     @Test func defaultsWithViewpointStartFromYou() {
         // Bob has no gifts, so Person B is the first other person alphabetically.
-        #expect(shown(InsightsPeopleSelection(), in: context(selfPersonID: "bob")) == ["bob", "bob", "alice"])
+        #expect(shown(InsightsPeopleSelection(), in: context(selfPersonID: "bob")) == ["bob", "alice"])
     }
 
     @Test func noPeopleShowsNoOne() {
-        #expect(shown(InsightsPeopleSelection(), in: context(people: [])) == [nil, nil, nil])
-        #expect(shown(InsightsPeopleSelection(), in: context(people: [alice])) == ["alice", "alice", nil])
-    }
-
-    @Test func subjectPickAppliesOnlyWithoutViewpoint() {
-        var selection = InsightsPeopleSelection()
-        selection.select("dave", for: .subject, in: context())
-        #expect(selection.person(for: .subject, in: context())?.id == "dave")
-        #expect(selection.person(for: .subject, in: context(selfPersonID: "bob"))?.id == "bob")
+        #expect(shown(InsightsPeopleSelection(), in: context(people: [])) == [nil, nil])
+        #expect(shown(InsightsPeopleSelection(), in: context(people: [alice])) == ["alice", nil])
     }
 
     @Test func pickingAnotherPersonReplacesOnlyThatSlot() {
         var selection = InsightsPeopleSelection()
         selection.select("dave", for: .compareB, in: context())
-        #expect(shown(selection, in: context()) == ["alice", "alice", "dave"])
+        #expect(shown(selection, in: context()) == ["alice", "dave"])
         selection.select("bob", for: .compareA, in: context())
-        #expect(shown(selection, in: context()) == ["alice", "bob", "dave"])
+        #expect(shown(selection, in: context()) == ["bob", "dave"])
     }
 
     @Test func pickingPersonBAsPersonASwapsThem() {
         var selection = InsightsPeopleSelection()
         selection.select("carol", for: .compareA, in: context())
-        #expect(shown(selection, in: context()) == ["alice", "carol", "alice"])
+        #expect(shown(selection, in: context()) == ["carol", "alice"])
     }
 
     @Test func pickingPersonAAsPersonBSwapsThem() {
         var selection = InsightsPeopleSelection()
         selection.select("alice", for: .compareB, in: context())
-        #expect(shown(selection, in: context()) == ["alice", "carol", "alice"])
+        #expect(shown(selection, in: context()) == ["carol", "alice"])
+    }
+
+    @Test func comparingAPairReplacesBothPeople() {
+        var selection = InsightsPeopleSelection()
+        selection.select("dave", for: .compareB, in: context())
+        selection.compare("bob", "alice")
+        #expect(shown(selection, in: context()) == ["bob", "alice"])
     }
 
     @Test func swapFixesTheShownDefaults() {
@@ -77,7 +76,7 @@ struct InsightsPeopleSelectionTests {
         #expect(selection.compareAID == "carol")
         #expect(selection.compareBID == "alice")
         selection.swapCompared(in: context())
-        #expect(shown(selection, in: context()) == ["alice", "alice", "carol"])
+        #expect(shown(selection, in: context()) == ["alice", "carol"])
     }
 
     @Test func swapWithoutPersonBLeavesPersonAAlone() {
@@ -85,20 +84,19 @@ struct InsightsPeopleSelectionTests {
         selection.swapCompared(in: context(people: [alice]))
         #expect(selection.compareAID == nil)
         #expect(selection.compareBID == "alice")
-        #expect(shown(selection, in: context(people: [alice])) == ["alice", "alice", nil])
+        #expect(shown(selection, in: context(people: [alice])) == ["alice", nil])
     }
 
     @Test func personBNeverRepeatsPersonA() {
         var selection = InsightsPeopleSelection()
         selection.select("dave", for: .compareB, in: context())
         // Marking Dave as "You" makes him Person A, so his pick as Person B gives way to his default.
-        #expect(shown(selection, in: context(selfPersonID: "dave")) == ["dave", "dave", "alice"])
+        #expect(shown(selection, in: context(selfPersonID: "dave")) == ["dave", "alice"])
     }
 
     @Test func deletedPickFallsBackToTheDefault() {
         var selection = InsightsPeopleSelection()
         selection.select("dave", for: .compareA, in: context())
-        selection.select("dave", for: .subject, in: context())
-        #expect(shown(selection, in: context(people: [carol, bob, alice])) == ["alice", "alice", "carol"])
+        #expect(shown(selection, in: context(people: [carol, bob, alice])) == ["alice", "carol"])
     }
 }

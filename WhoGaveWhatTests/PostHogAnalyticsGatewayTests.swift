@@ -1,7 +1,6 @@
 import Foundation
 import PostHog
 import Testing
-
 @testable import WhoGaveWhat
 
 struct PostHogAnalyticsGatewayTests {

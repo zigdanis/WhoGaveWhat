@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
 struct PersonGiftHistoryTests {
@@ -36,14 +35,6 @@ struct PersonGiftHistoryTests {
         #expect(history.all.map(\.id) == ["self"])
         #expect(history.given.map(\.id) == ["self"])
         #expect(history.received.isEmpty)
-    }
-
-    @Test func eachFilterShowsItsPart() {
-        let history = PersonGiftHistory(personID: "igor", gifts: gifts)
-        #expect(history.gifts(for: .all) == history.all)
-        #expect(history.gifts(for: .received) == history.received)
-        #expect(history.gifts(for: .given) == history.given)
-        #expect(PersonGiftFilter.allCases.map(\.rawValue) == ["all", "received", "given"])
     }
 
     @Test func deletionTextNamesThePersonAndTheirGifts() {

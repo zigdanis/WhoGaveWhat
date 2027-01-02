@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
 /// Issue #85: a refused save or deletion keeps the draft, the screen and the stored records, says so,

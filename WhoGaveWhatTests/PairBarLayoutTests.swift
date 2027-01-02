@@ -1,6 +1,5 @@
 import CoreGraphics
 import Testing
-
 @testable import WhoGaveWhat
 
 struct PairBarLayoutTests {

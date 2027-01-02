@@ -1,19 +1,17 @@
 import SwiftUI
 
-/// Home timeline as a native `List` — so swipe-to-delete and tap-to-open are the
-/// system's own gestures (smooth, reliable) rather than a hand-rolled drag. Before the
-/// first gift it shows `HomeWelcome` instead, and `LoadFailedCard` when the gifts could not be loaded.
+/// Every gift by month and day, newest first, under the birthdays of the next days. Before the first gift it shows
+/// `HomeWelcome` instead, and `LoadFailedCard` when the gifts could not be loaded.
 /// An empty journal with a backup in iCloud also offers to restore it (`RestoreOfferCard`).
-/// Shows the full timeline across all years, grouped by month; past years carry
-/// their year in month headers and dates. The year summary lives in Insights; around New Year a small
-/// gift in the top corner (`YearReviewButton`) opens a look back at the year.
+/// Around New Year a small gift in the top corner (`YearReviewButton`) opens a look back at the year.
 struct HomeView: View {
     let composition: AppComposition
     @State private var restoreNotice: String?
+    @State private var showsSettings = false
 
     var body: some View {
         List {
-            ScreenHeadingSection(title: "Who gave what")
+            ScreenHeading(title: "Who gave what").plainListRow()
             if composition.data.isLoadFailing {
                 LoadFailedListSection { composition.reloadData() }
             }
@@ -30,31 +28,42 @@ struct HomeView: View {
                 HomeWelcome(router: composition.router)
                     .welcomeListSection(bottomPadding: 24)
             } else {
-                ForEach(timeline) { group in
-                    Section {
-                        ForEach(group.gifts) { gift in
-                            giftListRow(gift, composition: composition, deletionSource: .home)
-                        }
-                    } header: {
-                        monthHeader(group)
+                BirthdayCards(composition: composition)
+                ForEach(composition.buildTimeline.execute(gifts: composition.data.gifts)) { month in
+                    GiftGroupHeader(title: month.label) {
+                        AmountsText(amounts: month.total, preferred: composition.defaultCurrency, layout: .inline)
+                    }
+                    ForEach(GiftDay.days(of: month.gifts)) { day in
+                        GiftDayRows(
+                            day: day, caption: .weekday, viewpointID: composition.data.selfPersonID, deletionSource: .home,
+                            composition: composition)
                     }
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .readableColumn()
-        .scrollContentBackground(.hidden)
-        .softBottomScrollEdge()
-        .background(Color.appBackground)
+        .plainCardList()
         .toolbar {
             if let review = composition.seasonalYearReview() {
                 ToolbarItem(placement: .topBarTrailing) {
                     YearReviewButton(review: review) { composition.openYearReview(review) }
                 }
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    composition.router.noteSettingsOpened()
+                    showsSettings = true
+                } label: {
+                    Label("Settings", systemImage: "gearshape.fill")
+                }
+                .tint(Color.textPrimary)
+                .accessibilityIdentifier("home.settings")
+            }
+        }
+        .navigationDestination(isPresented: $showsSettings) {
+            SettingsView(composition: composition)
         }
         // The welcome card carries the only "Add a gift" action until the first gift.
-        .addGiftAction(composition: composition, isVisible: !composition.data.gifts.isEmpty)
+        .addGiftToolbarAction(router: composition.router, isVisible: !composition.data.gifts.isEmpty)
         // The first saved gift and the last deleted one swap the welcome, timeline and button smoothly.
         .animation(.default, value: composition.data.gifts.isEmpty)
         .animation(.default, value: composition.data.isLoadFailing)
@@ -68,23 +77,5 @@ struct HomeView: View {
         } message: { notice in
             Text(verbatim: notice)
         }
-    }
-
-    /// Month name with that month's total, one amount per currency.
-    private func monthHeader(_ group: GiftTimelineSection) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(group.label)
-                .font(Font.app(13, .regular)).foregroundColor(Color.textSecondary)
-            Spacer(minLength: 8)
-            AmountsText(amounts: group.total, preferred: composition.defaultCurrency, layout: .inline)
-                .font(Font.app(13, .semibold, rounded: true)).foregroundColor(Color.textSecondary)
-        }
-        .textCase(nil)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
-
-    private var timeline: [GiftTimelineSection] {
-        composition.buildTimeline.execute(gifts: composition.data.gifts)
     }
 }

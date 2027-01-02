@@ -20,29 +20,36 @@ final class SwiftDataPeopleGateway: PeopleGateway {
         id: String,
         name: String,
         colorHex: UInt,
-        sortIndex: Int
+        sortIndex: Int,
+        imageData: Data?,
+        birthday: Birthday?
     ) throws {
         let person = StoredPerson(
             id: id,
             name: name,
             colorHex: Int64(colorHex),
-            sortIndex: sortIndex
+            sortIndex: sortIndex,
+            imageData: imageData,
+            birthday: birthday?.code
         )
         context.insert(person)
         try context.saveOrRollBack()
     }
 
-    func updatePerson(id: String, name: String, imageData: Data?) throws {
+    func updatePerson(id: String, name: String, imageData: Data?, birthday: Birthday?) throws {
         guard let person = try context.person(id: id) else { return }
         let oldName = person.name
         let oldImageData = person.imageData
+        let oldBirthday = person.birthday
         person.name = name
         person.imageData = imageData
+        person.birthday = birthday?.code
         do {
             try context.save()
         } catch {
             person.name = oldName
             person.imageData = oldImageData
+            person.birthday = oldBirthday
             context.rollback()
             throw error
         }
@@ -62,7 +69,8 @@ private extension Person {
             id: storedPerson.id,
             name: storedPerson.name,
             colorHex: UInt(bitPattern: Int(storedPerson.colorHex)),
-            imageData: storedPerson.imageData
+            imageData: storedPerson.imageData,
+            birthday: storedPerson.birthday.flatMap(Birthday.init(code:))
         )
     }
 }
