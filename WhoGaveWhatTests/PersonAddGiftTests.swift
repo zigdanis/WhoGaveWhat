@@ -1,10 +1,7 @@
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
-/// "Add a gift" on a person's screen opens the sheet with that person already in it, and the
-/// swap button turns the gift around in one tap.
 @MainActor
 struct PersonAddGiftTests {
     private func sheetState(
@@ -21,21 +18,33 @@ struct PersonAddGiftTests {
         let analytics = RecordingAnalyticsGateway()
         let composition = try makeTestComposition(analytics: analytics)
 
-        composition.router.presentNewGift(from: .personDetail, personID: "maria")
+        let screen = UUID()
+        composition.router.personScreenAppeared(screen, personID: "maria")
+        composition.router.presentNewGift(from: .floatingButton)
 
         #expect(composition.router.giftSheet == .createWithPerson(personID: "maria"))
         #expect(composition.router.giftSheet?.mode == .create)
         #expect(analytics.events.last == .giftSheetOpened(mode: .create, source: .personDetail))
         #expect(analytics.events.last?.properties["source"] == .string("person_detail"))
+
+        // The same person open in another tab: its screen leaves after this one appeared.
+        let next = UUID()
+        composition.router.personScreenAppeared(next, personID: "maria")
+        composition.router.personScreenDisappeared(screen)
+        #expect(composition.router.visiblePersonID == "maria")
+
+        composition.router.personScreenDisappeared(next)
+        composition.router.presentNewGift(from: .floatingButton)
+        #expect(composition.router.giftSheet == .create)
+        #expect(analytics.events.last == .giftSheetOpened(mode: .create, source: .floatingButton))
     }
 
-    @Test func swapTurnsTheGiftAround() throws {
+    @Test func choosingThePersonFromTheOtherSideTurnsTheGiftAround() throws {
         let analytics = RecordingAnalyticsGateway()
         let composition = try makeTestComposition(selfPersonID: "anton")
         let state = sheetState(for: "maria", in: composition, analytics: analytics)
 
-        #expect(state.canSwapPeople)
-        state.swapPeople()
+        state.selectFace("anton", for: .giver)
 
         #expect(state.draft.fromID == "anton")
         #expect(state.draft.toID == "maria")
@@ -43,33 +52,34 @@ struct PersonAddGiftTests {
         #expect(analytics.events.last?.name == "gift_people_swapped")
     }
 
-    @Test func swapMovesASingleChosenSide() throws {
+    @Test func choosingTheOnlyPersonForTheEmptySideMovesThem() throws {
         let composition = try makeTestComposition(selfPersonID: nil)
         let state = sheetState(for: "maria", in: composition)
 
-        state.swapPeople()
+        state.selectFace("maria", for: .recipient)
 
         #expect(state.draft.fromID == nil)
         #expect(state.draft.toID == "maria")
     }
 
-    @Test func swapDoesNothingWithBothSidesEmpty() throws {
+    @Test func choosingSomeoneElseOrTheSamePersonIsNotASwap() throws {
         let analytics = RecordingAnalyticsGateway()
-        let composition = try makeTestComposition()
-        let state = AddGiftState(
-            route: .create, data: composition.data, suggestGift: composition.suggestGift, analytics: analytics)
+        let composition = try makeTestComposition(selfPersonID: "anton")
+        let state = sheetState(for: "maria", in: composition, analytics: analytics)
 
-        #expect(!state.canSwapPeople)
-        state.swapPeople()
+        state.selectFace("maria", for: .giver)
+        state.selectFace("igor", for: .recipient)
 
-        #expect(state.draft.fromID == nil && state.draft.toID == nil)
+        #expect(state.draft.fromID == "maria")
+        #expect(state.draft.toID == "igor")
         #expect(analytics.events.isEmpty)
     }
 
     @Test func aGiftSavedFromThePersonScreenStaysThere() throws {
         let composition = try makeTestComposition(selfPersonID: "anton")
         composition.router.tab = .people
-        composition.router.presentNewGift(from: .personDetail, personID: "maria")
+        composition.router.personScreenAppeared(UUID(), personID: "maria")
+        composition.router.presentNewGift(from: .floatingButton)
         let state = sheetState(for: "maria", in: composition)
         state.name = "Silk scarf"
 

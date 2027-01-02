@@ -18,8 +18,6 @@ enum InsightsLayout {
     }
 }
 
-/// Year summary, the balance with each person, and a two-person comparison.
-/// A wide window shows the summary and comparison beside the balances, which grow with every person.
 struct InsightsView: View {
     let composition: AppComposition
     @Environment(\.adaptiveLayout) private var layout
@@ -28,8 +26,29 @@ struct InsightsView: View {
     @State private var selection = InsightsPeopleSelection()
     @State private var picker: InsightsPickerSlot?
     @State private var width: CGFloat = 0
+    @State private var scrollPosition = ScrollPosition(edge: .top)
 
     var body: some View {
+        ScrollView {
+            content
+                .padding(.top, 4)
+                .padding(.bottom, 12)
+        }
+        .scrollPosition($scrollPosition)
+        .readableColumn(maxWidth: InsightsLayout.twoColumnMaxWidth)
+        .scrollIndicators(.hidden)
+        .softBottomScrollEdge()
+        .background(Color.appBackground)
+        .toolbar {
+            if years.count > 1 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    YearMenu(years: years, selection: yearBinding)
+                }
+            }
+        }
+    }
+
+    private var content: some View {
         Group {
             if data.gifts.isEmpty {
                 // Before the first gift every number would be zero, so one centred column leads to it instead.
@@ -53,12 +72,9 @@ struct InsightsView: View {
                     ScreenHeading(title: "Insights", topSpacing: ScreenHeading.scrollViewTopSpacing)
                     loadFailure
                     HStack(alignment: .top, spacing: InsightsLayout.columnSpacing) {
-                        VStack(alignment: .leading, spacing: 24) {
-                            summaryCard
-                            compareSection
-                        }
-                        .frame(maxWidth: .infinity)
-                        balancesSection
+                        compareSection
+                            .frame(maxWidth: .infinity)
+                        pairsSection
                             .frame(maxWidth: .infinity)
                     }
                 }
@@ -67,9 +83,8 @@ struct InsightsView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     ScreenHeading(title: "Insights", topSpacing: ScreenHeading.scrollViewTopSpacing, bottomSpacing: 0)
                     loadFailure
-                    summaryCard
-                    balancesSection
                     compareSection
+                    pairsSection
                 }
                 // The scroll view allows two columns' width, so a single column keeps the other tabs' width.
                 .frame(maxWidth: InsightsLayout.columnWidth)
@@ -98,16 +113,6 @@ struct InsightsView: View {
                 .padding(.horizontal, WelcomeMetrics.horizontalInset - InsightsLayout.horizontalPadding)
                 .padding(.top, 8)
         }
-    }
-
-    private var summaryCard: some View {
-        YearSummaryCard(
-            summary: useCase.summary(gifts: data.gifts, relativeTo: selfPerson?.id, year: year),
-            preferredCurrency: composition.defaultCurrency,
-            years: useCase.availableYears(gifts: data.gifts),
-            selectedYear: yearBinding,
-            onMarkSelf: { composition.router.tab = .people },
-            owner: selfPerson)
     }
 
     private func picker(for slot: InsightsPickerSlot, isPopover: Bool = false) -> InsightsPersonPicker {
@@ -145,11 +150,11 @@ struct InsightsView: View {
     private var data: AppData { composition.data }
     private var useCase: BuildInsightsUseCase { composition.buildInsights }
 
-    private var year: Int {
-        useCase.resolvedYear(selected: selectedYear, gifts: data.gifts)
-    }
+    private var years: [Int] { useCase.availableYears(gifts: data.gifts) }
 
-    private var yearBinding: Binding<Int> {
+    private var year: Int? { selectedYear.flatMap { years.contains($0) ? $0 : nil } }
+
+    private var yearBinding: Binding<Int?> {
         Binding(
             get: { year },
             set: { chosen in
@@ -159,13 +164,8 @@ struct InsightsView: View {
             })
     }
 
-    private var selfPerson: Person? {
-        data.selfPerson
-    }
-
     private func pickerTitle(for slot: InsightsPickerSlot) -> LocalizedStringResource {
         switch slot {
-        case .subject: "Balances for"
         case .compareA: "Person A"
         case .compareB: "Person B"
         }
@@ -173,11 +173,10 @@ struct InsightsView: View {
 
     private var selectionContext: InsightsPeopleSelection.Context {
         InsightsPeopleSelection.Context(
-            gifts: data.gifts, people: data.people, selfPersonID: data.selfPersonID, selectedYear: selectedYear,
+            gifts: data.gifts, people: data.people, selfPersonID: data.selfPersonID, selectedYear: year,
             insights: useCase)
     }
 
-    private var subject: Person? { selection.person(for: .subject, in: selectionContext) }
     private var compareA: Person? { selection.person(for: .compareA, in: selectionContext) }
     private var compareB: Person? { selection.person(for: .compareB, in: selectionContext) }
 
@@ -185,78 +184,58 @@ struct InsightsView: View {
         selection.person(for: slot, in: selectionContext)?.id
     }
 
-    // MARK: Balances
+    // MARK: Pairs
 
-    private var balancesSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(text: "Balance with each person")
-            if selfPerson == nil, let subject {
-                personButton(subject, caption: "Balances for", slot: .subject)
-                    .accessibilityIdentifier("insights.balances.subject")
-            }
-            balancesCard
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("insights.balances")
-    }
-
-    @ViewBuilder
-    private var balancesCard: some View {
-        let balances =
-            subject.map {
-                useCase.balances(gifts: data.gifts, people: data.people, relativeTo: $0.id, year: year)
-            } ?? []
-        Card {
-            if balances.isEmpty {
-                emptyBalancesText
-                    .font(Font.app(15, .regular)).foregroundColor(Color.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
-            } else {
+    private var pairsSection: some View {
+        let pairs = useCase.pairs(gifts: data.gifts, people: data.people, selfPersonID: data.selfPersonID, year: year)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Who with whom")
+                .font(Font.app(20, .bold)).foregroundStyle(Color.textPrimary)
+                .padding(.horizontal, 4)
+                .accessibilityAddTraits(.isHeader)
+            Card {
                 VStack(spacing: 0) {
-                    ForEach(balances) { balance in
-                        NavigationLink(value: balance.person.id) {
-                            BalanceRow(balance: balance, preferredCurrency: composition.defaultCurrency)
+                    ForEach(pairs) { pair in
+                        Button {
+                            composition.haptics.play(.selection)
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                selection.compare(pair.a.id, pair.b.id)
+                                scrollPosition.scrollTo(edge: .top)
+                            }
+                        } label: {
+                            PairRow(pair: pair)
                         }
                         .buttonStyle(.plain)
-                        if balance.id != balances.last?.id { RowDivider().padding(.leading, 14) }
+                        if pair.id != pairs.last?.id { RowDivider().padding(.leading, 90) }
                     }
                 }
             }
         }
-    }
-
-    private var emptyBalancesText: Text {
-        guard let subject else { return Text("No gifts in \(String(year))") }
-        return selfPerson == nil
-            ? Text("No gifts with \(subject.name) in \(String(year))")
-            : Text("No gifts of yours in \(String(year))")
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("insights.pairs")
     }
 
     // MARK: Comparison
 
     private var compareSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(text: "Compare two people")
-            Card {
-                VStack(alignment: .leading, spacing: 16) {
-                    if let a = compareA, let b = compareB {
-                        HStack(spacing: 8) {
-                            personButton(a, caption: "Person A", slot: .compareA)
-                                .accessibilityIdentifier("insights.compare.a")
-                            swapButton
-                            personButton(b, caption: "Person B", slot: .compareB)
-                                .accessibilityIdentifier("insights.compare.b")
-                        }
-                        comparisonDetails(useCase.comparison(gifts: data.gifts, a: a, b: b, year: year))
-                    } else {
-                        Text("Add two people to compare them")
-                            .font(Font.app(15, .regular)).foregroundColor(Color.textSecondary)
+        Card {
+            VStack(alignment: .leading, spacing: 18) {
+                if let a = compareA, let b = compareB {
+                    HStack(alignment: .top, spacing: 0) {
+                        personButton(a, caption: "Person A", slot: .compareA)
+                            .accessibilityIdentifier("insights.compare.a")
+                        swapButton
+                        personButton(b, caption: "Person B", slot: .compareB)
+                            .accessibilityIdentifier("insights.compare.b")
                     }
+                    comparisonDetails(useCase.comparison(gifts: data.gifts, a: a, b: b, year: year))
+                } else {
+                    Text("Add two people to compare them")
+                        .font(Font.app(15, .regular)).foregroundColor(Color.textSecondary)
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("insights.compare")
@@ -271,12 +250,13 @@ struct InsightsView: View {
             }
         } label: {
             Image(systemName: "arrow.left.arrow.right")
-                .font(.system(size: 14, weight: .semibold)).foregroundColor(Color.textSecondary)
-                .frame(width: 32, height: 44)
-                // Reach into the 8 pt gaps on both sides for a 44 pt target without narrowing the pickers.
-                .contentShape(Rectangle().inset(by: -6))
+                .font(.system(size: 16, weight: .semibold)).foregroundColor(Color.brand)
+                .frame(width: 46, height: 46)
+                .background(Circle().fill(Color.fillTrack))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .frame(height: AvatarSize.large.points)
         .accessibilityLabel("Swap people")
         .accessibilityIdentifier("insights.compare.swap")
     }
@@ -291,17 +271,17 @@ struct InsightsView: View {
                 color: Color.received)
             // Values in different currencies cannot be set against each other, so the bar shows only
             // when every gift between the two is in the same currency.
-            if let values = comparison.comparableValues {
+            if let values = CurrencyAmounts.comparable(comparison.aToBValue, comparison.bToAValue) {
                 PairBar(
-                    first: values.aToB,
-                    second: values.bToA,
+                    first: values.0,
+                    second: values.1,
                     firstColor: Color.given,
                     secondColor: Color.received)
             }
             RowDivider()
             HStack {
-                Text("Net for \(comparison.a.name)")
-                    .font(Font.app(15, .semibold)).foregroundColor(Color.textPrimary)
+                Text("Balance — \(comparison.a.name)")
+                    .font(Font.app(16, .semibold)).foregroundColor(Color.textPrimary)
                 Spacer(minLength: 8)
                 NetBadge(net: comparison.net, preferredCurrency: composition.defaultCurrency)
             }
@@ -319,9 +299,9 @@ struct InsightsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 2) {
                 AmountsText(amounts: value, preferred: composition.defaultCurrency, alignment: .trailing)
-                    .font(Font.app(15, .semibold, rounded: true)).foregroundColor(Color.textPrimary)
+                    .font(Font.app(18, .bold, rounded: true)).foregroundColor(color)
                 Text(verbatim: LocalizedCount.gifts(count))
-                    .font(Font.app(12, .regular)).foregroundColor(Color.textSecondary)
+                    .font(Font.app(13, .regular)).foregroundColor(Color.textSecondary)
             }
             .fixedSize(horizontal: true, vertical: false)
         }
@@ -332,28 +312,24 @@ struct InsightsView: View {
         Button {
             picker = slot
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(caption)
-                    .font(Font.app(12, .regular)).foregroundColor(Color.textSecondary)
-                HStack(spacing: 8) {
-                    AvatarView(person: person, size: .compact)
+            VStack(spacing: 10) {
+                AvatarView(person: person, size: .large)
+                HStack(spacing: 6) {
                     Text(person.name)
-                        .font(Font.app(15, .semibold)).foregroundColor(Color.textPrimary)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .font(Font.app(16, .semibold)).foregroundColor(Color.textPrimary)
+                        .multilineTextAlignment(.center)
+                        // One long word shrinks instead of breaking in the middle.
+                        .lineLimit(person.name.contains(" ") ? 3 : 1)
+                        .minimumScaleFactor(0.6)
                     Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 11, weight: .semibold)).foregroundColor(Color.textTertiary)
+                        .font(.system(size: 11, weight: .semibold)).foregroundColor(Color.textSecondary)
                 }
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                Color.fillTrack,
-                in: RoundedRectangle(cornerRadius: DesignMetrics.radiusMedium, style: .continuous)
-            )
+            .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text("\(Text(caption)): \(person.name)"))
         .popover(isPresented: popoverIsPresented(for: slot)) {
             picker(for: slot, isPopover: true)
                 .pickerPopoverFrame(height: PickerPopover.listHeight(rows: data.people.count))
@@ -361,32 +337,25 @@ struct InsightsView: View {
     }
 }
 
-private struct BalanceRow: View {
-    let balance: PersonBalance
-    /// Listed first when the balance is in several currencies.
-    let preferredCurrency: SupportedCurrency
+private struct PairRow: View {
+    let pair: GiftPair
 
     var body: some View {
         HStack(spacing: 12) {
-            AvatarView(person: balance.person, size: .compact)
+            HStack(spacing: -10) {
+                AvatarView(person: pair.a, size: .compact)
+                AvatarView(person: pair.b, size: .compact)
+                    .overlay { Circle().strokeBorder(Color.surface, lineWidth: 2).padding(-2) }
+            }
             VStack(alignment: .leading, spacing: 2) {
-                Text(balance.person.name)
-                    .font(Font.app(16, .semibold)).foregroundColor(Color.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(
-                    "Received \(LocalizedCount.gifts(balance.receivedCount)) · Given \(LocalizedCount.gifts(balance.givenCount))"
-                )
-                .font(Font.app(13, .regular)).foregroundColor(Color.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+                Text("\(pair.a.name) and \(pair.b.name)")
+                    .font(Font.app(16, .semibold)).foregroundStyle(Color.textPrimary)
+                Text(verbatim: LocalizedCount.gifts(pair.giftCount))
+                    .font(Font.app(13, .regular)).foregroundStyle(Color.textSecondary)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .trailing, spacing: 3) {
-                CountBalanceBadge(net: balance.countNet)
-                AmountsText(amounts: balance.net, preferred: preferredCurrency, signed: true, alignment: .trailing)
-                    .font(Font.app(12, .regular, rounded: true)).foregroundColor(Color.textSecondary)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
+            Chevron()
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .contentShape(Rectangle())

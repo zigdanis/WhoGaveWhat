@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
 private let day: TimeInterval = 86_400

@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
 private struct TestStoreError: Error {}
@@ -42,10 +41,12 @@ private final class ScriptedPeopleGateway: PeopleGateway {
         if let loadError { throw loadError }
         return PeopleSnapshot(people: people)
     }
-    func createPerson(id: String, name: String, colorHex: UInt, sortIndex: Int) throws {
-        people.append(Person(id: id, name: name, colorHex: colorHex))
+    func createPerson(
+        id: String, name: String, colorHex: UInt, sortIndex: Int, imageData: Data?, birthday: Birthday?
+    ) throws {
+        people.append(Person(id: id, name: name, colorHex: colorHex, imageData: imageData, birthday: birthday))
     }
-    func updatePerson(id: String, name: String, imageData: Data?) throws {}
+    func updatePerson(id: String, name: String, imageData: Data?, birthday: Birthday?) throws {}
     func deletePerson(id: String) throws { people.removeAll { $0.id == id } }
 }
 
@@ -187,7 +188,7 @@ struct DataLoadRecoveryTests {
         // While the store keeps failing, every change is refused instead of trusting the old snapshot.
         #expect(composition.createPerson(name: "Dana", source: .peopleTab) == nil)
         #expect(throws: StaleSnapshotError.self) {
-            try composition.updatePerson(id: "me", name: "Me", imageData: nil)
+            try composition.updatePerson(id: "me", PersonDraft(name: "Me"))
         }
         // A refused save is a failed save: the sheet keeps the draft and shows the error.
         analytics.events.removeAll()
@@ -209,6 +210,10 @@ struct DataLoadRecoveryTests {
 
         // Once loading works again, the change runs against the fresh snapshot: no second Dana.
         people.loadError = nil
+        #expect(throws: PersonUpdateError.duplicateName) {
+            try composition.addPerson(
+                PersonDraft(name: "Dana", birthday: Birthday(month: 5, day: 12)), source: .peopleTab)
+        }
         #expect(composition.createPerson(name: "Dana", source: .peopleTab) == "dana")
         #expect(people.people.map(\.id) == storedPeople)
         #expect(!composition.data.isLoadFailing)
@@ -330,10 +335,11 @@ struct DataLoadRecoveryTests {
         let people = ScriptedPeopleGateway(people: [person("ann")])
         let (composition, preferences) = makeComposition(gifts: gifts, people: people, analytics: analytics)
 
+        let draft = PersonDraft(name: "Me", birthday: Birthday(month: 5, day: 12), isSelf: true)
         // "Add yourself": the person is stored, then every reload fails, so they cannot become "me".
         gifts.loadError = TestStoreError()
         #expect(throws: StaleSnapshotError.self) {
-            try composition.addPerson(name: "Me", source: .peopleWelcome, asSelf: true)
+            try composition.addPerson(draft, source: .peopleWelcome)
         }
         let stored = people.people.first { $0.name == "Me" }
         #expect(stored != nil)
@@ -341,7 +347,7 @@ struct DataLoadRecoveryTests {
 
         // Saving the sheet again once loading works finds the same person and makes them "me".
         gifts.loadError = nil
-        let retried = try? composition.addPerson(name: "Me", source: .peopleWelcome, asSelf: true)
+        let retried = try? composition.addPerson(draft, source: .peopleWelcome)
         #expect(retried == stored?.id)
         #expect(people.people.filter { $0.name == "Me" }.count == 1)
         #expect(composition.data.selfPersonID == stored?.id)
@@ -359,7 +365,7 @@ struct DataLoadRecoveryTests {
         let people = ScriptedPeopleGateway(people: [person("ann")])
         let (composition, preferences) = makeComposition(gifts: gifts, people: people)
 
-        let id = try composition.addPerson(name: "Bob", source: .peopleTab, asSelf: false)
+        let id = try composition.addPerson(PersonDraft(name: "Bob"), source: .peopleTab)
         #expect(people.people.contains { $0.id == id && $0.name == "Bob" })
         #expect(composition.data.selfPersonID == nil)
         #expect(preferences.selfPersonID == nil)
@@ -371,7 +377,7 @@ struct DataLoadRecoveryTests {
         let (composition, _) = makeComposition(gifts: gifts, people: people)
 
         #expect(throws: CocoaError.self) {
-            try composition.addPerson(name: "   ", source: .peopleWelcome, asSelf: true)
+            try composition.addPerson(PersonDraft(name: "   ", isSelf: true), source: .peopleWelcome)
         }
         #expect(people.people.count == 1)
         #expect(composition.data.selfPersonID == nil)

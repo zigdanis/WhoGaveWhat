@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
 /// Storing agents' changes: what the app fills in, and the one save that writes them.
@@ -9,6 +8,7 @@ struct JournalUpdateTests {
     private typealias Samples = JournalSamples
 
     private static let photo = Data([0xFF, 0xD8, 0xFF, 0x01])
+    private static let birthday = Birthday(month: 5, day: 12)
 
     private let store: SwiftDataStore
     private let people: SwiftDataPeopleGateway
@@ -21,7 +21,7 @@ struct JournalUpdateTests {
         for (index, name) in ["Anna", "Boris", "Clara"].enumerated() {
             try people.createPerson(id: name.lowercased(), name: name, colorHex: 0x12805C, sortIndex: index)
         }
-        try people.updatePerson(id: "anna", name: "Anna", imageData: Self.photo)
+        try people.updatePerson(id: "anna", name: "Anna", imageData: Self.photo, birthday: Self.birthday)
         try gifts.save(gift("book", from: "anna", to: "boris"))
         try gifts.save(gift("tea", from: "clara", to: "anna"))
     }
@@ -82,7 +82,7 @@ struct JournalUpdateTests {
 
     // MARK: - Storing
 
-    @Test func changesAreStoredWithThePhotoAndTheOrderKept() throws {
+    @Test func changesAreStoredWithThePhotoBirthdayAndOrderKept() throws {
         try apply([
             Samples.change("vera", Samples.person("Vera")), Samples.change("anna", Samples.person("Anna Maria", colorHex: 0x112233)),
             Samples.change("atlas", Samples.gift("Atlas", from: "vera", to: "anna")),
@@ -91,6 +91,7 @@ struct JournalUpdateTests {
         let stored = try people.loadPeople().people
         #expect(stored.map(\.name) == ["Anna Maria", "Boris", "Clara", "Vera"])
         #expect(stored[0].imageData == Self.photo)
+        #expect(stored[0].birthday == Self.birthday)
         #expect(stored[0].colorHex == 0x112233)
         let books = try #require(try gifts.loadGifts().first { $0.id == "book" })
         #expect([books.name, books.giverID, books.recipientID] == ["Books", "boris", "vera"])

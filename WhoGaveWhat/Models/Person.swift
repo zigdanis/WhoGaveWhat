@@ -5,15 +5,24 @@ struct Person: Identifiable, Hashable {
     let name: String
     let colorHex: UInt
     let imageData: Data?
+    let birthday: Birthday?
 
-    init(id: String, name: String, colorHex: UInt, imageData: Data? = nil) {
+    init(id: String, name: String, colorHex: UInt, imageData: Data? = nil, birthday: Birthday? = nil) {
         self.id = id
         self.name = name
         self.colorHex = colorHex
         self.imageData = imageData
+        self.birthday = birthday
     }
 }
 
 struct PeopleSnapshot: Equatable {
     let people: [Person]
+}
+
+struct PersonDraft: Equatable {
+    var name = ""
+    var imageData: Data?
+    var birthday: Birthday?
+    var isSelf = false
 }

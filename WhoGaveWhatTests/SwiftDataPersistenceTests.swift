@@ -2,7 +2,6 @@ import Foundation
 import SwiftData
 import Testing
 import UIKit
-
 @testable import WhoGaveWhat
 
 @MainActor
@@ -161,7 +160,7 @@ struct SwiftDataPersistenceTests {
         )
         #expect(try savedPeople() == [Person(id: "friend", name: "Friend", colorHex: 0x123456)])
 
-        try gateway.updatePerson(id: "friend", name: "Best Friend", imageData: nil)
+        try gateway.updatePerson(id: "friend", name: "Best Friend", imageData: nil, birthday: nil)
         #expect(try savedPeople() == [Person(id: "friend", name: "Best Friend", colorHex: 0x123456)])
 
         try gateway.deletePerson(id: "friend")
@@ -174,14 +173,30 @@ struct SwiftDataPersistenceTests {
         try gateway.createPerson(id: "friend", name: "Friend", colorHex: 0x123456, sortIndex: 0)
         let imageData = Data([0, 1, 2, 3])
 
-        try gateway.updatePerson(id: "friend", name: "Friend", imageData: imageData)
+        try gateway.updatePerson(id: "friend", name: "Friend", imageData: imageData, birthday: nil)
         #expect(try gateway.loadPeople().people.first?.imageData == imageData)
 
         let relaunchedContext = ModelContext(store.container)
         #expect(try SwiftDataPeopleGateway(context: relaunchedContext).loadPeople().people.first?.imageData == imageData)
 
-        try gateway.updatePerson(id: "friend", name: "Friend", imageData: nil)
+        try gateway.updatePerson(id: "friend", name: "Friend", imageData: nil, birthday: nil)
         #expect(try gateway.loadPeople().people.first?.imageData == nil)
+    }
+
+    @Test func peopleGatewayPersistsAndClearsTheBirthday() throws {
+        let store = try SwiftDataStore(inMemory: true)
+        let gateway = SwiftDataPeopleGateway(context: store.context)
+        func savedBirthday() throws -> Birthday? {
+            try SwiftDataPeopleGateway(context: ModelContext(store.container)).loadPeople().people.first?.birthday
+        }
+        let leapDay = Birthday(month: 2, day: 29)
+
+        try gateway.createPerson(
+            id: "friend", name: "Friend", colorHex: 0x123456, sortIndex: 0, imageData: nil, birthday: leapDay)
+        #expect(try savedBirthday() == leapDay)
+
+        try gateway.updatePerson(id: "friend", name: "Friend", imageData: nil, birthday: nil)
+        #expect(try savedBirthday() == nil)
     }
 
     @Test func unseededMemoryStoreStartsEmptyAndUsesNewNamespace() throws {
@@ -202,7 +217,7 @@ struct SwiftDataPersistenceTests {
         try giftGateway.save(
             makeGift(id: "legacy-gift", giverID: "you", recipientID: "friend")
         )
-        try peopleGateway.updatePerson(id: "you", name: "Alex", imageData: nil)
+        try peopleGateway.updatePerson(id: "you", name: "Alex", imageData: nil, birthday: nil)
         try giftGateway.deleteGift(id: "legacy-gift")
 
         let relaunchedContext = ModelContext(store.container)

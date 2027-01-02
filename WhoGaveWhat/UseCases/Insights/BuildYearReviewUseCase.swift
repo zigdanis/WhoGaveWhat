@@ -96,8 +96,8 @@ struct BuildYearReviewUseCase {
     }
 
     private func directions(gifts: [Gift], viewpointID: String, year: Int) -> YearReview.Directions {
-        let summary = insights.summary(gifts: gifts, relativeTo: viewpointID, year: year)
-        return YearReview.Directions(receivedCount: summary.receivedCount, givenCount: summary.givenCount)
+        let history = PersonGiftHistory(personID: viewpointID, gifts: insights.gifts(gifts, in: year))
+        return YearReview.Directions(receivedCount: history.received.count, givenCount: history.given.count)
     }
 
     /// The people whose IDs come up most, highest count first; among equals, by name.

@@ -54,7 +54,7 @@ private struct TabRootTitle: ViewModifier {
             .navigationTitle(title)
             // The title still names the window, the back button's menu and VoiceOver's screen change. A large
             // title ignores `toolbar(removing:)`, so the bar switches to inline first.
-            .navigationBarTitleDisplayMode(layout.isRegularWidth ? .inline : .automatic)
+            .toolbarTitleDisplayMode(layout.isRegularWidth ? .inline : .tabRoot)
             .toolbar(removing: layout.isRegularWidth ? .title : nil)
     }
 }

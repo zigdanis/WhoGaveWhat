@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
 /// A gift saved before the model answered still gets its icon: the request outlives the sheet.

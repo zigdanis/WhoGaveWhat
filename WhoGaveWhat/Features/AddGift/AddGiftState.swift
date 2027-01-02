@@ -56,13 +56,19 @@ final class AddGiftState {
         }
     }
 
-    /// True when at least one side is chosen, so swapping would change something.
-    var canSwapPeople: Bool { draft.fromID != nil || draft.toID != nil }
-
-    /// Turns the gift around: the giver becomes the recipient and back.
-    func swapPeople() {
-        guard canSwapPeople else { return }
-        (draft.fromID, draft.toID) = (draft.toID, draft.fromID)
+    func selectFace(_ id: String, for role: PersonPickerRole) {
+        let (current, other) = role == .giver ? (draft.fromID, draft.toID) : (draft.toID, draft.fromID)
+        guard id != current else { return }
+        let isSwap = id == other
+        switch role {
+        case .giver: draft.fromID = id
+        case .recipient: draft.toID = id
+        }
+        guard isSwap else { return }
+        switch role {
+        case .giver: draft.toID = current
+        case .recipient: draft.fromID = current
+        }
         analytics.track(.giftPeopleSwapped)
     }
 
@@ -104,9 +110,6 @@ final class AddGiftState {
 
     /// True while the shown value is the inferred estimate rather than something the user entered.
     var showsEstimate: Bool { draft.price.showsEstimate }
-
-    /// The value the gift would be saved with, if any: the user's, or else the estimate.
-    var effectiveValue: Int? { draft.price.shownValue }
 
     var valueText: String {
         get { draft.price.text }

@@ -1,10 +1,5 @@
 import Foundation
 
-/// Which part of a person's history the person screen lists. The raw values are the filter's keys.
-enum PersonGiftFilter: String, CaseIterable {
-    case all, received, given
-}
-
 /// A person's gift history: every gift they gave or received, newest first, split by direction
 /// as seen by that person.
 struct PersonGiftHistory {
@@ -23,15 +18,6 @@ struct PersonGiftHistory {
             .sorted(by: Gift.newestFirst)
         received = all.filter { $0.direction(relativeTo: personID) == .received }
         given = all.filter { $0.direction(relativeTo: personID) == .given }
-    }
-
-    /// The gifts the filter shows, newest first.
-    func gifts(for filter: PersonGiftFilter) -> [Gift] {
-        switch filter {
-        case .all: all
-        case .received: received
-        case .given: given
-        }
     }
 }
 

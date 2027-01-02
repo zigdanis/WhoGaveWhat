@@ -18,8 +18,7 @@ There are four sets:
   fastlane 2.241.1 or later (`APP_IPHONE_DUO`).
 - **13" iPad** (`ipad_NN_slug.png`, 2064×2752, portrait) on iPad Pro 13-inch (M5). Apple requires it once
   the app runs on iPad and scales it down for the smaller iPads. In regular width the app shows its iPad layout:
-  "Add a gift" in the toolbar, Save in the form's header, pickers as popovers and Insights in two columns, so the
-  set shows the comparison on the Insights shot and has no separate compare shot. fastlane files 2064×2752 under
+  "Add a gift" in the toolbar, Save in the form's header, and pickers as popovers. fastlane files 2064×2752 under
   the 13-inch display type (`APP_IPAD_PRO_3GEN_129`).
 
 fastlane `deliver` sorts each language folder's files into sets by pixel size, in file name order.

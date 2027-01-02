@@ -16,11 +16,12 @@ enum GiftSheetMode: String, Equatable {
 /// Which control opened the gift sheet.
 enum GiftSheetSource: String, Equatable {
     case welcomeCard = "welcome_card"
+    /// The add button in the tab bar, a floating button before the redesign.
     case floatingButton = "floating_button"
     case toolbarButton = "toolbar_button"
     case giftDetail = "gift_detail"
     case insightsWelcome = "insights_welcome"
-    /// The floating or toolbar button on a person's screen.
+    /// The tab bar or toolbar button over a person's screen.
     case personDetail = "person_detail"
 }
 
@@ -141,7 +142,6 @@ enum AnalyticsEvent: Equatable {
     case giftSuggestionCompleted(
         provider: SuggestionProvider, hasIcon: Bool, hasPrice: Bool, latencyMilliseconds: Int, afterSave: Bool = false)
     case occasionAdded
-    /// The swap button turned the gift's giver and recipient around.
     case giftPeopleSwapped
     /// Save was tapped with a complete form; `giftSaved` or `giftSaveFailed` follows.
     case giftSaveAttempted(mode: GiftSheetMode)

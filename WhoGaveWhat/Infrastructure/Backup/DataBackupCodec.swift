@@ -7,7 +7,8 @@ import Foundation
 /// ```json
 /// {"format": "whogavewhat-backup", "version": 1, "createdAt": "…", "appVersion": "1.3.0", "device": "iPhone",
 ///  "preferences": {"defaultCurrency": "RUB", "selfPersonID": "anton"},
-///  "people": [{"id": "anton", "name": "Anton", "colorHex": 1185308, "sortIndex": 0, "photo": "<base64>"}],
+///  "people": [{"id": "anton", "name": "Anton", "colorHex": 1185308, "sortIndex": 0, "photo": "<base64>",
+///              "birthday": "04-03"}],
 ///  "gifts": [{"id": "g1", "giverID": "maria", "recipientID": "anton", "currency": "RUB", …}]}
 /// ```
 /// A person's photo is either inline (`photo`, base64) or, in the iCloud backup, a separate file named by
@@ -39,7 +40,7 @@ enum DataBackupCodec {
         let people = backup.people.map { person -> PersonRecord in
             var record = PersonRecord(
                 id: person.id, name: person.name, colorHex: person.colorHex, sortIndex: person.sortIndex,
-                photo: nil, photoFile: nil)
+                photo: nil, photoFile: nil, birthday: person.birthday?.code)
             if let photo = person.photo {
                 switch storage {
                 case .inline:
@@ -99,7 +100,7 @@ enum DataBackupCodec {
             }
             return DataBackup.Person(
                 id: record.id, name: record.name, colorHex: record.colorHex, sortIndex: record.sortIndex,
-                photo: photoData)
+                photo: photoData, birthday: record.birthday.flatMap(Birthday.init(code:)))
         }
         return try DataBackup(
             createdAt: file.createdAt,
@@ -208,6 +209,7 @@ enum DataBackupCodec {
         let sortIndex: Int
         var photo: Data?
         var photoFile: String?
+        let birthday: String?
     }
 
     private struct GiftRecord: Codable {

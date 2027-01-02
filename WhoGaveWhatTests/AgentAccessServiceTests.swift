@@ -2,7 +2,6 @@ import AuthenticationServices
 import CryptoKit
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
 // MARK: - Fakes
@@ -805,7 +804,7 @@ struct AgentAccessCompositionTests {
         let app = try await makeSignedInApp()
         let gift = try #require(app.data.gifts.first)
         let someone = try #require(app.data.people.first { $0.id != SwiftDataStore.seedSelfPersonID })
-        try app.updatePerson(id: someone.id, name: someone.name, imageData: Data([0xFF, 0xD8]))
+        try app.updatePerson(id: someone.id, PersonDraft(name: someone.name, imageData: Data([0xFF, 0xD8])))
         server.agentChanges(
             Samples.change(someone.id, Samples.person("Renamed"), at: .max / 2),
             Samples.change("vera", Samples.person("Vera", colorHex: nil), at: 1), Samples.deletion(gift.id, .gift, at: .max / 2),

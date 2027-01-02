@@ -24,20 +24,6 @@ extension View {
         }
     }
 
-    /// Interactive Liquid Glass in `shape` on iOS 26+; a regular-material `shape`
-    /// filled with `tint` (when set) on iOS 18.
-    @ViewBuilder
-    func glassSurface(in shape: some Shape, tint: Color? = nil) -> some View {
-        if #available(iOS 26.0, *) {
-            glassEffect(.regular.tint(tint).interactive(), in: shape)
-        } else {
-            background {
-                shape.fill(.regularMaterial)
-                if let tint { shape.fill(tint) }
-            }
-        }
-    }
-
     /// Soft bottom scroll-edge effect on iOS 26+; no-op on iOS 18.
     @ViewBuilder
     func softBottomScrollEdge() -> some View {
@@ -66,5 +52,26 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+extension TabRole {
+    /// A round button apart from the other tabs. On iOS 26 the search tab looks that way; on iOS 18 it is an
+    /// ordinary last tab.
+    static var standout: TabRole {
+        if #available(iOS 27.0, *) { .prominent } else { .search }
+    }
+
+    /// The round button shows no title.
+    static var drawsStandoutAsButton: Bool {
+        if #available(iOS 26.0, *) { true } else { false }
+    }
+}
+
+extension ToolbarTitleDisplayMode {
+    /// A large title in one row with the bar buttons. Before iOS 26 a long title runs under the buttons
+    /// there, so it keeps its own row.
+    static var tabRoot: ToolbarTitleDisplayMode {
+        if #available(iOS 26, *) { .inlineLarge } else { .large }
     }
 }

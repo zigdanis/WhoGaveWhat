@@ -1,7 +1,6 @@
 import Foundation
 import SwiftData
 import Testing
-
 @testable import WhoGaveWhat
 
 // MARK: - Fixtures
@@ -298,15 +297,34 @@ struct JournalArchiveGatewayTests {
         let backup = BackupSamples.backup()
         try gateway.restore(backup)
         // As after a sign-in on a new phone: the server brought the people and the gifts, but it has no photos.
-        try people.updatePerson(id: "p-anna", name: "Anna", imageData: nil)
+        try people.updatePerson(id: "p-anna", name: "Anna", imageData: nil, birthday: nil)
         let summary = try gateway.restore(backup)
         #expect(summary.photosAdded == 1 && summary.addedAnything)
         #expect(!store.context.hasChanges)
         #expect(try gateway.loadArchive().people == backup.people)
 
-        try people.updatePerson(id: "p-anna", name: "Anna", imageData: BackupSamples.otherPhoto)
+        try people.updatePerson(id: "p-anna", name: "Anna", imageData: BackupSamples.otherPhoto, birthday: nil)
         #expect(try !gateway.restore(backup).addedAnything)
         #expect(try gateway.loadArchive().people.first { $0.id == "p-anna" }?.photo == BackupSamples.otherPhoto)
+    }
+
+    @Test func someoneWithoutABirthdayGetsItBackAndNobodysBirthdayIsReplaced() throws {
+        let store = try SwiftDataStore(inMemory: true)
+        let gateway = SwiftDataJournalArchiveGateway(context: store.context)
+        let people = SwiftDataPeopleGateway(context: store.context)
+        var anna = BackupSamples.person("p-anna", "Anna", sortIndex: 0)
+        anna.birthday = Birthday(month: 5, day: 12)
+        let backup = BackupSamples.backup(people: [anna], gifts: [])
+        #expect(try DataBackupCodec.decode(DataBackupCodec.encode(backup, photos: .inline).json) == backup)
+
+        try people.createPerson(id: "p-anna", name: "Anna", colorHex: 0x12805C, sortIndex: 0)
+        #expect(try gateway.restore(backup).birthdaysAdded == 1)
+        #expect(try people.loadPeople().people.first?.birthday == anna.birthday)
+
+        let newYear = Birthday(month: 1, day: 1)
+        try people.updatePerson(id: "p-anna", name: "Anna", imageData: nil, birthday: newYear)
+        #expect(try !gateway.restore(backup).addedAnything)
+        #expect(try people.loadPeople().people.first?.birthday == newYear)
     }
 
     @Test func aGiftBetweenTwoBackupPeopleWhoAreOnePersonHereIsSkipped() throws {

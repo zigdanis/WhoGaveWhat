@@ -1,7 +1,8 @@
 import Foundation
 
 /// A person or a gift as the phone and the server exchange it (`journal-worker/README.md` has the contract):
-/// without the photo and the place in the People list, the date as a calendar day, times in whole milliseconds.
+/// without the photo, the birthday and the place in the People list, the date as a calendar day, times in whole
+/// milliseconds.
 /// Two records that are equal here need no sync, whatever finer detail the phone keeps.
 enum JournalRecord: Codable, Equatable, Sendable {
     case person(Person)

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Everything the user entered, as one value: the people with their photos and order, every gift with
+/// Everything the user entered, as one value: the people with their photos, birthdays and order, every gift with
 /// its own currency, and the preferences that refer to them. The iCloud backup and the exported file
 /// both hold one; restoring adds it to the journal without changing or deleting what is already there.
 struct DataBackup: Equatable, Sendable {
@@ -11,6 +11,7 @@ struct DataBackup: Equatable, Sendable {
         /// The person's place in the People list, which the domain `Person` does not carry.
         let sortIndex: Int
         let photo: Data?
+        var birthday: Birthday?
     }
 
     typealias Gift = WhoGaveWhat.Gift
@@ -87,6 +88,8 @@ struct DataRestoreSummary: Equatable {
     var giftsAdded = 0
     /// Photos given to people who were already here without one.
     var photosAdded = 0
+    /// Birthdays given to people who were already here without one.
+    var birthdaysAdded = 0
     /// Backup gifts between two backup people who are one person here (same name), so they cannot be added.
     var giftsWithoutPlace = 0
     /// Whether the journal was empty, so the backup's preferences were applied too.
@@ -95,5 +98,5 @@ struct DataRestoreSummary: Equatable {
     /// matched one by name; nil when the backup has none.
     var restoredSelfPersonID: String?
 
-    var addedAnything: Bool { peopleAdded > 0 || giftsAdded > 0 || photosAdded > 0 }
+    var addedAnything: Bool { peopleAdded > 0 || giftsAdded > 0 || photosAdded > 0 || birthdaysAdded > 0 }
 }

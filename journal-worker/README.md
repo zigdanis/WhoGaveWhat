@@ -15,7 +15,7 @@ the account subdomain makes every existing passkey useless.
 - **Records are encrypted before they get here.** The database never has a name, a gift or a key to them, so nobody with
   access to it can read a journal. See [Encryption](#encryption).
 - **An agent gets in only through its person:** with their passkey on `/authorize`, or with a key they made in the app.
-- **Photos never leave the phone.** Logs never contain names, gifts, tokens or account IDs.
+- **Photos and birthdays never leave the phone.** Logs never contain names, gifts, tokens or account IDs.
 - **Agents have full access** while access is on, including deleting a person together with their gifts, as the app
   does. Nothing deleted is kept: only the ID stays, so the deletion reaches the phone.
 

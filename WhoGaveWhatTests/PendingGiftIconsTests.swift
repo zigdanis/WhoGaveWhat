@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
 /// The **Late icon** rules through `PendingGiftIcons` alone: what a gift still waits for after a save,

@@ -25,7 +25,7 @@ enum AddGiftStart {
     }
 
     /// From a person's screen the person is usually the giver and the viewpoint ("This is me") the recipient;
-    /// on the viewpoint's own screen they are the recipient. The swap button turns either around. A person
+    /// on the viewpoint's own screen they are the recipient. A person
     /// who no longer exists leaves the new gift blank.
     static func prefilled(
         personID: String,

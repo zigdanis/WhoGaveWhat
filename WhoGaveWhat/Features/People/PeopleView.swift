@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// Everyone you track as one flat alphabetical list, as a native `List` so a person can be swiped away.
-/// Deleting a person is irreversible and also wipes every gift they gave or
-/// received, so it's gated behind a big, hard-to-miss warning.
+/// Deleting a person is irreversible and also wipes every gift they gave or received, so it is gated behind a
+/// big, hard-to-miss warning.
 struct PeopleView: View {
     let composition: AppComposition
     @State private var addMode: PersonAddMode?
-    @Environment(\.adaptiveLayout) private var layout
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         List {
@@ -21,8 +20,14 @@ struct PeopleView: View {
                 )
                 .welcomeListSection(bottomPadding: 24)
             } else {
-                ForEach(composition.buildInsights.alphabetical(composition.data.people)) { person in
-                    personRow(person)
+                birthdays
+                Section {
+                    let balances = balancesByPersonID
+                    ForEach(sortedPeople) { person in
+                        personRow(person, balance: balances[person.id])
+                    }
+                } header: {
+                    if !isEmpty { listHeader("Everyone") }
                 }
             }
         }
@@ -31,29 +36,28 @@ struct PeopleView: View {
         .scrollContentBackground(.hidden)
         .softBottomScrollEdge()
         .background(Color.appBackground)
-        .safeAreaInset(edge: .bottom) {
-            // The welcome card carries the only add actions until the first person.
-            if !layout.placesAddActionInToolbar, !isEmpty {
-                FloatingActionButton(title: "Add person") { addMode = .person }
-                    .accessibilityIdentifier("people.add-person")
-            }
-        }
         .toolbar {
-            if layout.placesAddActionInToolbar, !isEmpty {
-                ToolbarItem(placement: .primaryAction) {
-                    ToolbarAddButton(title: "Add person") { addMode = .person }
-                        .accessibilityIdentifier("people.add-person")
+            // The welcome card carries the only add actions until the first person.
+            if !isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        composition.haptics.play(.softImpact)
+                        addMode = .person
+                    } label: {
+                        Label("Add person", systemImage: "person.badge.plus")
+                    }
+                    .tint(Color.brand)
+                    .accessibilityIdentifier("people.add-person")
                 }
             }
         }
         .sheet(item: $addMode) { mode in
             PersonEditorSheet(
                 title: mode == .yourself ? "Add yourself" : "Add person",
-                initialName: "",
-                showsPhoto: false,
+                initialDraft: PersonDraft(isSelf: mode == .yourself),
                 onCancel: { addMode = nil },
-                onSave: { name, _ in
-                    try composition.addPerson(name: name, source: mode.source, asSelf: mode == .yourself)
+                onSave: { draft in
+                    try composition.addPerson(draft, source: mode.source)
                     addMode = nil
                 }
             )
@@ -67,15 +71,87 @@ struct PeopleView: View {
         composition.data.people.isEmpty
     }
 
-    private func personRow(_ person: Person) -> some View {
+    private var selfID: String? { composition.data.selfPerson?.id }
+
+    private var sortedPeople: [Person] {
+        let people = composition.buildInsights.alphabetical(composition.data.people)
+        return people.filter { $0.id == selfID } + people.filter { $0.id != selfID }
+    }
+
+    private var balancesByPersonID: [String: PersonBalance] {
+        guard let selfID else { return [:] }
+        let balances = composition.buildInsights.balances(
+            gifts: composition.data.gifts, people: composition.data.people, relativeTo: selfID, year: nil)
+        return Dictionary(uniqueKeysWithValues: balances.map { ($0.id, $0) })
+    }
+
+    private func listHeader(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(Font.app(14, .semibold)).foregroundStyle(Color.textSecondary)
+            .textCase(nil)
+    }
+
+    // MARK: Birthdays
+
+    @ViewBuilder
+    private var birthdays: some View {
+        let upcoming = composition.data.people.upcomingBirthdays(from: composition.today, excluding: selfID).prefix(3)
+        if !upcoming.isEmpty {
+            Section {
+                let layout =
+                    dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+                layout {
+                    ForEach(upcoming, id: \.person.id) { person, birthday, _ in
+                        PushButton(value: person.id) {
+                            birthdayLabel(person, birthday)
+                        }
+                        .accessibilityIdentifier("people.birthday.\(person.id)")
+                    }
+                }
+                .padding(.vertical, 8)
+                .listRowInsets(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8))
+            } header: {
+                listHeader("Birthday soon")
+            }
+        }
+    }
+
+    private func birthdayLabel(_ person: Person, _ birthday: Birthday) -> some View {
+        VStack(spacing: 2) {
+            AvatarView(person: person, size: .medium)
+                .padding(.bottom, 4)
+            Text(person.name)
+                .font(Font.app(15, .semibold)).foregroundStyle(Color.textPrimary)
+            Text(birthday.label())
+                .font(Font.app(13, .regular)).foregroundStyle(Color.textSecondary)
+            Text(birthday.countdown(from: composition.today))
+                .font(Font.app(13, .semibold)).foregroundStyle(Color.brand)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: People
+
+    private func personRow(_ person: Person, balance: PersonBalance?) -> some View {
         let history = PersonGiftHistory(personID: person.id, gifts: composition.data.gifts)
         let count = history.all.count
         return NavigationLink(value: person.id) {
-            PersonRow(
-                person: person,
-                isSelf: composition.data.isSelf(person.id),
-                history: history,
-                preferredCurrency: composition.defaultCurrency)
+            if let balance {
+                ExchangeRow(
+                    person: person, received: balance.receivedValue, given: balance.givenValue, isWithYou: true,
+                    preferredCurrency: composition.defaultCurrency)
+            } else if selfID == nil || person.id == selfID {
+                ExchangeRow(
+                    person: person, isSelf: person.id == selfID, received: history.received.totals,
+                    given: history.given.totals, isEmpty: count == 0, preferredCurrency: composition.defaultCurrency)
+            } else {
+                ExchangeRow(
+                    person: person, isWithYou: true, isEmpty: true, preferredCurrency: composition.defaultCurrency)
+            }
         }
         .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 12))
         .swipeToDelete(
@@ -92,7 +168,7 @@ struct PeopleView: View {
 
 /// What the Add person sheet was opened for.
 private enum PersonAddMode: String, Identifiable {
-    /// From the floating or toolbar button.
+    /// From the toolbar button.
     case person
     /// From the welcome card's "Add someone else".
     case welcomePerson
@@ -106,36 +182,56 @@ private enum PersonAddMode: String, Identifiable {
     }
 }
 
-struct PersonRow: View {
+struct ExchangeRow: View {
     let person: Person
-    let isSelf: Bool
-    let history: PersonGiftHistory
-    /// Listed first when the person's gifts are in several currencies.
+    var isSelf = false
+    var received = CurrencyAmounts()
+    var given = CurrencyAmounts()
+    /// Whether the amounts are between the person and you. Otherwise they are what the list is about: everything
+    /// this person received and gave, or on a person's page what the page's person received from them and gave.
+    var isWithYou = false
+    var isEmpty = false
     let preferredCurrency: SupportedCurrency
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 12) {
             AvatarView(person: person, size: .regular)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(person.name).font(Font.app(16, .semibold)).foregroundColor(Color.textPrimary)
+                    Text(person.name).font(Font.app(16, .semibold)).foregroundStyle(Color.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                     if isSelf {
                         YouBadge()
                             .accessibilityIdentifier("people.you-badge")
                     }
                 }
-                Text("\(history.received.count) received · \(history.given.count) given")
-                    .font(Font.app(13, .regular)).foregroundColor(Color.textSecondary)
+                caption
+                    .font(Font.app(13, .regular)).foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if !isEmpty, let values = CurrencyAmounts.comparable(received, given) {
+                    PairBar(
+                        first: values.0, second: values.1, firstColor: Color.received, secondColor: Color.given,
+                        height: 5
+                    )
+                    .padding(.top, 5)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            AmountsText(amounts: history.all.totals, preferred: preferredCurrency, alignment: .trailing)
-                .font(Font.app(15, .semibold, rounded: true)).foregroundColor(Color.textPrimary)
-                .lineLimit(1)
-                .layoutPriority(1)
         }
-        .padding(.vertical, 13)
+        .padding(.vertical, 12)
         .contentShape(Rectangle())
+    }
+
+    private var caption: Text {
+        if isEmpty {
+            return isWithYou ? Text("No gifts between you yet") : Text("No gifts yet")
+        }
+        let received = amount(received).foregroundStyle(Color.received)
+        let given = amount(given).foregroundStyle(Color.given)
+        return isWithYou ? Text("To you \(received) · from you \(given)") : Text("Received \(received) · given \(given)")
+    }
+
+    private func amount(_ amounts: CurrencyAmounts) -> Text {
+        Text(verbatim: formattedAmounts(amounts, preferred: preferredCurrency)).fontWeight(.semibold)
     }
 }

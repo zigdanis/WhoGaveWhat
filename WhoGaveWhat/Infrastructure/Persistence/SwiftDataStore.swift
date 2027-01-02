@@ -125,17 +125,17 @@ final class SwiftDataStore {
             String(localized: String.LocalizationValue(value))
         }
 
-        let people: [(String, String, Int64)] = [
-            ("anton", "Anton", 0x12161C),
-            ("marina", "Marina", 0x12805C),
-            ("sofia", "Sofia", 0x5B6573),
-            ("alisa", "Alisa", 0x2F6FAE),
-            ("maria", "Aunt Maria", 0x12161C),
-            ("pavel", "Grandpa Pavel", 0x12805C),
-            ("igor", "Igor", 0x2F6FAE),
-            ("olga", "Olga", 0x5B6573),
-            ("lena", "Lena", 0x7A5CCB),
-            ("dmitri", "Dmitri", 0x0E7C8C)
+        let people: [(String, String, Int64, String)] = [
+            ("anton", "Anton", 0x12161C, "04-03"),
+            ("marina", "Marina", 0x12805C, "05-12"),
+            ("sofia", "Sofia", 0x5B6573, "08-21"),
+            ("alisa", "Alisa", 0x2F6FAE, "02-09"),
+            ("maria", "Aunt Maria", 0x12161C, "10-14"),
+            ("pavel", "Grandpa Pavel", 0x12805C, "01-27"),
+            ("igor", "Igor", 0x2F6FAE, "04-18"),
+            ("olga", "Olga", 0x5B6573, "07-30"),
+            ("lena", "Lena", 0x7A5CCB, "06-02"),
+            ("dmitri", "Dmitri", 0x0E7C8C, "03-09")
         ]
 
         var peopleByID: [String: StoredPerson] = [:]
@@ -145,7 +145,8 @@ final class SwiftDataStore {
                 name: localized(person.1),
                 colorHex: person.2,
                 sortIndex: index,
-                imageData: Self.samplePhoto(for: person.0)
+                imageData: Self.samplePhoto(for: person.0),
+                birthday: person.3
             )
             context.insert(storedPerson)
             peopleByID[person.0] = storedPerson

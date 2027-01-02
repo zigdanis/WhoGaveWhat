@@ -35,12 +35,10 @@ struct GiftDetailView: View {
                         .padding(.top, 8)
                         .padding(.bottom, 18)
                 }
-                heroCard(gift, fm)
+                hero(gift, fm)
+                detailsCard(gift, fm).padding(.top, 22)
 
-                SectionHeader(text: "Details").padding(.top, 22).padding(.bottom, 7)
-                detailsCard(gift, fm)
-
-                deleteButton.padding(.top, 28)
+                deleteButton.padding(.top, 20)
             }
             .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 40)
         }
@@ -60,95 +58,91 @@ struct GiftDetailView: View {
         }
     }
 
-    // MARK: Hero (emoji + name + value)
+    // MARK: Hero
 
-    private func heroCard(_ g: Gift, _ fm: GiftDirectionAppearance) -> some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .center, spacing: 14) {
-                GiftIconText(icon: g.emoji, size: 28)
-                    .frame(width: 58, height: 58)
-                    .background(
-                        RoundedRectangle(cornerRadius: heroInnerRadius, style: .continuous)
-                            .fill(Color.surface))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(g.name).font(Font.app(18, .bold)).foregroundColor(Color.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let label = fm.label {
-                        HStack(spacing: 5) {
-                            Text(fm.arrow)
-                            Text(label)
-                        }
-                        .font(Font.app(13, .semibold)).foregroundColor(fm.main)
-                    }
+    private func hero(_ gift: Gift, _ fm: GiftDirectionAppearance) -> some View {
+        VStack(spacing: 6) {
+            GiftIconText(icon: gift.emoji, size: 46)
+                .frame(width: 88, height: 88)
+                .background(Color.surface, in: RoundedRectangle(cornerRadius: DesignMetrics.radiusXLarge, style: .continuous))
+                .padding(.bottom, 8)
+            Text(gift.name)
+                .font(Font.app(22, .bold)).foregroundStyle(Color.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text(formattedCurrency(gift.value, code: gift.currency.code))
+                .font(Font.app(33, .bold, rounded: true)).foregroundStyle(fm.main)
+            if let label = fm.label {
+                HStack(spacing: 5) {
+                    Text(fm.arrow).accessibilityHidden(true)
+                    Text(label)
                 }
-                Spacer(minLength: 8)
+                .font(Font.app(14, .semibold)).foregroundStyle(fm.main)
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .background(Capsule().fill(fm.tint))
             }
-            HStack(spacing: 6) {
-                Text(formattedCurrency(g.value, code: g.currency.code))
-                    .font(Font.app(17, .semibold, rounded: true)).foregroundColor(Color.textPrimary)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 50)
-            .frame(maxWidth: .infinity)
-            .background(
-                RoundedRectangle(cornerRadius: heroInnerRadius, style: .continuous)
-                    .fill(Color.surface))
         }
-        .padding(heroInset)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: DesignMetrics.radiusXLarge, style: .continuous)
-                .fill(fm.tint))
-    }
-
-    private let heroInset: CGFloat = 16
-
-    /// Concentric with the hero card's outer corner.
-    private var heroInnerRadius: CGFloat {
-        DesignMetrics.concentric(outer: DesignMetrics.radiusXLarge, inset: heroInset)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: Details
 
-    private func detailsCard(_ g: Gift, _ fm: GiftDirectionAppearance) -> some View {
-        // From (giver) → To (receiver), matching the Add sheet's framing.
-        let fromName = composition.data.entityName(g.giverID)
-        let toName = composition.data.entityName(g.recipientID)
-        return Card {
+    private func detailsCard(_ gift: Gift, _ fm: GiftDirectionAppearance) -> some View {
+        Card {
             VStack(spacing: 0) {
-                detailRow(fm, icon: .asset("ArrowRightFromLine"), label: "From", value: fromName)
+                personRow(fm, icon: .asset("ArrowRightFromLine"), label: "From", id: gift.giverID)
                 RowDivider().padding(.leading, 58)
-                detailRow(fm, icon: .asset("ArrowRightToLine"), label: "To", value: toName)
+                personRow(fm, icon: .asset("ArrowRightToLine"), label: "To", id: gift.recipientID)
                 RowDivider().padding(.leading, 58)
                 detailRow(
                     fm, icon: .system("party.popper.fill"), label: "Occasion",
-                    value: composition.data.localizedOccasion(g.occasion))
+                    value: composition.data.localizedOccasion(gift.occasion))
                 RowDivider().padding(.leading, 58)
-                detailRow(fm, icon: .system("calendar"), label: "Date", value: g.date.giftInputLabel())
+                detailRow(
+                    fm, icon: .system("calendar"), label: "Date",
+                    value: gift.date.formatted(.dateTime.day().month(.wide).year()))
             }
         }
     }
 
+    private func personRow(
+        _ fm: GiftDirectionAppearance, icon: GiftFieldIcon, label: LocalizedStringKey, id: String
+    ) -> some View {
+        NavigationLink(value: id) {
+            HStack(spacing: 8) {
+                detailRow(fm, icon: icon, label: label, value: composition.data.entityName(id), personID: id)
+                    .padding(.trailing, -14)
+                Chevron().padding(.trailing, 14)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private func detailRow(
-        _ fm: GiftDirectionAppearance, icon: GiftFieldIcon,
-        label: String, value: String
+        _ fm: GiftDirectionAppearance, icon: GiftFieldIcon, label: LocalizedStringKey, value: String,
+        personID: String? = nil
     ) -> some View {
         HStack(spacing: 12) {
             GiftFieldIconView(icon: icon, accent: fm.main, tint: fm.tint)
-            Text(LocalizedStringKey(label)).font(Font.app(16, .regular)).foregroundColor(Color.textPrimary)
+            Text(label).font(Font.app(16, .regular)).foregroundStyle(Color.textPrimary)
                 .fixedSize(horizontal: true, vertical: false)
-            Text(value).font(Font.app(16, .semibold)).foregroundColor(fm.main)
-                .multilineTextAlignment(.trailing)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            HStack(spacing: 7) {
+                if let person = composition.data.people.first(where: { $0.id == personID }) {
+                    AvatarView(person: person, size: .small)
+                }
+                Text(value).font(Font.app(16, .semibold)).foregroundStyle(Color.textPrimary)
+                    .multilineTextAlignment(.trailing)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Delete
 
-    /// Glass button that asks for confirmation, matching the swipe-to-delete on
-    /// Home and the person gift list.
     private var deleteButton: some View {
         Button(role: .destructive) {
             confirmingDelete = true
@@ -156,12 +150,11 @@ struct GiftDetailView: View {
             Text("Delete gift")
                 .font(Font.app(16, .semibold))
                 .foregroundStyle(Color.destructive)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(Color.surface, in: RoundedRectangle(cornerRadius: DesignMetrics.radiusLarge, style: .continuous))
+                .contentShape(Rectangle())
         }
-        .glassButtonStyle()
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
-        .tint(Color.destructive)
+        .buttonStyle(.plain)
         .confirmationDialog(
             "Delete this gift?",
             isPresented: $confirmingDelete,

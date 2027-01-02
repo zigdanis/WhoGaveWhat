@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
 @MainActor
@@ -40,7 +39,7 @@ struct CompositionHapticsTests {
         let (composition, haptics) = try makeComposition()
         let person = try #require(composition.data.people.first)
 
-        try composition.updatePerson(id: person.id, name: "Renamed", imageData: nil)
+        try composition.updatePerson(id: person.id, PersonDraft(name: "Renamed"))
 
         #expect(haptics.played == [.success])
     }
@@ -52,7 +51,7 @@ struct CompositionHapticsTests {
         let second = try #require(people.dropFirst().first)
 
         #expect(throws: PersonUpdateError.self) {
-            try composition.updatePerson(id: first.id, name: second.name, imageData: nil)
+            try composition.updatePerson(id: first.id, PersonDraft(name: second.name))
         }
 
         #expect(haptics.played.isEmpty)
@@ -66,7 +65,7 @@ struct CompositionHapticsTests {
 
         composition.markSelf(true, personID: "anton")
         composition.setDefaultCurrency(.rub)
-        composition.recordInsightsPick("maria", for: .subject)
+        composition.recordInsightsPick("maria", for: .compareA)
         composition.deleteGift(id: gift.id, source: .giftDetail)
         composition.deletePerson(id: removable, source: .personEditor)
 

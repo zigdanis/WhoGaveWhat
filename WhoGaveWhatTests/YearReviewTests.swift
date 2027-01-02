@@ -50,7 +50,7 @@ struct BuildYearReviewTests {
 
     // MARK: Contents
 
-    @Test func countsAgreeWithInsights() throws {
+    @Test func countsTheGiftsAndPeopleOfTheYear() throws {
         let gifts = [
             gift("1", from: alice, to: me, on: day(2026, 1, 1)),
             gift("2", from: me, to: bob, on: day(2026, 12, 31)),
@@ -59,11 +59,8 @@ struct BuildYearReviewTests {
             gift("old", from: alice, to: me, on: day(2025, 12, 31))
         ]
         let review = try #require(review(gifts, viewpoint: me))
-        let summary = useCase.insights.summary(gifts: gifts, relativeTo: me.id, year: 2026)
 
-        #expect(review.giftCount == summary.giftCount)
-        #expect(review.directions?.receivedCount == summary.receivedCount)
-        #expect(review.directions?.givenCount == summary.givenCount)
+        #expect(review.giftCount == 4)
         #expect(review.directions == .init(receivedCount: 2, givenCount: 1))
         #expect(review.peopleCount == 3)
     }

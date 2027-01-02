@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
 private let origin = Date(timeIntervalSince1970: 1_000_000)

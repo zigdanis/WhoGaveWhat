@@ -463,11 +463,14 @@ final class AppComposition {
     }
 
     /// Creates the person, or returns the existing one with that name without counting a creation.
-    func createPerson(name: String, source: PersonCreationSource) -> String? {
+    func createPerson(
+        name: String, imageData: Data? = nil, birthday: Birthday? = nil, source: PersonCreationSource
+    ) -> String? {
         guard refreshStaleSnapshot() else { return nil }
         let id: String?
         do {
-            id = try personRoster.create(name: name, current: data.peopleSnapshot)
+            id = try personRoster.create(
+                name: name, imageData: imageData, birthday: birthday, current: data.peopleSnapshot)
         } catch {
             analytics.report(AnalyticsFailure(operation: "create_person", error: error))
             reloadData()
@@ -482,25 +485,39 @@ final class AppComposition {
         return id
     }
 
-    /// Adds the person, or finds the one already stored with that name, and `asSelf` makes them the viewpoint.
-    /// Throws when either step fails. The person stays stored when only the viewpoint failed, so saving again
-    /// finds the same person instead of adding another.
+    /// A taken name finds the stored person, but throws `PersonUpdateError.duplicateName` when the draft has a photo or
+    /// birthday that would be lost; a retry after a partial failure has the stored ones. The person stays stored when only the viewpoint failed.
     @discardableResult
-    func addPerson(name: String, source: PersonCreationSource, asSelf: Bool) throws -> String {
-        guard let id = createPerson(name: name, source: source) else {
+    func addPerson(_ draft: PersonDraft, source: PersonCreationSource) throws -> String {
+        guard refreshStaleSnapshot() else { throw StaleSnapshotError() }
+        let nameKey = PersonRoster.nameKey(draft.name)
+        if draft.imageData != nil || draft.birthday != nil,
+            data.people.contains(where: {
+                PersonRoster.nameKey($0.name) == nameKey
+                    && ($0.imageData != draft.imageData || $0.birthday != draft.birthday)
+            })
+        {
+            throw PersonUpdateError.duplicateName
+        }
+        guard
+            let id = createPerson(
+                name: draft.name, imageData: draft.imageData, birthday: draft.birthday, source: source)
+        else {
             throw CocoaError(.validationMissingMandatoryProperty)
         }
-        if asSelf, !markSelf(true, personID: id) {
+        if draft.isSelf, !markSelf(true, personID: id) {
             throw StaleSnapshotError()
         }
         return id
     }
 
-    func updatePerson(id: String, name: String, imageData: Data?) throws {
+    func updatePerson(id: String, _ draft: PersonDraft) throws {
         guard refreshStaleSnapshot() else { throw StaleSnapshotError() }
         let previous = data.people.first { $0.id == id }
         do {
-            try personRoster.update(id: id, name: name, imageData: imageData, current: data.peopleSnapshot)
+            try personRoster.update(
+                id: id, name: draft.name, imageData: draft.imageData, birthday: draft.birthday,
+                current: data.peopleSnapshot)
         } catch {
             // A duplicate name is the user's to fix; only unexpected failures are reported.
             if !(error is PersonUpdateError) {
@@ -511,9 +528,12 @@ final class AppComposition {
         reloadData()
         analytics.track(
             .personUpdated(
-                nameChanged: previous?.name != name.trimmingCharacters(in: .whitespaces),
-                photo: Self.photoChange(from: previous?.imageData, to: imageData)))
+                nameChanged: previous?.name != draft.name.trimmingCharacters(in: .whitespaces),
+                photo: Self.photoChange(from: previous?.imageData, to: draft.imageData)))
         haptics.play(.success)
+        if draft.isSelf != data.isSelf(id), !markSelf(draft.isSelf, personID: id) {
+            throw StaleSnapshotError()
+        }
     }
 
     static func photoChange(from previous: Data?, to current: Data?) -> PersonPhotoChange {

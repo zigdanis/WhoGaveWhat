@@ -19,7 +19,7 @@ struct PersonRoster {
 
     /// Adds a person and returns their id, or the id of the person who already has the name;
     /// nil for a blank name.
-    func create(name: String, current: PeopleSnapshot) throws -> String? {
+    func create(name: String, imageData: Data? = nil, birthday: Birthday? = nil, current: PeopleSnapshot) throws -> String? {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         guard !trimmedName.isEmpty else { return nil }
         if let existingID = existingID(named: trimmedName, in: current) {
@@ -31,19 +31,21 @@ struct PersonRoster {
             id: id,
             name: trimmedName,
             colorHex: Self.randomColorHex(),
-            sortIndex: current.people.count + 100
+            sortIndex: current.people.count + 100,
+            imageData: imageData,
+            birthday: birthday
         )
         return id
     }
 
-    /// Saves the person's name and photo; throws `PersonUpdateError.duplicateName` when someone else has the name.
-    func update(id: String, name: String, imageData: Data?, current: PeopleSnapshot) throws {
+    /// Throws `PersonUpdateError.duplicateName` when someone else has the name.
+    func update(id: String, name: String, imageData: Data?, birthday: Birthday?, current: PeopleSnapshot) throws {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         guard !trimmedName.isEmpty else { return }
         if let existingID = existingID(named: trimmedName, in: current), existingID != id {
             throw PersonUpdateError.duplicateName
         }
-        try gateway.updatePerson(id: id, name: trimmedName, imageData: imageData)
+        try gateway.updatePerson(id: id, name: trimmedName, imageData: imageData, birthday: birthday)
     }
 
     /// Deletes the person together with their gifts.

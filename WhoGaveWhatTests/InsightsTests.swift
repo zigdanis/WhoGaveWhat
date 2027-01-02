@@ -1,13 +1,11 @@
 import Foundation
 import Testing
-
 @testable import WhoGaveWhat
 
 struct InsightsTests {
     private let calendar = Calendar.current
     private let useCase = BuildInsightsUseCase()
-    private let now = Date()
-    private var year: Int { calendar.component(.year, from: now) }
+    private var year: Int { calendar.component(.year, from: Date()) }
 
     private let me = Person(id: "me", name: "Me", colorHex: 0x112233)
     private let alice = Person(id: "alice", name: "Alice", colorHex: 0x223344)
@@ -41,49 +39,32 @@ struct InsightsTests {
         #expect(useCase.availableYears(gifts: []).isEmpty)
     }
 
-    @Test func resolvedYearPrefersASelectionThatStillHasGifts() {
-        #expect(useCase.resolvedYear(selected: year - 1, gifts: gifts, now: now) == year - 1)
-        #expect(useCase.resolvedYear(selected: year + 5, gifts: gifts, now: now) == year)
-        #expect(useCase.resolvedYear(selected: nil, gifts: gifts, now: now) == year)
-    }
-
-    @Test func resolvedYearFallsBackToTheLatestYearWithGifts() {
-        let older = gifts.filter { calendar.component(.year, from: $0.date) == year - 1 }
-        #expect(useCase.resolvedYear(selected: nil, gifts: older, now: now) == year - 1)
-    }
-
-    @Test func resolvedYearWithoutGiftsIsTheCurrentYear() {
-        #expect(useCase.resolvedYear(selected: nil, gifts: [], now: now) == year)
-        #expect(useCase.resolvedYear(selected: year - 2, gifts: [], now: now) == year)
-    }
-
     @Test func giftsAreFilteredByYear() {
         #expect(useCase.gifts(gifts, in: year).count == 5)
         #expect(useCase.gifts(gifts, in: year - 1).map(\.id) == ["c-to-me-old"])
         #expect(useCase.gifts(gifts, in: nil).count == 6)
     }
 
-    // MARK: Summary
+    // MARK: Pairs
 
-    @Test func summarySplitsRelativeToTheViewpoint() {
-        // One more gift for me than from me, so the two sides cannot be swapped unnoticed.
-        let gifts = self.gifts + [gift("b-to-me-2", from: bob, to: me, 5, year: year)]
-        let summary = useCase.summary(gifts: gifts, relativeTo: me.id, year: year)
-        #expect(summary.year == year)
-        #expect(summary.circulatedValue[.usd] == 100 + 40 + 30 + 90 + 999 + 5)
-        #expect(summary.giftCount == 6)
-        #expect(summary.receivedValue[.usd] == 135)
-        #expect(summary.receivedCount == 3)
-        #expect(summary.givenValue[.usd] == 130)
-        #expect(summary.givenCount == 2)
-        #expect(summary.net[.usd] == 5)
+    @Test func pairsPutTheViewpointFirstThenTheMostGiftsThenTheName() {
+        let gifts =
+            self.gifts + [
+                gift("d-to-c-1", from: dave, to: carol, 1, year: year), gift("c-to-d-2", from: carol, to: dave, 1, year: year),
+                gift("d-to-c-3", from: dave, to: carol, 1, year: year)
+            ]
+        let everyone = people + [dave]
+        func shown(as selfPersonID: String?, year: Int?) -> [String] {
+            useCase.pairs(gifts: gifts, people: everyone, selfPersonID: selfPersonID, year: year)
+                .map { "\($0.id) \($0.giftCount)" }
+        }
+        #expect(shown(as: me.id, year: nil) == ["me|alice 2", "me|bob 2", "me|carol 1", "carol|dave 3", "alice|bob 1"])
+        #expect(shown(as: me.id, year: year - 1) == ["me|carol 1"])
+        #expect(shown(as: nil, year: year) == ["carol|dave 3", "alice|me 2", "bob|me 2", "alice|bob 1"])
     }
 
-    @Test func summaryWithoutViewpointOnlyCirculates() {
-        let summary = useCase.summary(gifts: gifts, relativeTo: nil, year: year)
-        #expect(summary.circulatedValue[.usd] == 1_259)
-        #expect(summary.receivedCount == 0)
-        #expect(summary.givenCount == 0)
+    @Test func pairsLeaveOutPeopleWhoAreGone() {
+        #expect(useCase.pairs(gifts: gifts, people: [me], selfPersonID: me.id, year: nil).isEmpty)
     }
 
     // MARK: Balances
@@ -93,31 +74,22 @@ struct InsightsTests {
         #expect(balances.map(\.person.id) == ["alice", "bob"])
         #expect(balances[0].receivedValue[.usd] == 100)
         #expect(balances[0].givenValue[.usd] == 40)
-        #expect(balances[0].net[.usd] == 60)
-        #expect(balances[1].net[.usd] == -60)
+        #expect(balances[1].receivedValue[.usd] == 30)
+        #expect(balances[1].givenValue[.usd] == 90)
         #expect(balances[0].receivedCount == 1)
         #expect(balances[0].givenCount == 1)
     }
 
-    @Test func balancesSortByAbsoluteCountBalanceThenMoneyThenName() {
+    @Test func balancesPutTheMostGiftsFirst() {
         let mixed = [
-            // Alice: even count, large money gap.
             gift("a-in", from: alice, to: me, 1_000, year: year),
-            gift("a-out", from: me, to: alice, 2_500, year: year),
-            // Bob: two gifts given, tiny money.
-            gift("b-out-1", from: me, to: bob, 5, year: year),
-            gift("b-out-2", from: me, to: bob, 5, year: year),
-            // Carol: one gift received, small money.
-            gift("c-in", from: carol, to: me, 50, year: year),
-            // Dave: one gift given, big money; ties with Carol on count, wins on money.
-            gift("d-out", from: me, to: dave, 9_000, year: year)
+            gift("b-in", from: bob, to: me, 5, year: year), gift("b-out", from: me, to: bob, 5, year: year)
         ]
-        let balances = useCase.balances(gifts: mixed, people: people + [dave], relativeTo: me.id, year: year)
-        #expect(balances.map(\.person.id) == ["bob", "dave", "carol", "alice"])
-        #expect(balances.map(\.countNet) == [-2, -1, 1, 0])
+        let balances = useCase.balances(gifts: mixed, people: people, relativeTo: me.id, year: year)
+        #expect(balances.map(\.person.id) == ["bob", "alice"])
     }
 
-    @Test func balancesWithEqualCountAndMoneySortByName() {
+    @Test func balancesWithEqualCountsSortByName() {
         let tied = [
             gift("b-in", from: bob, to: me, 10, year: year),
             gift("a-in", from: alice, to: me, 10, year: year)
@@ -129,8 +101,8 @@ struct InsightsTests {
     @Test func balancesExcludeTheViewpointAndGiftsBetweenOthers() {
         let balances = useCase.balances(gifts: gifts, people: people, relativeTo: alice.id, year: year)
         // Alice also gave to Bob, which only Alice's own view counts.
-        #expect(balances.map(\.person.id) == ["bob", "me"])
-        #expect(balances.first?.net[.usd] == -999)
+        #expect(balances.map(\.person.id) == ["me", "bob"])
+        #expect(balances.last?.givenValue[.usd] == 999)
     }
 
     @Test func balancesAreEmptyWithoutSharedGifts() {
@@ -169,8 +141,8 @@ struct InsightsTests {
         #expect(useCase.alphabetical([zoe, adam]).map(\.name) == ["Adam", "Zoe"])
     }
 
-    @Test func defaultCounterpartIsTheLargestBalanceOrFirstOtherPerson() {
-        #expect(useCase.defaultCounterpart(gifts: gifts, people: people, for: me, year: nil)?.id == "carol")
+    @Test func defaultCounterpartSharesTheMostGiftsOrIsTheFirstOtherPerson() {
+        #expect(useCase.defaultCounterpart(gifts: gifts, people: people, for: me, year: year - 1)?.id == "carol")
         #expect(useCase.defaultCounterpart(gifts: gifts, people: people, for: me, year: year)?.id == "alice")
         #expect(useCase.defaultCounterpart(gifts: [], people: people, for: alice, year: year)?.id == "bob")
         #expect(useCase.defaultCounterpart(gifts: [], people: [alice], for: alice, year: year) == nil)

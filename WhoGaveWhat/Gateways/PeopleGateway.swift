@@ -12,8 +12,10 @@ protocol PeopleGateway: AnyObject {
         id: String,
         name: String,
         colorHex: UInt,
-        sortIndex: Int
+        sortIndex: Int,
+        imageData: Data?,
+        birthday: Birthday?
     ) throws
-    func updatePerson(id: String, name: String, imageData: Data?) throws
+    func updatePerson(id: String, name: String, imageData: Data?, birthday: Birthday?) throws
     func deletePerson(id: String) throws
 }

@@ -79,12 +79,15 @@
 
         func loadPeople() throws -> PeopleSnapshot { try base.loadPeople() }
 
-        func createPerson(id: String, name: String, colorHex: UInt, sortIndex: Int) throws {
-            try base.createPerson(id: id, name: name, colorHex: colorHex, sortIndex: sortIndex)
+        func createPerson(
+            id: String, name: String, colorHex: UInt, sortIndex: Int, imageData: Data?, birthday: Birthday?
+        ) throws {
+            try base.createPerson(
+                id: id, name: name, colorHex: colorHex, sortIndex: sortIndex, imageData: imageData, birthday: birthday)
         }
 
-        func updatePerson(id: String, name: String, imageData: Data?) throws {
-            try base.updatePerson(id: id, name: name, imageData: imageData)
+        func updatePerson(id: String, name: String, imageData: Data?, birthday: Birthday?) throws {
+            try base.updatePerson(id: id, name: name, imageData: imageData, birthday: birthday)
         }
 
         func deletePerson(id: String) throws {
