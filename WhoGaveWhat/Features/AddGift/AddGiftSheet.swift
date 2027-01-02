@@ -297,7 +297,7 @@ private struct GiftFacesCard: View {
                                 .offset(x: 5, y: 5)
                         }
                     }
-                caption(Text(verbatim: person.name))
+                caption(Text(verbatim: person.name.replacing(" ", with: "\n", maxReplacements: 1)))
                     // One long word shrinks instead of breaking in the middle.
                     .lineLimit(person.name.contains(" ") ? 2 : 1)
                     .fontWeight(isSelected ? .semibold : .regular)
