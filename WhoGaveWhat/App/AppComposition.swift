@@ -489,6 +489,7 @@ final class AppComposition {
     /// birthday that would be lost. The person stays stored when only the viewpoint failed.
     @discardableResult
     func addPerson(_ draft: PersonDraft, source: PersonCreationSource) throws -> String {
+        guard refreshStaleSnapshot() else { throw StaleSnapshotError() }
         let nameKey = PersonRoster.nameKey(draft.name)
         if draft.imageData != nil || draft.birthday != nil,
             data.people.contains(where: { PersonRoster.nameKey($0.name) == nameKey })

@@ -23,11 +23,11 @@ struct HomeView: View {
                 )
                 .welcomeListSection(bottomPadding: 0)
             }
+            BirthdayCards(composition: composition)
             if composition.data.showsGiftsWelcome {
                 HomeWelcome(router: composition.router)
                     .welcomeListSection(bottomPadding: 24)
             } else {
-                BirthdayCards(composition: composition)
                 ForEach(composition.buildTimeline.execute(gifts: composition.data.gifts)) { month in
                     GiftGroupHeader(title: month.label) {
                         AmountsText(amounts: month.total, preferred: composition.defaultCurrency, layout: .inline)

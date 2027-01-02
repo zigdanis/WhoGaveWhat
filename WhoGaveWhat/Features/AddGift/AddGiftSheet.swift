@@ -146,6 +146,7 @@ struct AddGiftSheet: View {
             title: title,
             people: composition.rankedPeople(for: role),
             selectedID: selectedID,
+            otherSideID: role == .giver ? state.draft.toID : state.draft.fromID,
             identifier: role == .giver ? "add-gift.from" : "add-gift.to",
             onSelect: { id in
                 focus = nil
@@ -231,6 +232,7 @@ private struct GiftFacesCard: View {
     let title: LocalizedStringKey
     let people: [Person]
     let selectedID: String?
+    let otherSideID: String?
     let identifier: String
     let onSelect: (String) -> Void
     let onShowAll: () -> Void
@@ -271,9 +273,16 @@ private struct GiftFacesCard: View {
     private var selected: Person? { people.first { $0.id == selectedID } }
 
     private var faces: [Person] {
-        let recent = Array(people.prefix(Self.maximumFaces))
-        guard let selected, !recent.contains(where: { $0.id == selected.id }) else { return recent }
-        return recent.dropLast() + [selected]
+        var faces = Array(people.prefix(Self.maximumFaces))
+        // The person from the other side is always here, so one tap turns the gift around.
+        let chosen = people.filter { $0.id == selectedID || $0.id == otherSideID }
+        for person in chosen where !faces.contains(where: { $0.id == person.id }) {
+            if let index = faces.lastIndex(where: { face in !chosen.contains { $0.id == face.id } }) {
+                faces.remove(at: index)
+            }
+            faces.append(person)
+        }
+        return faces
     }
 
     private func face(_ person: Person) -> some View {

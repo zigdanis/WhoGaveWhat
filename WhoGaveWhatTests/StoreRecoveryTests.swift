@@ -210,6 +210,10 @@ struct DataLoadRecoveryTests {
 
         // Once loading works again, the change runs against the fresh snapshot: no second Dana.
         people.loadError = nil
+        #expect(throws: PersonUpdateError.duplicateName) {
+            try composition.addPerson(
+                PersonDraft(name: "Dana", birthday: Birthday(month: 5, day: 12)), source: .peopleTab)
+        }
         #expect(composition.createPerson(name: "Dana", source: .peopleTab) == "dana")
         #expect(people.people.map(\.id) == storedPeople)
         #expect(!composition.data.isLoadFailing)
