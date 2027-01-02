@@ -44,7 +44,7 @@ private final class ScriptedPeopleGateway: PeopleGateway {
     func createPerson(
         id: String, name: String, colorHex: UInt, sortIndex: Int, imageData: Data?, birthday: Birthday?
     ) throws {
-        people.append(Person(id: id, name: name, colorHex: colorHex))
+        people.append(Person(id: id, name: name, colorHex: colorHex, imageData: imageData, birthday: birthday))
     }
     func updatePerson(id: String, name: String, imageData: Data?, birthday: Birthday?) throws {}
     func deletePerson(id: String) throws { people.removeAll { $0.id == id } }
@@ -335,10 +335,11 @@ struct DataLoadRecoveryTests {
         let people = ScriptedPeopleGateway(people: [person("ann")])
         let (composition, preferences) = makeComposition(gifts: gifts, people: people, analytics: analytics)
 
+        let draft = PersonDraft(name: "Me", birthday: Birthday(month: 5, day: 12), isSelf: true)
         // "Add yourself": the person is stored, then every reload fails, so they cannot become "me".
         gifts.loadError = TestStoreError()
         #expect(throws: StaleSnapshotError.self) {
-            try composition.addPerson(PersonDraft(name: "Me", isSelf: true), source: .peopleWelcome)
+            try composition.addPerson(draft, source: .peopleWelcome)
         }
         let stored = people.people.first { $0.name == "Me" }
         #expect(stored != nil)
@@ -346,7 +347,7 @@ struct DataLoadRecoveryTests {
 
         // Saving the sheet again once loading works finds the same person and makes them "me".
         gifts.loadError = nil
-        let retried = try? composition.addPerson(PersonDraft(name: "Me", isSelf: true), source: .peopleWelcome)
+        let retried = try? composition.addPerson(draft, source: .peopleWelcome)
         #expect(retried == stored?.id)
         #expect(people.people.filter { $0.name == "Me" }.count == 1)
         #expect(composition.data.selfPersonID == stored?.id)

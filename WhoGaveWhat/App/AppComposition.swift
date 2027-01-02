@@ -486,13 +486,16 @@ final class AppComposition {
     }
 
     /// A taken name finds the stored person, but throws `PersonUpdateError.duplicateName` when the draft has a photo or
-    /// birthday that would be lost. The person stays stored when only the viewpoint failed.
+    /// birthday that would be lost; a retry after a partial failure has the stored ones. The person stays stored when only the viewpoint failed.
     @discardableResult
     func addPerson(_ draft: PersonDraft, source: PersonCreationSource) throws -> String {
         guard refreshStaleSnapshot() else { throw StaleSnapshotError() }
         let nameKey = PersonRoster.nameKey(draft.name)
         if draft.imageData != nil || draft.birthday != nil,
-            data.people.contains(where: { PersonRoster.nameKey($0.name) == nameKey })
+            data.people.contains(where: {
+                PersonRoster.nameKey($0.name) == nameKey
+                    && ($0.imageData != draft.imageData || $0.birthday != draft.birthday)
+            })
         {
             throw PersonUpdateError.duplicateName
         }
