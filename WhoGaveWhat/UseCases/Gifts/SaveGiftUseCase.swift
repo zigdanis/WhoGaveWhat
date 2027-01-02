@@ -7,13 +7,8 @@ struct SaveGiftInput: Equatable {
     /// while the sheet was open. `AppComposition.saveGift` brings it in with `keepingStoredIcon(of:)` after
     /// reloading the records; this use case writes the input as given and does not read the store.
     var icon: GiftIcon
-    var value: Int?
-    var valueTouched: Bool
-    var estimatedValue: Int?
-    /// The currency `estimatedValue` was asked for; nil means `currency`.
-    var estimatedCurrency: SupportedCurrency?
-    /// The currency of the gift's value: the default currency for a new gift unless the user picked another.
-    var currency: SupportedCurrency
+    /// Its currency is the default one for a new gift unless the user picked another.
+    var price: GiftPrice
     var fromID: String?
     var toID: String?
     var paidByYou: Bool
@@ -39,12 +34,6 @@ extension SaveGiftInput {
         input.icon = icon.keepingStored(from: stored)
         return input
     }
-
-    var price: GiftPrice {
-        GiftPrice(
-            value: value, valueTouched: valueTouched, estimatedValue: estimatedValue,
-            estimatedCurrency: estimatedCurrency, currency: currency)
-    }
 }
 
 @MainActor
@@ -61,7 +50,6 @@ struct SaveGiftUseCase {
         }
 
         let savedAt = now()
-        let price = input.price
         let gift = Gift(
             id: input.editingGiftID ?? "g\(UUID().uuidString)",
             emoji: input.icon.shown(fallback: suggestGift.instantSuggestion(for: input.name).emoji),
@@ -71,8 +59,8 @@ struct SaveGiftUseCase {
             paidByYou: input.paidByYou,
             occasion: input.occasion ?? OccasionCatalog.fallback,
             date: input.date,
-            value: Double(price.savedValue),
-            currency: price.savedCurrency,
+            value: Double(input.price.savedValue),
+            currency: input.price.currency,
             createdAt: input.createdAt ?? savedAt,
             emojiPickedByUser: input.icon.isPicked,
             lastSavedAt: savedAt

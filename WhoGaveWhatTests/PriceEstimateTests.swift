@@ -87,13 +87,12 @@ struct PriceEstimateStateTests {
         await state.suggestionTask?.value
 
         #expect(gateway.currencies == [.rub])
-        #expect(state.draft.estimatedValue == 10_000)
+        #expect(state.draft.price.estimate == 10_000)
         #expect(state.showsEstimate)
         #expect(state.valueText == "10000")
         #expect(state.effectiveValue == 10_000)
         // Inference never touches the user's own value.
-        #expect(state.draft.value == nil)
-        #expect(state.draft.valueTouched == false)
+        #expect(state.draft.price.isEntered == false)
     }
 
     @Test func aValueTypedBeforeTheAnswerIsNeverOverwritten() async throws {
@@ -108,10 +107,9 @@ struct PriceEstimateStateTests {
         gateway.releaseRequests()
         await state.suggestionTask?.value
 
-        #expect(state.draft.estimatedValue == nil)
+        #expect(state.draft.price.estimate == nil)
         #expect(state.showsEstimate == false)
         #expect(state.valueText == "777")
-        #expect(state.draft.value == 777)
         #expect(state.effectiveValue == 777)
         // The icon is still applied.
         #expect(state.draft.icon.inferred == "🎸")
@@ -134,7 +132,6 @@ struct PriceEstimateStateTests {
         state.setName("гитара классическая")
         await state.suggestionTask?.value
         #expect(state.valueText == "1200")
-        #expect(state.draft.value == 1_200)
         #expect(state.effectiveValue == 1_200)
     }
 
@@ -155,7 +152,7 @@ struct PriceEstimateStateTests {
 
         #expect(state.valueText.isEmpty)
         #expect(state.effectiveValue == nil)
-        #expect(state.input.valueTouched)
+        #expect(state.input.price.isEntered)
     }
 
     @Test func renamingDropsTheEstimateBeforeTheNewAnswerArrives() async throws {
@@ -168,11 +165,11 @@ struct PriceEstimateStateTests {
         state.previewTo(people[1])
         state.setName("гитара")
         await state.suggestionTask?.value
-        #expect(state.input.estimatedValue == 10_000)
+        #expect(state.input.price.estimate == 10_000)
 
         gateway.holdsRequests = true
         state.setName("носки")
-        #expect(state.input.estimatedValue == nil)
+        #expect(state.input.price.estimate == nil)
         #expect(state.showsEstimate == false)
         composition.saveGift(state.input)
         #expect(composition.data.gifts.first { $0.name == "носки" }?.value == 0)
@@ -181,14 +178,14 @@ struct PriceEstimateStateTests {
         gateway.holdsRequests = false
         gateway.releaseRequests()
         await state.suggestionTask?.value
-        #expect(state.input.estimatedValue == 500)
+        #expect(state.input.price.estimate == 500)
 
         // Trailing whitespace is the same name and keeps its estimate until an answer has no price.
         gateway.results["носки"] = GiftIntelligenceResult(emoji: "🧦", value: nil)
         state.setName("носки ")
-        #expect(state.input.estimatedValue == 500)
+        #expect(state.input.price.estimate == 500)
         await state.suggestionTask?.value
-        #expect(state.input.estimatedValue == nil)
+        #expect(state.input.price.estimate == nil)
     }
 
     @Test func aHandPickedEmojiStillGetsAnEstimate() async throws {
@@ -206,13 +203,13 @@ struct PriceEstimateStateTests {
         await state.suggestionTask?.value
         #expect(state.effectiveEmoji == "🎻")
         #expect(state.draft.icon.inferred == nil)
-        #expect(state.draft.estimatedValue == 10_000)
+        #expect(state.draft.price.estimate == 10_000)
 
         gateway.holdsRequests = false
         state.setName("гитара классическая")
         await state.suggestionTask?.value
         #expect(state.effectiveEmoji == "🎻")
-        #expect(state.draft.estimatedValue == 20_000)
+        #expect(state.draft.price.estimate == 20_000)
         #expect(state.aiLoading == false)
     }
 
@@ -247,11 +244,11 @@ struct PriceEstimateStateTests {
         let (state, _) = try makeState(gateway)
         state.setName("гитара")
         await state.suggestionTask?.value
-        #expect(state.draft.estimatedValue == 10_000)
+        #expect(state.draft.price.estimate == 10_000)
 
         state.setName("г")
 
-        #expect(state.draft.estimatedValue == nil)
+        #expect(state.draft.price.estimate == nil)
         #expect(state.showsEstimate == false)
         #expect(state.valueText.isEmpty)
     }
@@ -264,7 +261,7 @@ struct PriceEstimateStateTests {
         state.setName("bouquet")
         await state.suggestionTask?.value
 
-        #expect(state.draft.estimatedValue == 3_000)
+        #expect(state.draft.price.estimate == 3_000)
         #expect(state.draft.icon.inferred == nil)
         #expect(state.effectiveEmoji == "💐")
     }
@@ -276,15 +273,15 @@ struct PriceEstimateStateTests {
         let renamed = gift.name + " set"
         gateway.results[renamed] = guitar(99_000)
         let (state, _) = try makeState(gateway, route: .edit(giftID: gift.id), composition: composition)
-        #expect(state.draft.valueTouched)
-        #expect(state.draft.value == Int(gift.value))
+        #expect(state.draft.price.isEntered)
+        #expect(state.draft.price.shownValue == Int(gift.value))
 
         state.setName(renamed)
         await state.suggestionTask?.value
 
         #expect(gateway.requests == [renamed])
-        #expect(state.draft.estimatedValue == nil)
+        #expect(state.draft.price.estimate == nil)
         #expect(state.showsEstimate == false)
-        #expect(state.draft.value == Int(gift.value))
+        #expect(state.draft.price.shownValue == Int(gift.value))
     }
 }

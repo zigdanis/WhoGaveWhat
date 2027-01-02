@@ -52,6 +52,6 @@ struct CloudIconSuggestionStateTests {
         }
         #expect(providers == [.cloud, .onDevice])
         #expect(state.draft.icon.inferred == "👟")
-        #expect(state.draft.estimatedValue == 5_000)
+        #expect(state.draft.price.estimate == 5_000)
     }
 }

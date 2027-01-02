@@ -150,7 +150,7 @@ struct AddGiftDraftTests {
         #expect(draft.occasion == "Just because")
         // Two days are possible only when midnight passes during the test.
         #expect([dayBefore, AppDate.today].contains(draft.date))
-        #expect(!draft.valueTouched)
+        #expect(!draft.price.isEntered)
     }
 }
 

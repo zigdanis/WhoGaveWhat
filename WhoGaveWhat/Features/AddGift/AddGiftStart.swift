@@ -5,19 +5,16 @@ enum AddGiftStart {
     /// A new gift starts blank in the default currency.
     static func blank(defaultCurrency: SupportedCurrency) -> AddGiftDraft {
         var draft = AddGiftDraft()
-        draft.currency = defaultCurrency
+        draft.price = GiftPrice(currency: defaultCurrency)
         return draft
     }
 
-    /// An edited gift keeps its own currency and icon (`GiftIcon.init(editing:)`).
+    /// An edited gift keeps its own icon (`GiftIcon.init(editing:)`), value and currency (`GiftPrice.init(editing:)`).
     static func editing(_ gift: Gift) -> AddGiftDraft {
         AddGiftDraft(
             name: gift.name,
             icon: GiftIcon(editing: gift),
-            // Earlier versions stored `Int.max` as 2^63, which does not fit `Int`; `Int.max` saves as 2^63 again.
-            value: Int(exactly: gift.value.rounded(.towardZero)) ?? .max,
-            valueTouched: true,
-            currency: gift.currency,
+            price: GiftPrice(editing: gift),
             fromID: gift.giverID,
             toID: gift.recipientID,
             paidByYou: gift.paidByYou,

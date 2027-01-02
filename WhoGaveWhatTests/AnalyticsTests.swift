@@ -93,7 +93,7 @@ struct CompositionAnalyticsTests {
         let composition = try makeTestComposition(analytics: analytics)
         let giftsBefore = composition.data.gifts.count
         var input = makeGiftInput(name: "Scarf", fromID: "maria", toID: SwiftDataStore.seedSelfPersonID)
-        input.estimatedValue = 1_200
+        input.price.answered(1_200, in: .usd)
         input.occasion = "Birthday"
 
         #expect(composition.saveGift(input) == .saved)
@@ -278,7 +278,7 @@ struct AddGiftStateAnalyticsTests {
         // Without a model, a tap cycles between the keyword icon and the default gift.
         state.cycleIcon()
         state.cycleIcon()
-        state.draft.estimatedValue = 900
+        state.draft.price.answered(900, in: state.currency)
         state.valueText = "1"
         state.valueText = "12"
 

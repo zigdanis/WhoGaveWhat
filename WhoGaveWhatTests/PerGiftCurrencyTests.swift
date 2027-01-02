@@ -290,7 +290,7 @@ struct PerGiftCurrencyTests {
             preferences: composition.preferences)
 
         #expect(editing.currency == .usd)
-        #expect(editing.input.currency == .usd)
+        #expect(editing.input.price.currency == .usd)
         #expect(creating.currency == .rub)
     }
 
@@ -374,17 +374,17 @@ struct GiftCurrencyEstimateTests {
         let (state, composition) = try makeState(gateway)
         state.setName("guitar")
         await state.suggestionTask?.value
-        #expect(state.draft.estimatedValue == 10_000)
+        #expect(state.draft.price.estimate == 10_000)
 
         gateway.results["guitar"] = GiftIntelligenceResult(emoji: "🎸", value: 150)
         state.currency = .usd
-        #expect(state.draft.estimatedValue == nil)
+        #expect(state.draft.price.estimate == nil)
         #expect(state.valueText.isEmpty)
         await state.suggestionTask?.value
 
         #expect(gateway.currencies == [.rub, .usd])
-        #expect(state.draft.estimatedValue == 150)
-        #expect(state.draft.estimatedCurrency == .usd)
+        #expect(state.draft.price.estimate == 150)
+        #expect(state.draft.price.currency == .usd)
         #expect(composition.saveGift(state.input) == .saved)
         let saved = try #require(composition.data.gifts.first { $0.name == "guitar" })
         #expect(saved.value == 150)
@@ -415,12 +415,12 @@ struct GiftCurrencyEstimateTests {
         // The new answer arrives first, then the one for the currency the user left.
         gateway.answer(.usd)
         await dollarRequest.value
-        #expect(state.draft.estimatedValue == 150)
+        #expect(state.draft.price.estimate == 150)
         gateway.answer(.rub)
         await rubleRequest.value
 
-        #expect(state.draft.estimatedValue == 150)
-        #expect(state.draft.estimatedCurrency == .usd)
+        #expect(state.draft.price.estimate == 150)
+        #expect(state.draft.price.currency == .usd)
         #expect(composition.saveGift(state.input) == .saved)
         let saved = try #require(composition.data.gifts.first { $0.name == "guitar" })
         #expect(saved.value == 150)
@@ -448,23 +448,22 @@ struct GiftCurrencyEstimateTests {
         #expect(saved.currency == .usd)
     }
 
-    @Test func theSaveUseCaseKeepsTheEstimatesCurrencyAndTheUsersOtherwise() throws {
+    @Test func theSaveUseCaseSavesTheEstimateOrTheUsersValueInTheGiftsCurrency() throws {
         let (useCase, _) = makeSaveGiftUseCase()
         var input = makeGiftInput(name: "Guitar", fromID: "a", toID: "b", currency: .rub)
-        input.estimatedValue = 150
-        input.estimatedCurrency = .usd
+        #expect(try useCase.execute(input)?.currency == .rub)
+        #expect(try useCase.execute(input)?.value == 0)
 
+        input.price.switchCurrency(to: .usd)
+        input.price.answered(150, in: .usd)
         #expect(try useCase.execute(input)?.currency == .usd)
         #expect(try useCase.execute(input)?.value == 150)
 
-        input.valueTouched = true
-        input.value = 9_000
+        input.price.switchCurrency(to: .rub)
+        input.price.enter("9000")
         #expect(try useCase.execute(input)?.currency == .rub)
-        input.value = nil
-        #expect(try useCase.execute(input)?.value == 0)
-
-        input.valueTouched = false
-        input.estimatedValue = nil
+        #expect(try useCase.execute(input)?.value == 9_000)
+        input.price.enter("")
         #expect(try useCase.execute(input)?.currency == .rub)
         #expect(try useCase.execute(input)?.value == 0)
     }
