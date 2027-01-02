@@ -6,7 +6,7 @@ import XCTest
 /// and the store language (`KS_STORE_LOCALE=en-US|ru`) with xcodebuild's `TEST_RUNNER_` prefix.
 /// In the normal suite it is skipped. Each screenshot is attached as `store-<locale>-NN-<slug>`.
 /// On iPad the app shows its regular-width layout: "Add a gift" sits in the toolbar under the same
-/// label, pickers open as popovers, and Insights puts the comparison beside the balances.
+/// label, and pickers open as popovers.
 final class StoreScreenshotsUITests: XCTestCase {
     /// The words the test taps or waits for, in the language of the store listing.
     private struct Listing {
@@ -101,17 +101,20 @@ final class StoreScreenshotsUITests: XCTestCase {
 
     // MARK: Screens
 
-    /// Anton becomes "You", so rows, balances and badges show the viewpoint's direction.
+    /// Anton becomes "You", so rows, totals and badges show the viewpoint's direction.
     private func markAsViewpoint(_ name: String) {
         selectTab(listing.peopleTab)
         let row = app.staticTexts[name]
         XCTAssertTrue(row.waitForExistence(timeout: timeout))
         row.tap()
-        let meSwitch = app.switches["person-detail.is-me"]
+        app.buttons["person-detail.edit"].tap()
+        let meSwitch = app.switches["person-editor.is-me"]
         XCTAssertTrue(meSwitch.waitForExistence(timeout: timeout))
         // The switch sits at the trailing edge; the label area of a row toggle is not tappable.
         meSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.87, dy: 0.5)).tap()
         waitForValue(meSwitch, expected: "1")
+        app.buttons["person-editor.save"].tap()
+        waitForDisappearance(meSwitch)
         app.navigateBack()
         XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: timeout))
     }
@@ -165,33 +168,19 @@ final class StoreScreenshotsUITests: XCTestCase {
         let row = app.staticTexts[listing.viewpointName]
         XCTAssertTrue(row.waitForExistence(timeout: timeout))
         row.tap()
-        XCTAssertTrue(app.images["person-detail.hero"].waitForExistence(timeout: timeout))
+        XCTAssertTrue(app.staticTexts["person-detail.name"].waitForExistence(timeout: timeout))
         captureStoreShot("person")
         app.navigateBack()
         XCTAssertTrue(app.staticTexts[listing.viewpointName].waitForExistence(timeout: timeout))
     }
 
-    /// The year summary and balances, then the comparison card with a person who gave and received. A window wide
-    /// enough for two columns shows the comparison beside the balances, so one shot covers both.
+    /// The comparison with a person who gave and received, above the list of pairs.
     private func captureInsights() {
         selectTab(listing.insightsTab)
-        let balances = element(identifier: "insights.balances")
-        let compare = element(identifier: "insights.compare")
-        XCTAssertTrue(balances.waitForExistence(timeout: timeout))
-        XCTAssertTrue(compare.waitForExistence(timeout: timeout))
-        if compare.frame.maxX <= balances.frame.minX {
-            chooseComparedPerson()
-            XCTAssertTrue(app.buttons["insights.compare.b"].isHittable)
-            captureStoreShot("insights")
-            return
-        }
-        captureStoreShot("insights")
-        scrollToEnd(of: compare)
+        XCTAssertTrue(element(identifier: "insights.compare").waitForExistence(timeout: timeout))
+        XCTAssertTrue(element(identifier: "insights.pairs").waitForExistence(timeout: timeout))
         chooseComparedPerson()
-        scrollToEnd(of: compare)
-        XCTAssertTrue(app.buttons["insights.compare.a"].isHittable)
-        XCTAssertTrue(app.buttons["insights.compare.b"].isHittable)
-        captureStoreShot("compare")
+        captureStoreShot("insights")
     }
 
     /// Picks the person compared with the viewpoint: on iPhone in a sheet, on iPad in a popover.
@@ -209,17 +198,6 @@ final class StoreScreenshotsUITests: XCTestCase {
         XCTAssertEqual(
             XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: chosen, object: personB)], timeout: timeout),
             .completed)
-    }
-
-    private func scrollToEnd(of element: XCUIElement) {
-        var previousMaxY: CGFloat?
-        for _ in 0..<6 {
-            let maxY = element.frame.maxY
-            if maxY == previousMaxY { break }
-            previousMaxY = maxY
-            app.swipeUp()
-            settle(0.8)
-        }
     }
 
     private func capturePeople() {

@@ -5,7 +5,7 @@ The app remembers who gave what to whom, and infers an icon and an approximate p
 ## Language
 
 **Agent access**:
-Letting the person's AI agents view and change the journal while the app is closed. The person turns it on with a passkey, and from then on the phone and the server hold equal copies of the journal, without photos. The server's copy is encrypted with a key that only the passkey gives.
+Letting the person's AI agents view and change the journal while the app is closed. The person turns it on with a passkey, and from then on the phone and the server hold equal copies of the journal, without photos and birthdays. The server's copy is encrypted with a key that only the passkey gives.
 _Avoid_: Cloud sync, account
 
 **Agent key**:

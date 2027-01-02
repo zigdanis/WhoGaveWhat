@@ -81,3 +81,11 @@ extension TabRole {
         if #available(iOS 26.0, *) { true } else { false }
     }
 }
+
+extension ToolbarTitleDisplayMode {
+    /// A large title in one row with the bar buttons. Before iOS 26 a long title runs under the buttons
+    /// there, so it keeps its own row.
+    static var tabRoot: ToolbarTitleDisplayMode {
+        if #available(iOS 26, *) { .inlineLarge } else { .large }
+    }
+}

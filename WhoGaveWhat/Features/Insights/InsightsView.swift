@@ -320,7 +320,9 @@ struct InsightsView: View {
                     Text(person.name)
                         .font(Font.app(16, .semibold)).foregroundColor(Color.textPrimary)
                         .multilineTextAlignment(.center)
-                        .lineLimit(3)
+                        // One long word shrinks to fit instead of breaking in the middle.
+                        .lineLimit(person.name.contains(" ") ? 3 : 1)
+                        .minimumScaleFactor(0.6)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: 11, weight: .semibold)).foregroundColor(Color.textSecondary)
                 }

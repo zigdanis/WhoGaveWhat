@@ -16,15 +16,15 @@ outside the cases listed under "When nothing is sent". The full list lives in
 
 | Event | Properties | Fires when |
 |-------|------------|------------|
-| `tab_selected` | `tab` | A tab bar tap changes the tab |
-| `gift_sheet_opened` | `mode` create/edit, `source` welcome_card/insights_welcome/floating_button/toolbar_button/gift_detail/person_detail | The Add or Edit gift sheet opens; `person_detail` (the floating or toolbar button on a person's screen) opens it with that person already in it |
+| `tab_selected` | `tab` | A tab bar tap changes the tab, or Settings opens from Home (`settings`) |
+| `gift_sheet_opened` | `mode` create/edit, `source` welcome_card/insights_welcome/floating_button/toolbar_button/gift_detail/person_detail | The Add or Edit gift sheet opens; `floating_button` is the add button in the tab bar; `person_detail` (the tab bar or toolbar button over a person's screen) opens it with that person already in it |
 | `gift_sheet_closed` | `mode`, `outcome` saved/cancelled | The sheet closes. A failed save keeps it open, so it is not an outcome |
 | `gift_picker_opened` | `picker` giver/recipient/occasion/date | A picker opens inside the sheet |
 | `gift_icon_cycled` | `position` (index in the cycle, 0 = first), `from_ai` | A tap on the gift's icon shows the next icon and keeps it as the user's pick. The cycle starts with the icon shown before the first tap (the AI's icon, or an earlier pick), then the AI's other ranked icons in score order and then 🎁 (`from_ai` true), or, without them, the icon shown before, the automatic one and 🎁 (`from_ai` false). A tap before the answer fires it once the answer arrives, or when Save commits that waiting tap first |
 | `gift_price_edited` | `had_estimate` | The first edit of the price field in a sheet |
 | `gift_suggestion_completed` | `provider` cloud/on_device (whichever answered; cloud when none did), `outcome`, `has_icon`, `has_price`, `latency_ms`, `after_save` | An icon/price inference returns. `after_save` is true when Save had already closed the sheet: the app kept the request running and gives the saved gift the icon (never the price) |
 | `occasion_added` | – | A custom occasion is typed |
-| `gift_people_swapped` | – | The swap button in the gift sheet turns From and To around |
+| `gift_people_swapped` | – | Choosing the person from the other side in the gift sheet turns From and To around |
 | `gift_save_attempted` | `mode` | Save is tapped with a complete form; `gift_saved` or `gift_save_failed` follows |
 | `gift_saved` | `mode`, `direction` received/given/unrelated/no_viewpoint, `icon_source`, `value_source` user/estimate/none, `occasion` (built-in key or `custom`), `currency` (the gift's own ISO code, never its amount), `paid_by_you`, `date_offset`, `gifts_count` | A gift is stored |
 | `gift_save_failed` | `mode` | The store refused the gift, or the records on screen could not be reloaded first; the sheet stays open with everything entered and Save can be tapped again |
@@ -35,7 +35,7 @@ outside the cases listed under "When nothing is sent". The full list lives in
 | `person_updated` | `name_changed`, `photo` added/replaced/removed/unchanged | The person editor saves |
 | `person_deleted` | `source` people_list/person_editor, `gifts_removed`, `people_count` | A person is removed (not after a failed deletion, which only reports `delete_person`) |
 | `viewpoint_changed` | `is_set` | "This is me" is switched |
-| `insights_person_picked` | `slot` subject/compareA/compareB | An Insights picker choice |
+| `insights_person_picked` | `slot` compareA/compareB | An Insights picker choice |
 | `insights_year_changed` | `is_current_year` | The Insights year menu |
 | `year_review_opened` | `is_current_year`, `gifts_count` (gifts in the reviewed year) | The year review opens from the gift button on Home |
 | `year_review_shared` | – | Share is tapped on the review's last page; whether the picture was sent is not known |

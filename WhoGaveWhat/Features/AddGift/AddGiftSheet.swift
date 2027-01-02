@@ -150,6 +150,7 @@ struct AddGiftSheet: View {
             selectedID: selectedID,
             identifier: role == .giver ? "add-gift.from" : "add-gift.to",
             onSelect: { id in
+                focus = nil
                 withAnimation(.easeOut(duration: 0.18)) { state.selectFace(id, for: role) }
             },
             onShowAll: { state.open(kind) },
@@ -325,6 +326,7 @@ private struct GiftFacesCard: View {
                     .background(Circle().fill(Color.fillTrack))
                     .accessibilityHidden(true)
                 caption(people.isEmpty ? Text("Add") : Text("All"))
+                    .lineLimit(1)
                     .foregroundStyle(Color.textPrimary)
             }
             .padding(.top, 5)
