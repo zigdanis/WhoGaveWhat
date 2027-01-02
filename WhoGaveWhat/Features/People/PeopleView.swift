@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// The nearest birthdays and everyone you track: you first, then alphabetically, each with what the two of you
-/// exchanged. Deleting a person is irreversible and also wipes every gift they gave or received, so it is gated
-/// behind a big, hard-to-miss warning.
+/// Deleting a person is irreversible and also wipes every gift they gave or received, so it is gated behind a
+/// big, hard-to-miss warning.
 struct PeopleView: View {
     let composition: AppComposition
     @State private var addMode: PersonAddMode?
@@ -183,7 +182,6 @@ private enum PersonAddMode: String, Identifiable {
     }
 }
 
-/// A person with the value of the gifts each way and the bar between them.
 struct ExchangeRow: View {
     let person: Person
     var isSelf = false

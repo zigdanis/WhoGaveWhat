@@ -2,8 +2,6 @@ import Foundation
 import Testing
 @testable import WhoGaveWhat
 
-/// "Add a gift" over a person's screen opens the sheet with that person already in it, and choosing the person
-/// from the other side turns the gift around.
 @MainActor
 struct PersonAddGiftTests {
     private func sheetState(

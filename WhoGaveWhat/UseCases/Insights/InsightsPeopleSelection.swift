@@ -9,7 +9,7 @@ struct InsightsPeopleSelection: Equatable {
         let gifts: [Gift]
         let people: [Person]
         let selfPersonID: String?
-        /// The year shown, or nil for all time. Person B's default is resolved for it.
+        /// Nil for all time.
         let selectedYear: Int?
         var insights = BuildInsightsUseCase()
 
@@ -58,7 +58,6 @@ struct InsightsPeopleSelection: Equatable {
         }
     }
 
-    /// Compares the two people of a pair from the list.
     mutating func compare(_ aID: String, _ bID: String) {
         compareAID = aID
         compareBID = bID

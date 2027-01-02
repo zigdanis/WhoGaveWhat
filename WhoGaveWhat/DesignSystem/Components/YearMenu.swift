@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Chooses all time or one of the years that have gifts. Hidden when there is nothing to choose between.
 struct YearMenu: View {
     let years: [Int]
     @Binding var selection: Int?

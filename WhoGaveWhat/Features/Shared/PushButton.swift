@@ -14,8 +14,8 @@ extension EnvironmentValues {
     @Entry var push = PushAction { _ in }
 }
 
-/// Opens the screen for `value`, like `NavigationLink`, for rows that draw their own card: a link would add the
-/// list's chevron on iOS 18, and several links in one row would all open at once.
+/// Replaces `NavigationLink` in rows that draw their own card: a link would add the list's chevron on iOS 18, and
+/// several links in one row would all open at once.
 struct PushButton<Label: View>: View {
     let value: any Hashable
     @ViewBuilder var label: Label

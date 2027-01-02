@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Save, pinned to the bottom of a sheet and above the keyboard.
 struct SheetSaveButton: View {
     let isEnabled: Bool
     let identifier: String

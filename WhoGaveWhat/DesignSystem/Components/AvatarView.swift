@@ -59,7 +59,7 @@ extension AvatarView {
     }
 }
 
-/// Photos shrunk to the largest avatar, so a list with the same faces in every row decodes each once.
+/// Photos shrunk to the largest avatar, so a face repeated in a list is decoded once.
 @MainActor
 private enum AvatarImageCache {
     private static let images = NSCache<NSData, UIImage>()

@@ -27,7 +27,6 @@ struct PersonComparison: Equatable {
     var net: CurrencyAmounts { bToAValue - aToBValue }
 }
 
-/// Two people who exchanged gifts.
 struct GiftPair: Identifiable, Equatable {
     let a: Person
     let b: Person
@@ -58,8 +57,7 @@ struct BuildInsightsUseCase {
 
     // MARK: Exchanges
 
-    /// Every two people with gifts between them: the viewpoint's pairs first, then the pairs with the most gifts,
-    /// then by name. The viewpoint stands first in a pair; otherwise the names are in alphabetical order.
+    /// The viewpoint's pairs first, then the most gifts, then by name. The viewpoint is always `a`.
     func pairs(gifts: [Gift], people: [Person], selfPersonID: String?, year: Int?) -> [GiftPair] {
         let counts = self.gifts(gifts, in: year).reduce(into: [Set<String>: Int]()) { counts, gift in
             counts[[gift.giverID, gift.recipientID], default: 0] += 1
@@ -81,8 +79,7 @@ struct BuildInsightsUseCase {
         .map(\.element)
     }
 
-    /// One entry per person the viewpoint person exchanged gifts with, the most gifts first, then by name.
-    /// People without a shared gift are left out.
+    /// The most gifts first, then by name; `defaultCounterpart` takes the first.
     func balances(
         gifts: [Gift],
         people: [Person],

@@ -38,7 +38,7 @@ struct PersonRoster {
         return id
     }
 
-    /// Saves the person's name, photo and birthday; throws `PersonUpdateError.duplicateName` when someone else has the name.
+    /// Throws `PersonUpdateError.duplicateName` when someone else has the name.
     func update(id: String, name: String, imageData: Data?, birthday: Birthday?, current: PeopleSnapshot) throws {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         guard !trimmedName.isEmpty else { return }

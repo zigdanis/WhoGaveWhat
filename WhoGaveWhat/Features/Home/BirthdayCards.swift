@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// A green card for everyone whose birthday is at most ten days away, with the last gift each way as a hint for
-/// the next one.
 struct BirthdayCards: View {
     private static let daysAhead = 10
 

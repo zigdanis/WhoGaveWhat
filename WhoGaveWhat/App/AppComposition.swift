@@ -485,9 +485,8 @@ final class AppComposition {
         return id
     }
 
-    /// Adds the person and, when the draft says so, makes them the viewpoint. Without a photo or birthday a name
-    /// that is already taken finds that person; with one it throws `PersonUpdateError.duplicateName`, as the
-    /// details would be lost. Throws when either step fails. The person stays stored when only the viewpoint failed.
+    /// A taken name finds the stored person, but throws `PersonUpdateError.duplicateName` when the draft has a photo or
+    /// birthday that would be lost. The person stays stored when only the viewpoint failed.
     @discardableResult
     func addPerson(_ draft: PersonDraft, source: PersonCreationSource) throws -> String {
         let nameKey = PersonRoster.nameKey(draft.name)
@@ -508,7 +507,6 @@ final class AppComposition {
         return id
     }
 
-    /// Saves the person's details and whether they are the viewpoint.
     func updatePerson(id: String, _ draft: PersonDraft) throws {
         guard refreshStaleSnapshot() else { throw StaleSnapshotError() }
         let previous = data.people.first { $0.id == id }

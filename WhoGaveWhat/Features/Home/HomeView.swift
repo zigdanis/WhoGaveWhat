@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Every gift by month and day, newest first, under the birthdays of the next days. Before the first gift it shows
-/// `HomeWelcome` instead, and `LoadFailedCard` when the gifts could not be loaded.
+/// Before the first gift it shows `HomeWelcome`, and `LoadFailedCard` when the gifts could not be loaded.
 /// An empty journal with a backup in iCloud also offers to restore it (`RestoreOfferCard`).
 /// Around New Year a small gift in the top corner (`YearReviewButton`) opens a look back at the year.
 struct HomeView: View {

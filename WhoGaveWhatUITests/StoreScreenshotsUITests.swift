@@ -174,7 +174,6 @@ final class StoreScreenshotsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[listing.viewpointName].waitForExistence(timeout: timeout))
     }
 
-    /// The comparison with a person who gave and received, above the list of pairs.
     private func captureInsights() {
         selectTab(listing.insightsTab)
         XCTAssertTrue(element(identifier: "insights.compare").waitForExistence(timeout: timeout))

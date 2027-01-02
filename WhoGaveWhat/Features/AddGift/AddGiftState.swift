@@ -56,7 +56,6 @@ final class AddGiftState {
         }
     }
 
-    /// A tap on a face. Choosing the person on the other side turns the gift around.
     func selectFace(_ id: String, for role: PersonPickerRole) {
         let (current, other) = role == .giver ? (draft.fromID, draft.toID) : (draft.toID, draft.fromID)
         guard id != current else { return }

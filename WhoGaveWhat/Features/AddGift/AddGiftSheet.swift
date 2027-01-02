@@ -1,8 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Native sheet for adding or editing a gift: its name, the faces to choose the giver and the recipient from, and
-/// the occasion, date and price.
 struct AddGiftSheet: View {
     let composition: AppComposition
     @Environment(\.compactVerticalSpace) private var compactVerticalSpace
@@ -227,7 +225,6 @@ private struct GiftNameRow: View {
     }
 }
 
-/// The people used last on this side of a gift, one tap each, and the full picker behind the last circle.
 private struct GiftFacesCard: View {
     private static let maximumFaces = 5
 
@@ -259,7 +256,7 @@ private struct GiftFacesCard: View {
                         face(person)
                     }
                     showAllButton
-                    // Few people keep the width they would have in a full row.
+                    // Keeps a few faces as narrow as in a full row.
                     ForEach(faces.count..<Self.maximumFaces, id: \.self) { _ in
                         Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
                     }
@@ -273,7 +270,6 @@ private struct GiftFacesCard: View {
 
     private var selected: Person? { people.first { $0.id == selectedID } }
 
-    /// A choice made in the full picker takes the last place when it is not among the recent people.
     private var faces: [Person] {
         let recent = Array(people.prefix(Self.maximumFaces))
         guard let selected, !recent.contains(where: { $0.id == selected.id }) else { return recent }
@@ -302,7 +298,7 @@ private struct GiftFacesCard: View {
                         }
                     }
                 caption(Text(verbatim: person.name))
-                    // One long word shrinks to fit instead of breaking in the middle.
+                    // One long word shrinks instead of breaking in the middle.
                     .lineLimit(person.name.contains(" ") ? 2 : 1)
                     .fontWeight(isSelected ? .semibold : .regular)
                     .foregroundStyle(isSelected ? Color.brand : Color.textPrimary)

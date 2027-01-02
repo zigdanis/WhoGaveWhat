@@ -1,8 +1,6 @@
 import StoreKit
 import SwiftUI
 
-/// Three navigation stacks (Home, People, Insights) under a native tab bar, with a round "Add a gift" button
-/// beside the tabs.
 struct RootAppView: View {
     let composition: AppComposition
     @Environment(\.requestReview) private var requestReview
@@ -100,7 +98,6 @@ struct RootAppView: View {
     }
 }
 
-/// A navigation stack whose content can also push through `PushButton`.
 private struct PushingStack<Root: View>: View {
     @ViewBuilder var root: Root
     @State private var path = NavigationPath()
@@ -130,7 +127,6 @@ private enum AddTabIcon {
 }
 
 extension View {
-    /// "Add a gift" in the top toolbar of a regular-width iPad window, where the tab bar has no add button.
     func addGiftToolbarAction(router: AppRouter, isVisible: Bool = true) -> some View {
         modifier(AddGiftToolbarAction(router: router, isVisible: isVisible))
     }

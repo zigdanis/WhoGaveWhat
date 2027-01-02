@@ -18,7 +18,6 @@ enum InsightsLayout {
     }
 }
 
-/// Two people compared, and everyone who exchanged gifts with each other. A wide window shows them side by side.
 struct InsightsView: View {
     let composition: AppComposition
     @Environment(\.adaptiveLayout) private var layout
@@ -153,7 +152,6 @@ struct InsightsView: View {
 
     private var years: [Int] { useCase.availableYears(gifts: data.gifts) }
 
-    /// The picked year while it still has gifts; nil stands for all time.
     private var year: Int? { selectedYear.flatMap { years.contains($0) ? $0 : nil } }
 
     private var yearBinding: Binding<Int?> {
@@ -320,7 +318,7 @@ struct InsightsView: View {
                     Text(person.name)
                         .font(Font.app(16, .semibold)).foregroundColor(Color.textPrimary)
                         .multilineTextAlignment(.center)
-                        // One long word shrinks to fit instead of breaking in the middle.
+                        // One long word shrinks instead of breaking in the middle.
                         .lineLimit(person.name.contains(" ") ? 3 : 1)
                         .minimumScaleFactor(0.6)
                     Image(systemName: "chevron.up.chevron.down")

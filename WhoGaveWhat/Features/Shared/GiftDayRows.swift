@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The gifts of one day and occasion as rows of a plain `List`. Together the rows draw one card with the date
-/// beside it; each is a row of its own, so the list's tap and swipe-to-delete work per gift.
+/// Each gift is a list row of its own, so tap and swipe-to-delete work per gift; together the rows draw one card.
 struct GiftDayRows: View {
     enum DateCaption {
         case weekday
@@ -10,7 +9,6 @@ struct GiftDayRows: View {
 
     let day: GiftDay
     let caption: DateCaption
-    /// Whose received gifts show their value in green.
     let viewpointID: String?
     let deletionSource: GiftDeletionSource
     let composition: AppComposition
@@ -51,7 +49,6 @@ struct GiftDayRows: View {
         }
     }
 
-    /// The occasion, with the name of the only person celebrated on a birthday.
     private var title: String {
         let occasion = composition.data.localizedOccasion(day.occasion)
         let recipients = Set(day.gifts.map(\.recipientID))
@@ -80,8 +77,6 @@ private struct GiftDate: View {
     }
 }
 
-/// A gift's icon, name, people and value. Everything wraps instead of truncating, and at accessibility text
-/// sizes the value moves below the name.
 private struct GiftRow: View {
     let gift: Gift
     let isReceived: Bool
@@ -123,7 +118,6 @@ private struct GiftRow: View {
     }
 }
 
-/// Giver → recipient with small faces, on one line or, when the names are long, on two.
 private struct GiftPeople: View {
     let gift: Gift
     let data: AppData
@@ -164,7 +158,6 @@ private struct GiftPeople: View {
     }
 }
 
-/// One row's part of a card that spans several list rows.
 struct CardFragment: Shape {
     let roundsTop: Bool
     let roundsBottom: Bool
@@ -179,7 +172,6 @@ struct CardFragment: Shape {
     }
 }
 
-/// A month or year with its total, above its days.
 struct GiftGroupHeader<Detail: View>: View {
     let title: String
     @ViewBuilder var detail: Detail
@@ -203,14 +195,12 @@ struct GiftGroupHeader<Detail: View>: View {
 }
 
 extension View {
-    /// A row that draws its own background, aligned with the cards of the other tabs.
     func plainListRow() -> some View {
         listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
     }
 
-    /// The look shared by the lists made of `plainListRow`s.
     func plainCardList() -> some View {
         listStyle(.plain)
             .environment(\.defaultMinListRowHeight, 0)

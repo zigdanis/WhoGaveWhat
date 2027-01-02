@@ -70,13 +70,13 @@ extension View {
 }
 
 extension TabRole {
-    /// Sets a tab apart from the others as a round button: `.prominent` on iOS 27+. On iOS 26 the search tab
-    /// looks that way; on iOS 18 it is an ordinary last tab.
+    /// A round button apart from the other tabs. On iOS 26 the search tab looks that way; on iOS 18 it is an
+    /// ordinary last tab.
     static var standout: TabRole {
         if #available(iOS 27.0, *) { .prominent } else { .search }
     }
 
-    /// Whether the system draws a `standout` tab as a round button without a title.
+    /// The round button shows no title.
     static var drawsStandoutAsButton: Bool {
         if #available(iOS 26.0, *) { true } else { false }
     }

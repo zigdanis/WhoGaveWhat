@@ -66,8 +66,7 @@ struct CurrencyAmounts: Equatable {
         return result
     }
 
-    /// Two amounts as plain numbers, for setting them against each other. Nil when non-zero amounts are in more
-    /// than one currency: they are never converted, so they cannot be compared.
+    /// Nil when non-zero amounts are in more than one currency: they are never converted.
     static func comparable(_ first: CurrencyAmounts, _ second: CurrencyAmounts) -> (Double, Double)? {
         let currencies = Set(first.nonZeroCurrencies + second.nonZeroCurrencies)
         guard currencies.count <= 1 else { return nil }

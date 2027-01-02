@@ -1,7 +1,6 @@
 import PhotosUI
 import SwiftUI
 
-/// Adds or edits a person: photo, name, birthday and whether they are the user.
 struct PersonEditorSheet: View {
     let title: LocalizedStringResource
     let initialName: String
@@ -200,7 +199,6 @@ struct PersonEditorSheet: View {
     }
 }
 
-/// The birthday and, once tapped, the day and month wheels under it.
 private struct BirthdayRow: View {
     @Binding var birthday: Birthday?
     let onExpand: () -> Void

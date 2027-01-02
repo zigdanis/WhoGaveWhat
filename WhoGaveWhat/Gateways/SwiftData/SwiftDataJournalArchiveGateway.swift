@@ -57,7 +57,7 @@ final class SwiftDataJournalArchiveGateway: JournalArchiveGateway {
         for person in backup.people.sorted(by: { $0.sortIndex < $1.sortIndex }) {
             if let existing = peopleByID[person.id] ?? peopleByName[PersonRoster.nameKey(person.name)] {
                 restoredPeople[person.id] = existing
-                // Someone who came from the agent access server has no photo or birthday until now.
+                // Someone added through the agent access server has no photo or birthday.
                 if existing.imageData == nil, let photo = person.photo {
                     existing.imageData = photo
                     summary.photosAdded += 1

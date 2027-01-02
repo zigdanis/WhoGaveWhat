@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// A person: their birthday, what they received and gave in all, what you already gave them, and every gift or
-/// everyone they exchanged gifts with.
 struct PersonDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -183,7 +181,6 @@ struct PersonDetailView: View {
         return net[currency] > 0 ? Text("Received \(amount) more") : Text("Given \(amount) more")
     }
 
-    /// What you gave this person, so the next gift is not the same one.
     @ViewBuilder
     private func alreadyGiven(_ history: PersonGiftHistory) -> some View {
         let gifts = history.received.filter { composition.data.isSelf($0.giverID) }

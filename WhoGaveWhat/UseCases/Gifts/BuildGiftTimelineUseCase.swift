@@ -28,7 +28,6 @@ struct BuildGiftTimelineUseCase {
     }
 }
 
-/// The gifts of one day for one occasion.
 struct GiftDay: Identifiable, Equatable {
     let date: Date
     let occasion: String
@@ -38,7 +37,7 @@ struct GiftDay: Identifiable, Equatable {
 
     var id: String { "\(date.timeIntervalSinceReferenceDate)-\(occasion)" }
 
-    /// Groups gifts sorted newest first; a day's occasions keep the order of their newest gifts.
+    /// `gifts` must be sorted newest first.
     static func days(of gifts: [Gift], calendar: Calendar = .current) -> [GiftDay] {
         var days: [GiftDay] = []
         for gift in gifts {

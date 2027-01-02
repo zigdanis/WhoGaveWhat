@@ -142,7 +142,6 @@ enum AnalyticsEvent: Equatable {
     case giftSuggestionCompleted(
         provider: SuggestionProvider, hasIcon: Bool, hasPrice: Bool, latencyMilliseconds: Int, afterSave: Bool = false)
     case occasionAdded
-    /// Choosing the person from the other side turned the gift's giver and recipient around.
     case giftPeopleSwapped
     /// Save was tapped with a complete form; `giftSaved` or `giftSaveFailed` follows.
     case giftSaveAttempted(mode: GiftSheetMode)

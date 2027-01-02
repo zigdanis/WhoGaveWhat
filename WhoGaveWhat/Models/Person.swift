@@ -20,11 +20,9 @@ struct PeopleSnapshot: Equatable {
     let people: [Person]
 }
 
-/// What the person editor holds and saves.
 struct PersonDraft: Equatable {
     var name = ""
     var imageData: Data?
     var birthday: Birthday?
-    /// Whether this person is the viewpoint ("This is me").
     var isSelf = false
 }
