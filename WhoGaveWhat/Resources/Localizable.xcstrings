@@ -17,8 +17,25 @@
         }
       }
     },
-    "%lld" : {
-
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@"
+          }
+        }
+      }
     },
     "%lld gifts" : {
       "extractionState" : "manual",
@@ -240,9 +257,6 @@
         }
       }
     },
-    "0" : {
-
-    },
     "A person with this name already exists." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -426,16 +440,16 @@
     "All" : {
       "extractionState" : "manual",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Все"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "All"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все"
           }
         }
       }
@@ -452,22 +466,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Все подарки"
-          }
-        }
-      }
-    },
-    "all time" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "all time"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "за всё время"
           }
         }
       }
@@ -653,6 +651,7 @@
       }
     },
     "Birthdays added: %lld." : {
+      "comment" : "After a restore: how many people already in the app got their birthday back.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1434,366 +1433,6 @@
         }
       }
     },
-    "Gifts" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gifts"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подарки"
-          }
-        }
-      }
-    },
-    "Give an agent access to your gifts" : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Дать агенту доступ к вашим подаркам"
-          }
-        }
-      }
-    },
-    "Give your agent this address as a connector or MCP server, then approve access with your passkey. If the agent can't open a sign-in page, create a key for it." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Добавьте этот адрес в своего агента как коннектор или MCP-сервер и подтвердите доступ ключом входа. Если агент не может открыть страницу входа, создайте для него ключ."
-          }
-        }
-      }
-    },
-    "Given %@ more" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Given %@ more"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подарено на %@ больше"
-          }
-        }
-      }
-    },
-    "It loses access right away. To let it in again, you'll have to connect it again." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Он сразу потеряет доступ. Чтобы вернуть доступ, агента придётся подключить заново."
-          }
-        }
-      }
-    },
-    "Key for %@" : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ключ для «%@»"
-          }
-        }
-      }
-    },
-    "Last used %@" : {
-      "comment" : "Relative time, e.g. 2 minutes ago.",
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Обращался %@"
-          }
-        }
-      }
-    },
-    "Month" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Month"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Месяц"
-          }
-        }
-      }
-    },
-    "Name the agent that will use it." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Назовите агента, который будет им пользоваться."
-          }
-        }
-      }
-    },
-    "New agent key" : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новый ключ агента"
-          }
-        }
-      }
-    },
-    "New gift" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New gift"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новый подарок"
-          }
-        }
-      }
-    },
-    "No gifts between you yet" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No gifts between you yet"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подарков между вами пока нет"
-          }
-        }
-      }
-    },
-    "Not set" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not set"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не указано"
-          }
-        }
-      }
-    },
-    "Not used yet" : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ещё не обращался"
-          }
-        }
-      }
-    },
-    "Paste the key into the agent's settings as a Bearer token, in the Authorization header. It is shown only now. Anyone who has it can read and change your gifts, so don't send it in a chat." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вставьте ключ в настройки агента как Bearer-токен, в заголовок Authorization. Он виден только сейчас. С ним можно читать и менять ваши подарки, поэтому не отправляйте его в чат."
-          }
-        }
-      }
-    },
-    "Photos added: %lld." : {
-      "comment" : "After a restore: how many people already in the app got their photo back.",
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Добавлено фото: %lld."
-          }
-        }
-      }
-    },
-    "Price" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Price"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Цена"
-          }
-        }
-      }
-    },
-    "Received %@ more" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Received %@ more"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Получено на %@ больше"
-          }
-        }
-      }
-    },
-    "Received %@ · given %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Received %1$@ · given %2$@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Получено %1$@ · подарено %2$@"
-          }
-        }
-      }
-    },
-    "Received and given equally" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Received and given equally"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Получено и подарено поровну"
-          }
-        }
-      }
-    },
-    "Remove birthday" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove birthday"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Убрать день рождения"
-          }
-        }
-      }
-    },
-    "Required" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Required"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Обязательно"
-          }
-        }
-      }
-    },
-    "Server address" : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Адрес сервера"
-          }
-        }
-      }
-    },
-    "Sign-in needed" : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нужен вход"
-          }
-        }
-      }
-    },
-    "This passkey can't decrypt your data. Use one saved in Apple's Passwords app." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Этот ключ входа не может расшифровать ваши данные. Используйте ключ из приложения «Пароли» от Apple."
-          }
-        }
-      }
-    },
-    "To you %@ · from you %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "To you %1$@ · from you %2$@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вам %1$@ · от вас %2$@"
-          }
-        }
-      }
-    },
-    "Too many agents are connected. Disconnect one first." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключено слишком много агентов. Сначала отключите лишнего."
-          }
-        }
-      }
-    },
-    "Top recipient of the year" : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Главный получатель года"
-          }
-        }
-      }
-    },
     "Gift" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1812,6 +1451,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Название подарка"
+          }
+        }
+      }
+    },
+    "Gifts" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gifts"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подарки"
           }
         }
       }
@@ -1861,6 +1516,26 @@
         }
       }
     },
+    "Give an agent access to your gifts" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дать агенту доступ к вашим подаркам"
+          }
+        }
+      }
+    },
+    "Give your agent this address as a connector or MCP server, then approve access with your passkey. If the agent can't open a sign-in page, create a key for it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте этот адрес в своего агента как коннектор или MCP-сервер и подтвердите доступ ключом входа. Если агент не может открыть страницу входа, создайте для него ключ."
+          }
+        }
+      }
+    },
     "Given" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1868,6 +1543,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Подарено"
+          }
+        }
+      }
+    },
+    "Given %@ more" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Given %@ more"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подарено на %@ больше"
           }
         }
       }
@@ -1969,6 +1660,16 @@
         }
       }
     },
+    "It loses access right away. To let it in again, you'll have to connect it again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Он сразу потеряет доступ. Чтобы вернуть доступ, агента придётся подключить заново."
+          }
+        }
+      }
+    },
     "Just because" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1976,6 +1677,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Просто так"
+          }
+        }
+      }
+    },
+    "Key for %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ для «%@»"
           }
         }
       }
@@ -2009,6 +1720,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Последняя синхронизация: %@."
+          }
+        }
+      }
+    },
+    "Last used %@" : {
+      "comment" : "Relative time, e.g. 2 minutes ago.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обращался %@"
           }
         }
       }
@@ -2078,6 +1800,22 @@
         }
       }
     },
+    "Month" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Month"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Месяц"
+          }
+        }
+      }
+    },
     "Name" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2089,6 +1827,16 @@
         }
       }
     },
+    "Name the agent that will use it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назовите агента, который будет им пользоваться."
+          }
+        }
+      }
+    },
     "New Year" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2096,6 +1844,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Новый год"
+          }
+        }
+      }
+    },
+    "New agent key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый ключ агента"
+          }
+        }
+      }
+    },
+    "New gift" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New gift"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый подарок"
           }
         }
       }
@@ -2116,6 +1890,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В iCloud пока нет копий."
+          }
+        }
+      }
+    },
+    "No gifts between you yet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No gifts between you yet"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подарков между вами пока нет"
           }
         }
       }
@@ -2148,6 +1938,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не выбрано"
+          }
+        }
+      }
+    },
+    "Not set" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не указано"
+          }
+        }
+      }
+    },
+    "Not used yet" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё не обращался"
           }
         }
       }
@@ -2263,6 +2079,16 @@
         }
       }
     },
+    "Paste the key into the agent's settings as a Bearer token, in the Authorization header. It is shown only now. Anyone who has it can read and change your gifts, so don't send it in a chat." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставьте ключ в настройки агента как Bearer-токен, в заголовок Authorization. Он виден только сейчас. С ним можно читать и менять ваши подарки, поэтому не отправляйте его в чат."
+          }
+        }
+      }
+    },
     "People" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2318,6 +2144,17 @@
         }
       }
     },
+    "Photos added: %lld." : {
+      "comment" : "After a restore: how many people already in the app got their photo back.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавлено фото: %lld."
+          }
+        }
+      }
+    },
     "Pick a date" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2351,6 +2188,22 @@
         }
       }
     },
+    "Price" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цена"
+          }
+        }
+      }
+    },
     "Privacy Policy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2373,12 +2226,76 @@
         }
       }
     },
+    "Received %@ more" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Received %@ more"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получено на %@ больше"
+          }
+        }
+      }
+    },
+    "Received %@ · given %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Received %1$@ · given %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получено %1$@ · подарено %2$@"
+          }
+        }
+      }
+    },
     "Received and given" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Получено и подарено"
+          }
+        }
+      }
+    },
+    "Received and given equally" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Received and given equally"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получено и подарено поровну"
+          }
+        }
+      }
+    },
+    "Remove birthday" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove birthday"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать день рождения"
           }
         }
       }
@@ -2390,6 +2307,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Удалить фото"
+          }
+        }
+      }
+    },
+    "Required" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Required"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обязательно"
           }
         }
       }
@@ -2483,6 +2416,16 @@
         }
       }
     },
+    "Server address" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес сервера"
+          }
+        }
+      }
+    },
     "Settings" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2532,6 +2475,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Войти с ключом входа"
+          }
+        }
+      }
+    },
+    "Sign-in needed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужен вход"
           }
         }
       }
@@ -2714,6 +2667,16 @@
         }
       }
     },
+    "This passkey can't decrypt your data. Use one saved in Apple's Passwords app." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот ключ входа не может расшифровать ваши данные. Используйте ключ из приложения «Пароли» от Apple."
+          }
+        }
+      }
+    },
     "This passkey doesn't work any more. Turn on access with a new one." : {
       "localizations" : {
         "ru" : {
@@ -2785,6 +2748,22 @@
         }
       }
     },
+    "To you %@ · from you %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To you %1$@ · from you %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вам %1$@ · от вас %2$@"
+          }
+        }
+      }
+    },
     "Today" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2796,12 +2775,32 @@
         }
       }
     },
+    "Too many agents are connected. Disconnect one first." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключено слишком много агентов. Сначала отключите лишнего."
+          }
+        }
+      }
+    },
     "Top giver of the year" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Главный даритель года"
+          }
+        }
+      }
+    },
+    "Top recipient of the year" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Главный получатель года"
           }
         }
       }
@@ -3077,6 +3076,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Подарки и люди в приложении останутся как есть."
+          }
+        }
+      }
+    },
+    "all time" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "all time"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "за всё время"
           }
         }
       }
